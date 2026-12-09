@@ -1,0 +1,113 @@
+<USER_REQUEST>
+# PERBAIKAN KRITIS — HALAMAN TAMBAH PRODUK KOSONG
+
+**Proyek:** Songer Creative  
+**Direktori:** `D:\pos-songer-creative\`
+
+**MODE: INVESTIGASI DAN PERBAIKAN TERFOKUS**
+
+## 1. KONDISI AKTUAL
+
+Setelah revisi UI Pengiriman dan auto-navigasi Berat & Dimensi per Variasi, halaman **Admin → Tambah Produk** menjadi kosong.
+
+Fakta yang harus diperhatikan:
+
+- Dashboard dan menu Admin lain tetap normal.
+- Header dan sidebar berfungsi.
+- Hanya konten Tambah Produk yang tidak muncul.
+- Browser Console pengguna tidak menunjukkan error.
+- Perubahan terakhir yang belum di-commit berada pada `js/product-form.js` dan `css/admin.css`.
+- Commit terakhir yang dilaporkan: `ed7398a`.
+
+**Jangan mengaudit seluruh aplikasi Admin. Fokus hanya pada kegagalan menampilkan Tambah Produk.**
+
+## 2. TEMUKAN PENYEBAB PASTI
+
+Periksa alur pembukaan Tambah Produk secara berurutan:
+
+1. Handler navigasi menuju Tambah Produk.
+2. Pemanggilan `ProductForm.initCreate()` atau fungsi inisialisasi aktual.
+3. Pembuatan struktur form melalui `renderForm()`.
+4. Pemasangan HTML form ke container.
+5. Pengaturan visibilitas view Tambah Produk.
+6. `updateStepVisibility()` dan mekanisme Step 1/Step 2.
+7. CSS yang mungkin menyembunyikan container.
+8. Fungsi baru `navigateToVariantTableDirectly()`.
+9. State serta event listener yang baru ditambahkan.
+10. Kemungkinan error yang tertangkap oleh `try/catch` tanpa ditampilkan ke Console.
+
+Periksa `git diff` pada dua file yang berubah dan identifikasi apakah perubahan terakhir memengaruhi inisialisasi atau render form.
+
+Bedakan tiga kemungkinan:
+
+- HTML form gagal dibuat.
+- HTML berhasil dibuat tetapi tidak dipasang ke DOM.
+- HTML sudah ada di DOM tetapi tersembunyi akibat CSS atau state navigasi.
+
+Jangan menebak penyebab atau melakukan perubahan sebelum menemukan titik kegagalannya.
+
+## 3. PERBAIKAN
+
+Setelah penyebab ditemukan:
+
+- Perbaiki bagian yang menyebabkan Tambah Produk kosong.
+- Pulihkan tampilan Step 1 dan Step 2.
+- Pastikan navigasi antar-step tetap berfungsi.
+- Pastikan konfigurasi Pengiriman 
+<truncated 8 bytes>
+pat dibuka.
+- Pastikan checkbox COD dan kurir tidak mengalami regresi.
+- Pastikan auto-navigasi ke List Variasi Produk hanya berjalan saat seller mengaktifkan toggle, bukan saat inisialisasi halaman.
+
+Jangan membangun ulang form dan jangan menghapus fungsi yang sudah berjalan.
+
+## 4. VERIFIKASI KHUSUS
+
+Jalankan pemeriksaan yang benar-benar menguji:
+
+1. Navigasi ke Tambah Produk.
+2. Inisialisasi `initCreate()`.
+3. Hasil render form tidak kosong.
+4. Container form terpasang dan terlihat.
+5. Step 1 muncul saat membuat produk baru.
+6. Step 2 dapat dibuka sesuai aturan existing.
+7. Membuka Tambah Produk tidak memicu auto-navigasi Berat & Dimensi.
+8. Kembali ke Dashboard dan membuka Tambah Produk lagi tetap berfungsi.
+
+Gunakan pengujian DOM/runtime terfokus jika memungkinkan.
+
+`node --check` saja tidak cukup membuktikan form berhasil dirender.
+
+Jangan menjalankan browser, Playwright, screenshot, atau server lokal. Pengguna akan memeriksa visualnya sendiri.
+
+## 5. PERLINDUNGAN KODE
+
+Jangan mengubah harga, HPP, variasi, stok, grosir, kelipatan, Max. Order, database, atau fitur lainnya.
+
+Jangan reset, checkout, revert, clean, atau membuang perubahan lokal.
+
+**git NO COMMIT /git PUSH.**
+
+## 6. LAPORAN
+
+Jelaskan secara singkat:
+
+1. Penyebab spesifik Tambah Produk kosong.
+2. File dan fungsi penyebab.
+3. Perubahan kode yang dilakukan.
+4. Bukti pengujian render Tambah Produk.
+5. Status Git.
+
+**Berhenti setelah Tambah Produk berhasil dipulihkan. Jangan mengerjakan fitur tambahan.**
+</USER_REQUEST>
+<ADDITIONAL_METADATA>
+The current local time is: 2026-11-14T19:26:37+07:00.
+
+The user's current state is as follows:
+Other open documents:
+- d:\pos-songer-creative\scratch\apply_pf_changes.js (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\scratch\apply_db_changes.js (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\scratch\make_debug.js (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\scratch\test_max_order_full.js (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\docs\qa\06-preview-results.md (LANGUAGE_UNSPECIFIED)
+</ADDITIONAL_METADATA>

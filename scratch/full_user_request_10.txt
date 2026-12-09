@@ -1,0 +1,148 @@
+<USER_REQUEST>
+   # TASK — PERBAIKAN WARNA H2 & LAYOUT MOBILE RICH TEXT EDITOR
+
+**Proyek:** Songer Creative  
+**Direktori:** `D:\pos-songer-creative\`  
+**Lokasi:** Admin → Tambah/Edit Produk → Step 2 → Deskripsi Produk
+
+**MODE: PERBAIKAN UI TERFOKUS — MOBILE-FIRST**
+
+## 1. PERBAIKI FORMAT WARNA H1, H2, DAN Aa
+
+Saat menggunakan format H2, teks tidak boleh otomatis berubah warna.
+
+Ketentuan:
+
+1. H1 hanya mengubah ukuran, ketebalan, dan struktur heading.
+2. H2 hanya mengubah ukuran, ketebalan, dan struktur heading.
+3. Aa mengembalikan teks ke ukuran normal.
+4. Ketiganya harus mempertahankan warna teks normal sesuai tema existing.
+5. Jangan memberikan warna hijau, biru, atau warna aksen otomatis pada isi teks.
+6. Jika seller mengubah H2 menjadi Aa, warna teks tetap konsisten.
+7. Periksa aturan CSS heading pada Admin, PDP, dan Buyer Store.
+8. Hindari pewarisan warna dari selector heading global atau warna brand.
+9. Indikator tombol toolbar yang aktif tetap boleh menggunakan penanda visual ringan, tetapi tidak boleh mengubah warna isi deskripsi.
+
+**H1 > H2 > Aa hanya berbeda dalam ukuran dan gaya tipografi, bukan warna teks.**
+
+## 2. RAPIKAN TOOLBAR EDITOR PADA MOBILE
+
+Berdasarkan screenshot, toolbar saat ini membungkus ke beberapa baris dengan susunan yang kurang proporsional.
+
+Perbaikan:
+
+- Kelompokkan tombol berdasarkan fungsi.
+- Pertahankan urutan toolbar yang logis.
+- H1, H2, dan Aa dibuat compact serta sejajar.
+- Tombol Bold, Italic, Underline, dan lainnya menggunakan ukuran seragam.
+- Kurangi padding dan gap yang terlalu besar pada mobile.
+- Pastikan separator antarkelompok tidak mengganggu.
+- Jangan sampai ikon atau separator terpotong.
+- Pertahankan area tap yang nyaman.
+- Toolbar boleh membungkus ke beberapa baris dengan susunan yang rapi.
+- Jangan menyebabkan horizontal overflow pada halaman.
+
+Jangan menghapus, menonaktifkan, atau mengubah fungsi tombol editor existing.
+
+## 3. BATASI TINGGI AREA PENULISAN MOBILE
+
+Saat ini area penulisan terlihat terlalu tinggi ketika teks deskripsi panjang.
+
+Terapkan pada mobile:
+
+- Tinggi minimum: sekitar **140px**.
+- Tinggi maksimum: **260px**.
+- Konten pendek tidak perlu dipaksa memenuhi tinggi maksimum.
+- Jika isi melebihi batas, gunakan scroll vertikal di dalam area editor.
+- Toolbar tetap berada di luar area yang digulir.
+- Lebar editor mengikuti container.
+- Jangan menyebabkan scroll horizontal akibat teks panjang.
+- Pastikan kursor dan teks yang sedang diketik tetap terlihat saat editor digulir.
+- Pertahankan fungsi seleksi teks, paste, Undo/Redo, dan formatting.
+
+**Desktop:** Pertahankan batas tinggi serta layout existing yang sudah sesuai.
+
+Gunakan CSS responsif yang hanya memengaruhi editor pada mobile.
+
+## 4. CEGAH TOMBOL PRATINJAU MENUTUP TEKS
+
+Pada screenshot, tombol floating `Pratinjau` terlihat menutupi sebagian isi deskripsi.
+
+Periksa positioning tombol Pratinjau existing.
+
+Ketentuan:
+- Tombol Pratinjau tidak boleh menghalangi teks yang sedang diketik.
+- Pertahankan fungsi dan desain tombol.
+- Jangan mengubah positioning global jika tidak diperlukan.
+- Pastikan bagian akhir teks tetap dapat dilihat dan diedit.
+- Jika diperlukan, sesuaikan ruang aman atau posisi tombol khusus saat editor digunakan pada mobile.
+
+## 5. PERLINDUNGAN FUNGSI
+
+Jangan mengubah:
+
+- Penyimpanan deskripsi.
+- Sanitasi HTML dan keamanan XSS.
+- Fitur H1, H2, dan Aa.
+- Bold, Italic, Underline, Link, dan toolbar lainnya.
+- Sinkronisasi ke database.
+- Edit Produk.
+- Generator AI Deskripsi.
+- Sistem variasi, harga, stok, promo, dan pengiriman.
+- Struktur database.
+
+Tidak boleh melakukan refactoring besar.
+
+## 6. PENGUJIAN
+
+Pastikan:
+
+1. H2 tidak mengubah warna teks.
+2. H1 dan Aa juga mempertahankan warna normal.
+3. Ukuran H1, H2, dan Aa tetap berbeda sesuai fungsinya.
+4. Toolbar mobile tersusun rapi.
+5. Semua tombol editor tetap bekerja.
+6. Area penulisan mobile tidak melebihi tinggi maksimum 260px.
+7. Teks panjang dapat digulir di dalam editor.
+8. Kursor tetap terlihat saat mengetik.
+9. Tombol Pratinjau tidak menutupi teks.
+10. Desktop tidak mengalami regresi.
+11. Deskripsi tersimpan dan ditampilkan dengan benar pada PDP.
+
+Jalankan `node --check`, pengujian Node.js terfokus, regresi Rich Text Editor, serta `git diff --check`.
+
+Jangan menjalankan browser, Playwright, screenshot, atau server lokal.
+
+## 7. GIT
+
+Periksa `git status` dan `git diff` sebelum mengedit.
+
+Setelah seluruh pengujian PASS:
+
+1. Stage hanya perubahan terkait editor.
+2. Periksa staged diff.
+3. Perbarui PRD jika diperlukan.
+4. Commit menggunakan format:
+
+`Update [Hari, Tanggal Bulan Tahun Jam:Menit WIB]: Perbaikan Warna Heading dan Layout Mobile Deskripsi Produk`
+
+5. Push ke `origin/main`.
+6. Verifikasi commit dan status Git.
+
+## 8. LAPORAN
+
+Laporkan penyebab H2 berubah warna, perubahan toolbar mobile, batas tinggi editor, penanganan tombol Pratinjau, hasil pengujian, dan status commit/push.
+
+**SELESAIKAN HANYA PERBAIKAN RICH TEXT EDITOR INI. JANGAN MENGUBAH FITUR LAIN.**
+</USER_REQUEST>
+<ADDITIONAL_METADATA>
+The current local time is: 2026-11-16T01:19:58+07:00.
+
+The user's current state is as follows:
+Other open documents:
+- d:\pos-songer-creative\scratch\apply_pf_changes.js (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\scratch\apply_db_changes.js (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\scratch\make_debug.js (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\scratch\test_max_order_full.js (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\docs\qa\06-preview-results.md (LANGUAGE_UNSPECIFIED)
+</ADDITIONAL_METADATA>

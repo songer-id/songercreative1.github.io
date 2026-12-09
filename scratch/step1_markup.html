@@ -1,0 +1,584 @@
+id="step-pane-1" class="space-y-4 sm:space-y-6 ${currentStep === 1 ? 'block' : 'hidden'}">
+              ${currentStep === 1 ? renderFormErrorBannerHtml() : ''}
+
+              <!-- CARD 1: INFORMASI PRODUK -->
+              <div id="card-step1-product-info" class="bg-white rounded-lg border-0 shadow-none p-3.5 sm:p-6 space-y-5 sm:space-y-6 step1-section-card w-full">
+                <!-- Header Card 1 -->
+                <div class="flex items-center justify-between pb-1">
+                  <h2 class="text-base sm:text-lg font-bold" style="color: var(--color-primary) !important;">Informasi Produk</h2>
+                </div>
+
+                <!-- Input 1: Jenis Produk / Layanan ([Fisik] | [Non Fisik]) -->
+                <div class="space-y-2.5 pt-1" id="section-step1-input1-type">
+                  <div>
+                    <label class="block text-xs font-bold text-slate-800">
+                      Jenis Produk <span class="text-red-500">*</span>
+                    </label>
+                  </div>
+                  <div class="grid grid-cols-2 gap-2.5" id="product-type-selector-group">
+                    <!-- Fisik -->
+                    <label class="rounded-md text-center justify-center py-2.5 px-3 text-xs sm:text-[13px] font-semibold transition cursor-pointer flex items-center select-none border ${primaryState.product_type === 'physical' ? 'border-emerald-500 bg-emerald-50/70 text-emerald-700 ring-1 ring-emerald-500 radio-card-selected' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}">
+                      <input type="radio" name="product_type_radio" value="physical" ${primaryState.product_type === 'physical' ? 'checked' : ''} class="sr-only" />
+                      <span>Fisik</span>
+                    </label>
+
+                    <!-- Non Fisik -->
+                    <label class="rounded-md text-center justify-center py-2.5 px-3 text-xs sm:text-[13px] font-semibold transition cursor-pointer flex items-center select-none border ${primaryState.product_type === 'non_physical' ? 'border-emerald-500 bg-emerald-50/70 text-emerald-700 ring-1 ring-emerald-500 radio-card-selected' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}">
+                      <input type="radio" name="product_type_radio" value="non_physical" ${primaryState.product_type === 'non_physical' ? 'checked' : ''} class="sr-only" />
+                      <span>Non Fisik</span>
+                    </label>
+                  </div>
+                  <!-- Deskripsi Dinamis Jenis Produk -->
+                  <p id="product-type-dynamic-desc" class="text-xs text-slate-500 mt-1.5 leading-relaxed">
+                    ${primaryState.product_type === 'physical'
+        ? 'Produk fisik yang memerlukan stok dan pengiriman kurir.'
+        : (primaryState.product_type === 'non_physical'
+          ? 'Layanan jasa atau produk digital tanpa pengiriman fisik.'
+          : 'Pilih jenis produk untuk menentukan alur pengelolaan stok dan pengiriman.')}
+                  </p>
+                </div>
+
+                <!-- State Terkunci Step 1: Belum Memilih Jenis Produk (Clean Shopee-Style Card Tanpa Gembok) -->
+                <div id="step1-gated-placeholder" class="bg-white rounded-xl border border-slate-200/80 shadow-2xs p-5 sm:p-6 select-none mt-4 ${!primaryState.product_type ? 'block' : 'hidden'}">
+                  <h3 class="text-base font-bold text-slate-400">Pengaturan Detail Produk</h3>
+                  <p class="text-xs text-slate-400 mt-2">Tersedia setelah memilih jenis produk / layanan</p>
+                </div>
+
+                <!-- Bagian Lanjutan Step 1: Dibuka setelah Jenis Produk Terpilih -->
+                <div id="step1-unlocked-fields" class="${!primaryState.product_type ? 'hidden' : 'block'} space-y-6">
+
+                  <!-- Input 2: Tampilkan di Etalase Toko -->
+                  <div id="section-step1-input2-etalase" class="space-y-2">
+                    <hr class="border-slate-100" />
+                    <div class="flex items-center justify-between pt-1">
+                      <div>
+                        <label class="block text-xs font-bold text-slate-800">
+                          Tampilkan di Etalase Toko
+                        </label>
+                        <p class="text-xs text-slate-500 mt-0.5">Tampilkan produk di halaman toko pembeli.</p>
+                      </div>
+                      <label class="relative inline-flex items-center select-none cursor-pointer shrink-0">
+                        <input
+                          type="checkbox"
+                          id="toggle-is-active-form"
+                          ${primaryState.is_active ? 'checked' : ''}
+                          class="sr-only peer"
+                        />
+                        <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[var(--color-primary)]"></div>
+                      </label>
+                    </div>
+                  </div>
+
+                  <!-- Input 3: Pilih Jenis Model Kartu Produk (Hanya jika Etalase ON) -->
+                  <div id="section-step1-input3-cardmodel" class="${!primaryState.is_active ? 'hidden' : 'space-y-3'}">
+                    <hr class="border-slate-100" />
+                    <div class="mb-1.5">
+                      <label class="block text-xs font-bold text-slate-800">
+                        Model Kartu Produk <span class="text-red-500">*</span>
+                      </label>
+                    </div>
+
+                    <div class="grid grid-cols-3 gap-2" id="card-model-selector-group">
+                      <!-- Kartu Klasik -->
+                      <label class="rounded-md text-center justify-center py-2.5 px-3 text-xs sm:text-[13px] font-semibold transition cursor-pointer flex items-center select-none border ${primaryState.card_variant === 'A' ? 'border-emerald-500 bg-emerald-50/70 text-emerald-700 ring-1 ring-emerald-500 radio-card-selected' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}">
+                        <input type="radio" name="card_variant_radio" value="A" ${primaryState.card_variant === 'A' ? 'checked' : ''} class="sr-only" />
+                        <span>Kartu Klasik</span>
+                      </label>
+
+                      <!-- Kartu Minimalis -->
+                      <label class="rounded-md text-center justify-center py-2.5 px-3 text-xs sm:text-[13px] font-semibold transition cursor-pointer flex items-center select-none border ${primaryState.card_variant === 'B' ? 'border-emerald-500 bg-emerald-50/70 text-emerald-700 ring-1 ring-emerald-500 radio-card-selected' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}">
+                        <input type="radio" name="card_variant_radio" value="B" ${primaryState.card_variant === 'B' ? 'checked' : ''} class="sr-only" />
+                        <span>Kartu Minimalis</span>
+                      </label>
+
+                      <!-- Kartu Detail -->
+                      <label class="rounded-md text-center justify-center py-2.5 px-3 text-xs sm:text-[13px] font-semibold transition cursor-pointer flex items-center select-none border ${primaryState.card_variant === 'C' ? 'border-emerald-500 bg-emerald-50/70 text-emerald-700 ring-1 ring-emerald-500 radio-card-selected' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}">
+                        <input type="radio" name="card_variant_radio" value="C" ${primaryState.card_variant === 'C' ? 'checked' : ''} class="sr-only" />
+                        <span>Kartu Detail</span>
+                      </label>
+                    </div>
+
+                    <!-- Deskripsi Dinamis Model Kartu -->
+                    <p id="card-model-dynamic-desc" class="text-xs text-slate-500 mt-1.5 leading-relaxed">
+                      ${primaryState.card_variant === 'A'
+        ? 'Tampilan standar (rasio 1:1) dengan rating, jumlah terjual, dan label promo. Cocok untuk produk umum.'
+        : (primaryState.card_variant === 'B'
+          ? 'Tampilan foto memanjang (rasio 3:4) yang menonjolkan visual produk. Cocok untuk pakaian, busana, dan merchandise.'
+          : (primaryState.card_variant === 'C'
+            ? 'Tampilan lanskap (rasio 4:3) dilengkapi informasi layanan di bawah kartu. Cocok untuk percetakan, jasa, dan produk custom.'
+            : 'Pilih model kartu untuk menentukan format rasio foto dan tata letak di etalase toko.'))}
+                    </p>
+                  </div>
+
+                  <!-- State Terkunci Poin 4, 5, 6 jika Model Kartu Belum Dipilih (Etalase Aktif) -->
+                  <div id="step1-cardmodel-gated-placeholder" class="bg-white rounded-lg border border-slate-200/80 shadow-2xs p-5 sm:p-6 select-none mt-4 ${primaryState.is_active && !primaryState.card_variant ? 'block' : 'hidden'}">
+                    <h3 class="text-base font-bold text-slate-400">Foto & Identitas Produk</h3>
+                    <p class="text-xs text-slate-400 mt-2">Tersedia setelah memilih model kartu produk</p>
+                  </div>
+
+                  <!-- Container Poin 4, 5, 6: Dibuka saat Model Kartu Dipilih (atau jika Etalase OFF) -->
+                  <div id="step1-cardmodel-unlocked-fields" class="${primaryState.is_active && !primaryState.card_variant ? 'hidden' : 'block'} space-y-6">
+
+                    <!-- Input 4: Foto Produk * (Hanya jika Etalase ON) -->
+                    <div id="section-step1-input4-photo" class="${!primaryState.is_active ? 'hidden' : 'space-y-3'}">
+                      <hr class="border-slate-100" />
+                      <div class="flex items-center justify-between flex-wrap gap-2 mb-1.5">
+                        <label class="block text-xs font-bold text-slate-800 flex items-center gap-1.5 flex-wrap">
+                          <span>Foto Produk</span> <span class="text-red-500">*</span>
+                        </label>
+                        <span id="gallery-ratio-badge" class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Rasio ${getActiveCardRatioInfo().ratioText}</span>
+                      </div>
+
+                      <div>
+                        <div id="file-size-error-banner" class="hidden mb-3 p-3.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold flex items-center gap-2">
+                          <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-600 shrink-0"></i>
+                          <span id="file-size-error-msg">Pemberitahuan pemrosesan gambar</span>
+                        </div>
+
+                        <!-- Hidden Multi-file input -->
+                        <input type="file" id="input-prod-images-hidden" multiple accept="image/jpeg,image/png,image/webp" class="hidden" />
+                        <input type="file" id="input-prod-image" multiple accept="image/jpeg,image/png,image/webp" class="hidden" />
+
+                        <!-- 10-Slot Grid Container Responsif -->
+                        <div id="gallery-slots-container" data-container="image-gallery-container" class="grid grid-cols-3 sm:grid-cols-5 gap-2.5">
+                          ${renderGalleryThumbnails()}
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Input 5: Nama Produk * -->
+                    <div id="section-step1-input5-name" class="space-y-1.5">
+                      <hr class="border-slate-100 mb-2" />
+                      <div class="flex items-center justify-between mb-1.5">
+                        <label for="input-prod-name" class="block text-xs font-bold text-slate-800">
+                          Nama Produk <span class="text-red-500">*</span>
+                        </label>
+                        <span id="name-char-count" class="text-xs font-mono text-slate-400">0 / 150</span>
+                      </div>
+                      <input
+                        type="text"
+                        id="input-prod-name"
+                        maxlength="150"
+                        value="${escapeHtml(primaryState.name)}"
+                        placeholder="Contoh: Kemeja Formal Pria Premium, Tumbler Stainless Steel, Paket Hampers Spesial"
+                        class="w-full px-3 h-9 sm:h-10 rounded-md border border-slate-300 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 text-slate-800 text-[13px] sm:text-sm placeholder:text-[13px] placeholder:font-normal placeholder:text-slate-400 font-medium transition outline-none"
+                      />
+                      <p id="name-min-length-error" class="hidden text-[11px] font-semibold text-red-600 mt-1 flex items-center gap-1"><i class="bi bi-exclamation-circle-fill"></i><span>Nama produk minimal harus 5 karakter.</span></p>
+                    </div>
+
+                  </div>
+                </div>
+
+              </div>
+
+              <!-- CARD 2: INFORMASI KARTU PRODUK -->
+              <div id="card-step1-card-info" class="bg-white rounded-lg border-0 shadow-none p-3.5 sm:p-6 space-y-5 sm:space-y-6 step1-section-card w-full ${(!primaryState.product_type || (primaryState.is_active && !primaryState.card_variant)) ? 'hidden' : 'block'}">
+                <!-- Header Card 2 -->
+                <div class="flex items-center justify-between pb-1">
+                  <h2 class="text-base sm:text-lg font-bold" style="color: var(--color-primary) !important;">Informasi Kartu Produk</h2>
+                </div>
+
+                <!-- Keterangan Etalase OFF (Task 2.10C-6D) -->
+                <div id="card2-etalase-off-notice" class="${!primaryState.is_active ? 'block' : 'hidden'} p-3.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600 font-medium leading-relaxed">
+                  Hanya Tersedia jika Kartu Ditampilkan di Etalase Toko.
+                </div>
+
+                <!-- Wrapper Konten Aktif Card 2 (Hanya tampil saat Etalase ON) -->
+                <div id="card2-active-content" class="${primaryState.is_active ? 'space-y-5 sm:space-y-6' : 'hidden'}">
+
+                <!-- Input 1 di Card 2: Tambahkan Label Khusus -->
+                <div id="section-step1-input6-labels" class="space-y-4">
+                  <!-- Pesan Keterangan untuk Model B (Kartu Minimalis) -->
+                  <div id="label-custom-model-b-notice" class="${primaryState.card_variant === 'B' ? 'block' : 'hidden'} p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600 font-medium leading-relaxed">
+                    Label Khusus Tidak Tersedia Untuk Kartu Produk Versi Kartu Minimalis.
+                  </div>
+
+                  <!-- Kontrol Label Khusus (Hanya untuk Model A & C) -->
+                  <div id="label-custom-controls" class="${primaryState.card_variant === 'B' ? 'hidden' : 'space-y-4'}">
+                    <div class="pb-2 border-b border-slate-100 flex items-center justify-between gap-3">
+                      <div>
+                        <label class="block text-xs font-bold text-slate-800">
+                          Tambahkan Label Khusus
+                        </label>
+                        <p class="text-xs text-slate-500 mt-0.5">Label promosi khusus di kartu etalase (misal: Free Ongkir, Best Seller, Siap 1 Jam).</p>
+                      </div>
+                      <!-- TOGGLE SWITCH ON/OFF -->
+                      <label class="relative inline-flex items-center select-none shrink-0 cursor-pointer">
+                        <input type="checkbox" id="toggle-enable-custom-labels" class="sr-only peer" ${(primaryState.card_variant !== 'B' && primaryState.show_badge !== false && (primaryState.has_custom_labels !== false)) ? 'checked' : ''}>
+                        <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[var(--color-primary)]"></div>
+                      </label>
+                    </div>
+
+                      <div id="container-custom-labels-inputs" class="${(primaryState.card_variant !== 'B' && primaryState.show_badge !== false && (primaryState.has_custom_labels !== false)) ? 'space-y-4' : 'hidden'}">
+                        <div id="grid-custom-labels-inputs" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div id="wrapper-custom-label-1" class="relative">
+                            <div class="flex items-center justify-between mb-1">
+                              <label for="input-custom-label-1" class="block text-[11px] font-semibold text-slate-700">
+                                Label 1 <span class="text-red-500">*</span>
+                              </label>
+                              <span id="char-count-label-1" class="text-[10px] font-mono text-slate-400">0/15</span>
+                            </div>
+                            <div class="relative flex items-center clean-datalist-wrapper w-full">
+                              <input
+                                type="text"
+                                id="input-custom-label-1"
+                                list="custom-labels-history-list"
+                                data-datalist-id="custom-labels-history-list"
+                                autocomplete="off"
+                                value="${escapeHtml(primaryState.custom_labels?.[0] || '')}"
+                                placeholder="Slot 1 (misal: Free Ongkir)"
+                                class="input-custom-label-slot clean-datalist-input w-full pl-3 pr-8 py-2 text-xs rounded-md border border-slate-300 focus:border-[var(--color-primary)] outline-none bg-white font-medium"
+                              />
+                            </div>
+                            <div id="error-custom-label-1" class="text-[11px] text-red-500 font-medium mt-1 hidden"></div>
+                          </div>
+                          ${(() => {
+        const l1 = (primaryState.custom_labels?.[0] || '').trim();
+        const canShowLabel2 = l1.length > 0 && l1.length <= 15;
+        return `
+                              <div id="wrapper-custom-label-2" class="relative ${canShowLabel2 ? '' : 'hidden'}">
+                                <div class="flex items-center justify-between mb-1">
+                                  <label for="input-custom-label-2" class="block text-[11px] font-semibold text-slate-700">
+                                    Label 2 (Opsional)
+                                  </label>
+                                  <div id="warn-label-2" class="hidden"></div>
+                                </div>
+                                <div class="relative flex items-center clean-datalist-wrapper w-full">
+                                  <input
+                                    type="text"
+                                    id="input-custom-label-2"
+                                    list="custom-labels-history-list"
+                                    data-datalist-id="custom-labels-history-list"
+                                    autocomplete="off"
+                                    value="${escapeHtml(primaryState.custom_labels?.[1] || '')}"
+                                    placeholder="Slot 2 (misal: Best Seller)"
+                                    class="input-custom-label-slot clean-datalist-input w-full pl-3 pr-8 py-2 text-xs rounded-md border border-slate-300 focus:border-[var(--color-primary)] outline-none bg-white font-medium"
+                                  />
+                                </div>
+                                <div id="error-custom-label-2" class="text-[11px] text-red-500 font-medium mt-1 hidden"></div>
+                              </div>
+                            `;
+      })()}
+                        </div>
+
+                        <!-- Native HTML5 Datalist untuk Label Khusus (Persis Gambar 2) -->
+                        <datalist id="custom-labels-history-list">
+                          <option value="Best Seller"></option>
+                          <option value="Produk Populer"></option>
+                          <option value="Desain Custom"></option>
+                          <option value="Promo Terbatas"></option>
+                          <option value="Termurah"></option>
+                          <option value="Free Ongkir"></option>
+                          <option value="Garansi 100%"></option>
+                          <option value="Siap 1 Jam"></option>
+                        </datalist>
+
+                        <!-- Indikator Info Kapasitas Baris Label Pintar -->
+                        <div id="custom-labels-capacity-info" class="text-[11px] text-slate-500 font-medium flex items-center gap-1.5 pt-1">
+                          ${getCustomLabelsCapacityMessage(primaryState.name, primaryState.custom_labels)}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                    <!-- Input 7: Pengaturan Label Footer (Khusus Model C) -->
+                    <div id="section-step1-input7-footers" class="${primaryState.card_variant === 'C' ? 'space-y-4' : 'hidden'}">
+                      <hr class="border-slate-100" />
+                      <div>
+                        <label class="block text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                          <i class="bi bi-layers text-emerald-600"></i>
+                          <span>Footer Kartu</span>
+                          <span class="text-[9px] font-normal px-1.5 py-0.2 bg-emerald-100 text-emerald-800 rounded font-mono ml-1">Detail</span>
+                        </label>
+                        <p class="text-xs text-slate-500 mt-0.5">Informasi layanan atau keunggulan toko di bagian bawah kartu etalase.</p>
+                      </div>
+
+                      <!-- Label Footer 1 -->
+                      <div id="container-card-footer-1" class="space-y-2">
+                        <div>
+                          <div class="flex items-center justify-between mb-0.5">
+                            <label for="input-card-footer-text-side" class="block text-[11px] font-semibold text-slate-700">Label Footer 1 *</label>
+                            <span id="footer-text-char-count-side" class="text-[9px] font-mono text-slate-400 font-normal">${getUnicodeLength(primaryState.card_footer_text)}/32</span>
+                          </div>
+                          <div class="relative w-full clean-datalist-wrapper">
+                            <input type="text" id="input-card-footer-text-side" list="footer-texts-history-list" data-datalist-id="footer-texts-history-list" autocomplete="off" placeholder="Pilih/Input" maxlength="100" value="${escapeHtml(primaryState.card_footer_text || '')}" class="clean-datalist-input w-full px-2.5 pr-8 py-1.5 text-xs rounded-md border border-slate-200 focus:border-[var(--color-primary)] outline-none bg-white font-normal" />
+                          </div>
+                          <div class="text-[10px] text-slate-400 font-normal mt-0.5">Minimal 1 – Maksimal 32 karakter</div>
+                          <div id="error-card-footer-text-side" class="hidden text-[10px] text-red-600 font-normal mt-1 flex items-center gap-1"><i class="bi bi-exclamation-circle text-[10px]"></i><span class="error-msg">Label Footer 1 wajib diisi.</span></div>
+                        </div>
+                        <div class="grid grid-cols-[56px_minmax(0,1fr)_minmax(0,1fr)] max-[350px]:grid-cols-1 gap-2">
+                          <!-- Ikon Footer 1 -->
+                          <div>
+                            <label class="block text-[9px] font-normal text-slate-500 uppercase tracking-wider mb-0.5">Ikon</label>
+                            <div class="relative" id="container-footer-icon-picker-side">
+                              <button type="button" id="btn-footer-icon-picker-side" aria-haspopup="true" aria-expanded="false" class="w-14 h-7 px-1.5 bg-white hover:bg-slate-50 border border-slate-200 rounded-md flex items-center justify-between text-xs font-normal text-slate-700 transition cursor-pointer select-none" title="Pilih Ikon Footer 1">
+                                <span id="preview-footer-icon-side" class="flex items-center justify-center shrink-0">
+                                  ${(primaryState.footer_badge_icon && primaryState.footer_badge_icon !== 'none') ? renderFooterBadgeIconHtml(primaryState.footer_badge_icon, 'w-3.5 h-3.5') : `<i class="bi bi-slash-circle text-slate-400 text-xs"></i>`}
+                                </span>
+                                <i class="bi bi-chevron-down text-[10px] text-slate-400 shrink-0 ml-0.5"></i>
+                              </button>
+                              <div id="menu-footer-icon-picker-side" class="hidden absolute left-0 top-full mt-1 z-30 w-60 max-w-[calc(100vw-2.5rem)] p-2 bg-white rounded-lg shadow-xl border border-slate-200" role="menu">
+                                <div class="text-[10px] font-normal text-slate-500 mb-1.5 px-0.5 flex items-center justify-between">
+                                  <span>Pilih Ikon</span>
+                                  <span class="text-[9px] font-normal text-slate-400">${FOOTER_ICONS_CATALOG.length} ikon</span>
+                                </div>
+                                <div class="max-h-56 overflow-y-auto p-0.5" id="grid-footer-icon-picker-side">
+                                  ${renderFooterIconGridHtml(getEffectiveFooterIconId(primaryState.card_footer_text, primaryState.footer_badge_icon, 'truck'), 'footer-1-side', getEffectiveFooterIconId(primaryState.card_footer_2_text, primaryState.footer_2_badge_icon, 'minus'))}
+                                </div>
+                                <div id="notice-footer-icon-picker-side" class="hidden text-[9px] text-amber-700 bg-amber-50 border border-amber-200 rounded px-1.5 py-1 mt-1.5 font-normal">Digunakan pada footer lainnya.</div>
+                              </div>
+                            </div>
+                          </div>
+                          <!-- Warna Latar Footer 1 -->
+                          <div class="min-w-0">
+                            <label for="cfg-footer-bg-hex-side" class="block text-[9px] font-normal text-slate-500 uppercase tracking-wider mb-0.5">Warna Latar</label>
+                            <div class="flex items-center gap-1.5">
+                              <input type="color" id="cfg-footer-bg-color-side" value="${primaryState.footer_bg_color || '#059669'}" class="w-7 h-7 p-0.5 rounded border border-slate-200 cursor-pointer shrink-0 bg-white" />
+                              <input type="text" id="cfg-footer-bg-hex-side" maxlength="7" value="${primaryState.footer_bg_color || '#059669'}" class="w-full min-w-0 px-1.5 py-0.5 text-[10px] font-mono font-normal border border-slate-200 rounded bg-white" />
+                            </div>
+                          </div>
+                          <!-- Warna Teks Footer 1 -->
+                          <div class="min-w-0">
+                            <label for="cfg-footer-text-hex-side" class="block text-[9px] font-normal text-slate-500 uppercase tracking-wider mb-0.5">Warna Teks</label>
+                            <div class="flex items-center gap-1.5">
+                              <input type="color" id="cfg-footer-text-color-side" value="${primaryState.footer_text_color || '#ffffff'}" class="w-7 h-7 p-0.5 rounded border border-slate-200 cursor-pointer shrink-0 bg-white" />
+                              <input type="text" id="cfg-footer-text-hex-side" maxlength="7" value="${primaryState.footer_text_color || '#ffffff'}" class="w-full min-w-0 px-1.5 py-0.5 text-[10px] font-mono font-normal border border-slate-200 rounded bg-white" />
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      <!-- Label Footer 2 (Tampil saat aktif) -->
+                      ${(() => {
+                        const isFooter2Active = Boolean(primaryState.card_footer_2_text && primaryState.card_footer_2_text.trim());
+                        return `
+                          <div id="container-card-footer-2" class="${isFooter2Active ? 'space-y-2 pt-2 border-t border-slate-100' : 'hidden'}">
+                            <div>
+                              <div class="flex items-center justify-between mb-0.5">
+                                <label for="input-card-footer-2-text-side" class="block text-[11px] font-semibold text-slate-700">Label Footer 2 (Opsional)</label>
+                                <div class="flex items-center gap-2">
+                                  <span id="footer-2-text-char-count-side" class="text-[9px] font-mono text-slate-400 font-normal">${getUnicodeLength(primaryState.card_footer_2_text)}/32</span>
+                                  <button type="button" id="btn-remove-card-footer-2" class="text-slate-400 hover:text-red-500 p-0.5 rounded transition cursor-pointer" title="Hapus Label Footer 2">
+                                    <i class="bi bi-trash3 text-xs"></i>
+                                  </button>
+                                </div>
+                              </div>
+                              <div class="relative w-full clean-datalist-wrapper">
+                                <input type="text" id="input-card-footer-2-text-side" list="footer-texts-history-list" data-datalist-id="footer-texts-history-list" autocomplete="off" placeholder="Pilih/Input" maxlength="100" value="${escapeHtml(primaryState.card_footer_2_text || '')}" class="clean-datalist-input w-full px-2.5 pr-8 py-1.5 text-xs rounded-md border border-slate-200 focus:border-[var(--color-primary)] outline-none bg-white font-normal" />
+                              </div>
+                              <div class="text-[10px] text-slate-400 font-normal mt-0.5">Minimal 1 – Maksimal 32 karakter</div>
+                              <div id="error-card-footer-2-text-side" class="hidden text-[10px] text-red-600 font-normal mt-1 flex items-center gap-1"><i class="bi bi-exclamation-circle text-[10px]"></i><span class="error-msg"></span></div>
+                            </div>
+                            <div class="grid grid-cols-[56px_minmax(0,1fr)_minmax(0,1fr)] max-[350px]:grid-cols-1 gap-2">
+                              <!-- Ikon Footer 2 -->
+                              <div>
+                                <label class="block text-[9px] font-normal text-slate-500 uppercase tracking-wider mb-0.5">Ikon</label>
+                                <div class="relative" id="container-footer-2-icon-picker-side">
+                                  <button type="button" id="btn-footer-2-icon-picker-side" aria-haspopup="true" aria-expanded="false" class="w-14 h-7 px-1.5 bg-white hover:bg-slate-50 border border-slate-200 rounded-md flex items-center justify-between text-xs font-normal text-slate-700 transition cursor-pointer select-none" title="Pilih Ikon Footer 2">
+                                    <span id="preview-footer-2-icon-side" class="flex items-center justify-center shrink-0">
+                                      ${(primaryState.footer_2_badge_icon && primaryState.footer_2_badge_icon !== 'none') ? renderFooterBadgeIconHtml(primaryState.footer_2_badge_icon, 'w-3.5 h-3.5') : `<i class="bi bi-slash-circle text-slate-400 text-xs"></i>`}
+                                    </span>
+                                    <i class="bi bi-chevron-down text-[10px] text-slate-400 shrink-0 ml-0.5"></i>
+                                  </button>
+                                  <div id="menu-footer-2-icon-picker-side" class="hidden absolute left-0 bottom-full mb-1 z-30 w-60 max-w-[calc(100vw-2.5rem)] p-2 bg-white rounded-lg shadow-xl border border-slate-200" role="menu">
+                                    <div class="text-[10px] font-normal text-slate-500 mb-1.5 px-0.5 flex items-center justify-between">
+                                      <span>Pilih Ikon</span>
+                                      <span class="text-[9px] font-normal text-slate-400">${FOOTER_ICONS_CATALOG.length} ikon</span>
+                                    </div>
+                                    <div class="max-h-56 overflow-y-auto p-0.5" id="grid-footer-2-icon-picker-side">
+                                      ${renderFooterIconGridHtml(getEffectiveFooterIconId(primaryState.card_footer_2_text, primaryState.footer_2_badge_icon, 'minus'), 'footer-2-side', getEffectiveFooterIconId(primaryState.card_footer_text, primaryState.footer_badge_icon, 'truck'))}
+                                    </div>
+                                    <div id="notice-footer-2-icon-picker-side" class="hidden text-[9px] text-amber-700 bg-amber-50 border border-amber-200 rounded px-1.5 py-1 mt-1.5 font-normal">Digunakan pada footer lainnya.</div>
+                                  </div>
+                                </div>
+                              </div>
+                              <!-- Warna Latar Footer 2 -->
+                              <div class="min-w-0">
+                                <label for="cfg-footer-2-bg-hex-side" class="block text-[9px] font-normal text-slate-500 uppercase tracking-wider mb-0.5">Warna Latar</label>
+                                <div class="flex items-center gap-1.5">
+                                  <input type="color" id="cfg-footer-2-bg-color-side" value="${primaryState.footer_2_bg_color || '#2563eb'}" class="w-7 h-7 p-0.5 rounded border border-slate-200 cursor-pointer shrink-0 bg-white" />
+                                  <input type="text" id="cfg-footer-2-bg-hex-side" maxlength="7" value="${primaryState.footer_2_bg_color || '#2563eb'}" class="w-full min-w-0 px-1.5 py-0.5 text-[10px] font-mono font-normal border border-slate-200 rounded bg-white" />
+                                </div>
+                              </div>
+                              <!-- Warna Teks Footer 2 -->
+                              <div class="min-w-0">
+                                <label for="cfg-footer-2-text-hex-side" class="block text-[9px] font-normal text-slate-500 uppercase tracking-wider mb-0.5">Warna Teks</label>
+                                <div class="flex items-center gap-1.5">
+                                  <input type="color" id="cfg-footer-2-text-color-side" value="${primaryState.footer_2_text_color || '#ffffff'}" class="w-7 h-7 p-0.5 rounded border border-slate-200 cursor-pointer shrink-0 bg-white" />
+                                  <input type="text" id="cfg-footer-2-text-hex-side" maxlength="7" value="${primaryState.footer_2_text_color || '#ffffff'}" class="w-full min-w-0 px-1.5 py-0.5 text-[10px] font-mono font-normal border border-slate-200 rounded bg-white" />
+                                </div>
+                              </div>
+                            </div>
+                            <div id="error-card-footer-2-icon-side" class="hidden text-[10px] text-red-600 font-normal mt-1 flex items-center gap-1"><i class="bi bi-exclamation-circle text-[10px]"></i><span class="error-msg"></span></div>
+                          </div>
+
+                          <!-- Tombol Tambah Label Footer -->
+                          <div id="wrapper-btn-add-card-footer-2" class="${isFooter2Active ? 'hidden' : ''}">
+                            <button type="button" id="btn-add-card-footer-2" class="w-full py-2 px-3 border border-dashed border-slate-300 hover:border-[var(--color-primary)] text-slate-600 hover:text-[var(--color-primary)] rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer select-none bg-slate-50/50 hover:bg-emerald-50/30">
+                              <i class="bi bi-plus-lg text-xs"></i>
+                              <span>Tambah Label Footer</span>
+                            </button>
+                          </div>
+                        `;
+                      })()}
+                    </div>
+
+                <!-- Input 3 di Card 2: Rating Produk -->
+                <div id="section-step1-card-rating" class="space-y-4">
+                  <hr class="border-slate-100" />
+                  <div class="flex items-center justify-between gap-3">
+                    <div>
+                      <label class="block text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                        <i class="bi bi-star-fill text-amber-400 text-xs"></i>
+                        <span>Rating Produk</span>
+                      </label>
+                      <p class="text-xs text-slate-500 mt-0.5">Tampilkan bintang dan nilai rating ulasan di kartu produk.</p>
+                    </div>
+                    <!-- Toggle Switch Rating -->
+                    <label class="relative inline-flex items-center select-none shrink-0 cursor-pointer">
+                      <input type="checkbox" id="cfg-show-rating" class="sr-only peer" ${cfgShowRating ? 'checked' : ''}>
+                      <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[var(--color-primary)]"></div>
+                    </label>
+                  </div>
+
+                  <!-- Subpanel Sumber Data Rating -->
+                  <div id="cfg-rating-source-panel" class="${cfgShowRating ? '' : 'hidden'} space-y-3 pt-1">
+                    <div>
+                      <label class="block text-[11px] font-semibold text-slate-700 mb-1.5">
+                        Sumber Data Rating
+                      </label>
+                      <div class="grid grid-cols-2 gap-2" id="rating-source-selector-group">
+                        <button type="button" class="btn-rating-src py-2 px-3 text-xs font-semibold rounded-md border transition cursor-pointer flex items-center justify-center gap-1.5 select-none ${ratingSrc === 'auto' ? 'border-emerald-500 bg-emerald-50 text-emerald-700 ring-1 ring-emerald-500' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}" data-source="auto">
+                          <i class="bi bi-cpu text-xs"></i>
+                          <span>Otomatis</span>
+                        </button>
+                        <button type="button" class="btn-rating-src py-2 px-3 text-xs font-semibold rounded-md border transition cursor-pointer flex items-center justify-center gap-1.5 select-none ${ratingSrc === 'manual' ? 'border-emerald-500 bg-emerald-50 text-emerald-700 ring-1 ring-emerald-500' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}" data-source="manual">
+                          <i class="bi bi-pencil-square text-xs"></i>
+                          <span>Manual</span>
+                        </button>
+                      </div>
+                      <p id="cfg-rating-source-desc" class="text-xs text-slate-500 mt-1.5 leading-relaxed">
+                        ${ratingSrc === 'auto' ? 'Nilai rating otomatis diambil dari ulasan toko nyata.' : (ratingSrc === 'manual' ? 'Nilai rating ditentukan sendiri secara manual oleh seller.' : 'Pilih sumber data untuk menampilkan rating di kartu produk.')}
+                      </p>
+                    </div>
+
+                    <!-- Container Input Manual Rating -->
+                    <div id="cfg-rating-manual-container" class="${ratingSrc === 'manual' ? '' : 'hidden'} space-y-1.5">
+                      <div class="flex items-center justify-between mb-0.5">
+                        <label for="cfg-rating-manual-val" class="block text-[11px] font-semibold text-slate-700">
+                          Rating (0–5) <span class="text-red-500">*</span>
+                        </label>
+                      </div>
+                      <div class="relative flex items-center clean-datalist-wrapper w-full">
+                        <input
+                          type="text"
+                          id="cfg-rating-manual-val"
+                          list="datalist-rating-manual-options"
+                          data-datalist-id="datalist-rating-manual-options"
+                          autocomplete="off"
+                          value="${(ratingVal !== null && ratingVal !== undefined && !isNaN(ratingVal)) ? ratingVal : ''}"
+                          placeholder="Pilih/Input (misal: 4.8)"
+                          class="clean-datalist-input w-full pl-3 pr-8 py-2 text-xs rounded-md border border-slate-300 focus:border-[var(--color-primary)] outline-none bg-white font-medium"
+                        />
+                      </div>
+                      <p id="cfg-rating-manual-hint" class="${(ratingSrc === 'manual' && (ratingVal === null || ratingVal === undefined || isNaN(ratingVal))) ? '' : 'hidden'} text-[11px] text-amber-600 font-medium mt-1">
+                        Masukkan nilai rating (0–5) untuk pratinjau kartu.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Input 4 di Card 2: Teks Terjual -->
+                <div id="section-step1-card-sales" class="space-y-4">
+                  <hr class="border-slate-100" />
+                  <div class="flex items-center justify-between gap-3">
+                    <div>
+                      <label class="block text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                        <i class="bi bi-bag-check text-slate-600 text-xs"></i>
+                        <span>Teks Terjual</span>
+                      </label>
+                      <p class="text-xs text-slate-500 mt-0.5">Tampilkan jumlah transaksi / produk terjual di kartu produk.</p>
+                    </div>
+                    <!-- Toggle Switch Terjual -->
+                    <label class="relative inline-flex items-center select-none shrink-0 cursor-pointer">
+                      <input type="checkbox" id="cfg-show-sales" class="sr-only peer" ${cfgShowSales ? 'checked' : ''}>
+                      <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[var(--color-primary)]"></div>
+                    </label>
+                  </div>
+
+                  <!-- Subpanel Sumber Data Terjual -->
+                  <div id="cfg-sales-source-panel" class="${cfgShowSales ? '' : 'hidden'} space-y-3 pt-1">
+                    <div>
+                      <label class="block text-[11px] font-semibold text-slate-700 mb-1.5">
+                        Sumber Data Terjual
+                      </label>
+                      <div class="grid grid-cols-2 gap-2" id="sales-source-selector-group">
+                        <button type="button" class="btn-sales-src py-2 px-3 text-xs font-semibold rounded-md border transition cursor-pointer flex items-center justify-center gap-1.5 select-none ${salesSrc === 'auto' ? 'border-emerald-500 bg-emerald-50 text-emerald-700 ring-1 ring-emerald-500' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}" data-source="auto">
+                          <i class="bi bi-cpu text-xs"></i>
+                          <span>Otomatis</span>
+                        </button>
+                        <button type="button" class="btn-sales-src py-2 px-3 text-xs font-semibold rounded-md border transition cursor-pointer flex items-center justify-center gap-1.5 select-none ${salesSrc === 'manual' ? 'border-emerald-500 bg-emerald-50 text-emerald-700 ring-1 ring-emerald-500' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}" data-source="manual">
+                          <i class="bi bi-pencil-square text-xs"></i>
+                          <span>Manual</span>
+                        </button>
+                      </div>
+                      <p id="cfg-sales-source-desc" class="text-xs text-slate-500 mt-1.5 leading-relaxed">
+                        ${salesSrc === 'auto' ? 'Jumlah terjual otomatis dihitung dari total transaksi nyata.' : (salesSrc === 'manual' ? 'Jumlah terjual ditentukan sendiri secara manual oleh seller.' : 'Pilih sumber data untuk menampilkan jumlah terjual di kartu produk.')}
+                      </p>
+                    </div>
+
+                    <!-- Container Input Manual Terjual -->
+                    <div id="cfg-sales-manual-container" class="${salesSrc === 'manual' ? '' : 'hidden'} space-y-1.5">
+                      <div class="flex items-center justify-between mb-0.5">
+                        <label for="cfg-sales-manual-val" class="block text-[11px] font-semibold text-slate-700">
+                          Jumlah Terjual (≥ 0) <span class="text-red-500">*</span>
+                        </label>
+                      </div>
+                      <div class="relative flex items-center clean-datalist-wrapper w-full">
+                        <input
+                          type="text"
+                          id="cfg-sales-manual-val"
+                          list="datalist-sales-manual-options"
+                          data-datalist-id="datalist-sales-manual-options"
+                          autocomplete="off"
+                          value="${(salesVal !== null && salesVal !== undefined && !isNaN(salesVal)) ? salesVal : ''}"
+                          placeholder="Pilih/Input (misal: 100)"
+                          class="clean-datalist-input w-full pl-3 pr-8 py-2 text-xs rounded-md border border-slate-300 focus:border-[var(--color-primary)] outline-none bg-white font-medium"
+                        />
+                      </div>
+                      <p id="cfg-sales-manual-hint" class="${(salesSrc === 'manual' && (salesVal === null || salesVal === undefined || isNaN(salesVal))) ? '' : 'hidden'} text-[11px] text-amber-600 font-medium mt-1">
+                        Masukkan angka terjual (minimal 0) untuk pratinjau kartu.
+                      </p>
+                    </div>
+                  </div>
+
+                  <!-- Pemberitahuan Khusus Model B (Kartu Minimalis) -->
+                  <p id="cfg-metric-model-b-notice" class="${primaryState.card_variant === 'B' ? 'block' : 'hidden'} text-xs font-semibold text-amber-600 pt-1">
+                    Khusus Kartu Minimalis: pilih salah satu antara Rating atau Terjual.
+                  </p>
+                </div>
+
+                <!-- Teks Informasi Kecil di Card 2 -->
+                <p class="text-xs text-slate-500 pt-3 border-t border-slate-100 leading-relaxed">
+                  Buka Tab Desain Kartu pada Preview Kartu Produk, Untuk Mengubah Gaya/Desain Kartu Produk.
+                </p>
+                </div>
+              </div>
+
+              <!-- TOMBOL AKSI BAWAH STEP 1 -->
+              <div id="step1-footer-actions" class="step1-footer-actions product-form-footer-actions bg-white rounded-lg border-0 shadow-none p-4 flex items-center justify-between">
+                <button type="button" id="btn-step-1-cancel" class="px-5 py-2.5 border-0 rounded-md text-xs font-semibold hover:bg-slate-50 transition cursor-pointer flex items-center gap-1.5" style="background-color: #ffffff; color: var(--color-primary);">
+                  <i class="bi bi-x-lg"></i>
+                  <span>Batal</span>
+                </button>
+                <button type="button" id="btn-step-1-next" class="btn-primary-brand px-6 py-2.5 rounded-md text-xs font-bold text-white shadow-none flex items-center gap-2 transition cursor-pointer">
+                  <span>Lanjutkan</span>
+                  <i class="bi bi-arrow-right"></i>
+                </button>
+              </div>
+            </div>
+
+            <!-- ============================================== -->
+            <!-- STEP 2 PANE: MURNI STEP 2 DENGAN 6 CARD GATING -->
+            <!-- ============================================== -->
+            <div 

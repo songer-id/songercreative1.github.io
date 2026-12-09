@@ -1,0 +1,106 @@
+<USER_REQUEST>
+  # TASK — PERBAIKAN LAYOUT MOBILE KOMISI AFILIASI & SPACING FORM
+
+**Proyek:** Songer Creative  
+**Direktori:** `D:\pos-songer-creative\`  
+**Lokasi:** Admin → Tambah/Edit Produk → Step 2 → Lainnya
+
+**MODE: MOBILE-FIRST, UI-ONLY, TANPA PERUBAHAN FUNGSI BISNIS**
+
+## 1. PERBAIKAN PLACEHOLDER MIN. NILAI PESANAN (RP)
+
+Berdasarkan screenshot, placeholder `Min. Nilai Pesanan (Rp)` tampak bertumpuk pada tampilan mobile.
+
+Lakukan audit markup, CSS, dan elemen yang muncul di dalam input.
+
+Ketentuan:
+- Pastikan placeholder hanya dirender satu kali.
+- Pertahankan teks placeholder existing.
+- Hilangkan konflik antara placeholder, prefix, pseudo-element, dan elemen lain jika ditemukan.
+- Pastikan teks sejajar secara vertikal dan horizontal.
+- Gunakan padding yang sesuai dengan input lain.
+- Teks panjang tidak boleh menimpa elemen lain.
+- Jangan mengubah nilai input, validasi, format Rupiah, atau penyimpanan.
+
+Periksa juga placeholder `Minimal Jumlah Pesanan (Qty)` karena teksnya panjang dan terlihat terpotong pada mobile.
+
+## 2. PENYELARASAN SPACING MOBILE
+
+Berdasarkan screenshot kedua, rapikan jarak vertikal pada bagian bawah Step 2.
+
+Fokus:
+- Jarak antarkomponen dalam Komisi Afiliasi.
+- Jarak antarbagian form.
+- Jarak dari bagian Lainnya ke area tombol tindakan.
+- Padding atas dan bawah kartu tombol Kembali, Simpan Draf, dan Simpan Produk.
+
+Ketentuan:
+
+1. Pada mobile, gunakan spacing yang lebih compact, dengan acuan sekitar 50% dari spacing desktop yang berlebihan.
+2. Jangan mengurangi seluruh spacing secara membabi buta; pertahankan keterbacaan dan area sentuh tombol.
+3. Samakan ritme spacing dengan kartu form produk lainnya.
+4. Hindari margin atau padding ganda antarkomponen.
+5. Jangan mengubah layout desktop yang sudah sesuai.
+6. Jangan mengubah ukuran tombol atau membuatnya sulit ditekan.
+7. Jangan menambahkan sticky footer baru.
+8. Jangan memaksa penghilangan ruang kosong yang sebenarnya merupakan sisa tinggi viewport.
+9. Batasi perubahan pada spacing milik komponen form dan container yang relevan.
+
+## 3. PERLINDUNGAN FUNGSI
+
+Dilarang mengubah:
+- Perhitungan Komisi Afiliasi.
+- Jenis komisi tunggal dan grosir.
+- Minimal Qty dan Minimum Nilai Pesanan.
+- Validasi serta penyimpanan produk.
+- Toolbar H1/H2/Aa.
+- Rich Text Editor Deskripsi.
+- Aktivasi kartu berdasarkan subkategori.
+- Program Promo, Pengiriman, dan Spesifikasi.
+- POS, Checkout, dan Dashboard.
+
+Jangan melakukan refactoring.
+
+## 4. PENGUJIAN
+
+- Pastikan placeholder tidak bertumpuk pada lebar mobile 320px, 360px, 375px, dan 414px.
+- Pastikan tidak ada horizontal overflow.
+- Pastikan tata letak Komisi Afiliasi tetap rapi saat fitur aktif maupun nonaktif.
+- Pastikan spacing tombol tindakan konsisten.
+- Pastikan layout desktop tidak mengalami regresi.
+- Jalankan `node --check`, pengujian Node.js terfokus, dan `git diff --check`.
+
+Jangan menjalankan browser, Playwright, screenshot, atau server lokal.
+
+## 5. GIT
+
+Periksa perubahan existing sebelum mengedit.
+
+Setelah seluruh pengujian PASS:
+- Perbarui PRD jika diperlukan.
+- Stage hanya perubahan terkait.
+- Periksa staged diff.
+- Commit dengan format:
+
+`Update [Hari, Tanggal Bulan Tahun Jam:Menit WIB]: Perbaikan Layout Mobile Komisi Afiliasi dan Spacing Form`
+
+- Push ke `origin/main`.
+- Verifikasi commit dan status Git.
+
+## 6. LAPORAN
+
+Laporkan penyebab placeholder bertumpuk, perubahan spacing mobile, file yang diubah, hasil pengujian, commit ID, dan hasil push.
+
+**HANYA PERBAIKI LAYOUT MOBILE. JANGAN MENGUBAH FITUR YANG SUDAH BERJALAN.**
+</USER_REQUEST>
+<ADDITIONAL_METADATA>
+The current local time is: 2026-11-15T05:01:20+07:00.
+
+The user's current state is as follows:
+Other open documents:
+- d:\pos-songer-creative\scratch\apply_pf_changes.js (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\scratch\apply_db_changes.js (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\scratch\make_debug.js (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\scratch\test_max_order_full.js (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\docs\qa\06-preview-results.md (LANGUAGE_UNSPECIFIED)
+</ADDITIONAL_METADATA>

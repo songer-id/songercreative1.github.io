@@ -1,0 +1,201 @@
+<USER_REQUEST>
+# AUDIT PRA-IMPLEMENTASI — DEFAULT DESAIN KARTU PRODUK & SINKRONISASI WARNA PDP
+
+**Proyek:** Songer Creative POS & E-Commerce  
+**Direktori:** `D:\pos-songer-creative\`  
+**Baseline:** Commit `484c5c6` (Task 2.9E)  
+**Mode:** READ-ONLY AUDIT
+
+## 1. TUJUAN AUDIT
+
+Saya berencana melakukan penyempurnaan aturan default desain pada Preview Kartu Produk Step 1 → Desain Kartu.
+
+Namun, sebelum implementasi, saya ingin Anda memahami dan menjelaskan terlebih dahulu bagaimana seluruh alur konfigurasi desain kartu saat ini bekerja.
+
+Jangan langsung mengubah kode.
+
+Saya ingin mengetahui hubungan antara:
+- Default konfigurasi kartu.
+- Pengaturan desain yang dipilih seller.
+- Pengaturan desain yang disimpan sebagai default.
+- Tema toko yang sedang aktif.
+- Live Preview kartu produk.
+- Tampilan kartu pada etalase pembeli.
+- Halaman Detail Produk (PDP).
+
+## 2. RENCANA PERUBAHAN YANG SAYA INGINKAN
+
+Ada tiga kelompok perubahan yang direncanakan.
+
+### A. Default Outline Semua Model Kartu
+
+Target:
+- Model A: Outline 0px / None.
+- Model B: Outline 0px / None.
+- Model C: Outline 0px / None.
+
+Saya ingin mengetahui:
+1. Di mana konfigurasi outline setiap model disimpan?
+2. Apakah outline menggunakan border, outline CSS, atau mekanisme lain?
+3. Bagaimana nilai default ditentukan saat Tambah Produk?
+4. Bagaimana nilai tersebut dimuat saat Edit Produk?
+5. Apakah ada konfigurasi default desain yang tersimpan dan dapat menggantikan default bawaan?
+6. Apakah perubahan outline memengaruhi etalase pembeli dan PDP?
+
+### B. Default Radius Komponen Label
+
+Target radius default:
+
+| Komponen | Default yang diinginkan |
+|---|---:|
+| Label Khusus | 4px |
+| Countdown Timer | 4px |
+| Label Diskon | 4px |
+
+Saya ingin mengetahui:
+1. Di mana masing-masing radius saat ini didefinisikan?
+2. Apakah ketiganya memiliki field konfigurasi dan mekanisme penyimpanan yang berbeda?
+3. Apakah radius diatur melalui preset dropdown atau CSS langsung?
+4. Bagaimana sinkronisasi desktop dan mobile?
+5. Bagaimana nilai radius diterapkan pada Live Preview?
+6. Bagaimana nilai tersebut diterapkan pada tampilan pembeli?
+7. Apakah ada nilai default tersimpan yang harus diprioritaskan?
+
+Jangan menyamakan ketiga komponen apabila implementasi aktualnya memang berbeda.
+
+### C. Default Warna Harga dan Tombol Beli + Sinkronisasi PDP
+
+Ini bagian yang paling penting.
+
+Target perilaku:
+
+**1. Default warna harga**
+- Warna harga pada kartu produk otomatis mengikuti tema toko yang sedang dipilih.
+- Tidak menggunakan HEX hardcoded sebagai default apabila seharusnya mengikuti warna tema.
+
+**2. Default warna tombol Beli**
+- Warna tombol Beli pada kartu produk otomatis mengikuti tema toko yang sedang dipilih.
+- Warna teks tombol harus tetap memiliki kontras yang baik.
+
+**3. Pengaturan default yang tersimpan**
+- Jika seller sudah mempunyai pengaturan desain yang disimpan sebagai default, sistem harus menggunakan pengaturan tersebut.
+- Jangan menimpa konfigurasi default tersimpan dengan warna tema secara otomatis.
+- Jelaskan prioritas antara konfigurasi default tersimpan, tema toko, dan konfigurasi khusus produk.
+
+**4. Sinkronisasi dengan PDP**
+
+Saya sudah menetapkan keputusan bahwa warna kustom harga dan tombol Beli pada kartu produk harus ikut diterapkan pada halaman Detail Produk (PDP) produk bersangkutan.
+
+Contohnya:
+
+Seller memilih warna harga merah dan tombol Beli biru pada Desain Kartu.
+
+Hasil yang diharapkan:
+- Harga pada kartu produk menggunakan merah.
+- Harga pada PDP produk yang sama menggunakan merah.
+- Tombol Beli pada kartu menggunakan biru.
+- Tombol Beli pada PDP produk yang sama menggunakan biru.
+
+Jika tidak ada konfigurasi warna kustom, keduanya mengikuti tema toko.
+
+Saya ingin Anda menjelaskan:
+1. Bagaimana warna harga kartu saat ini ditentukan?
+2. Bagaimana warna tombol Beli kartu saat ini ditentukan?
+3. Bagaimana warna harga pada PDP ditentukan?
+4. Bagaimana warna tombol Beli pada PDP ditentukan?
+5. Apakah konfigurasi warna kartu saat ini sudah tersimpan di database produk?
+6. Apakah PDP membaca konfigurasi tersebut atau menggunakan tema toko secara independen?
+7. Bagaimana cara paling aman menghubungkan kedua tampilan tanpa mengganggu fungsi yang sudah berjalan?
+8. Bagaimana membedakan warna yang mengikuti tema secara otomatis dengan warna yang sengaja dikustomisasi seller?
+9. Jika tema toko berubah, komponen mana yang seharusnya ikut berubah dan mana yang harus tetap mempertahankan warna kustom?
+
+## 3. AUDIT MEKANISME DEFAULT TERSIMPAN
+
+Telusuri secara khusus apakah sistem saat ini memiliki fitur menyimpan konfigurasi desain kartu sebagai default.
+
+Jika ada, jelaskan:
+- Lokasi penyimpanan.
+- Struktur data yang disimpan.
+- Model kartu yang didukung.
+- Field yang termasuk konfigurasi default.
+- Cara konfigurasi tersebut dipanggil saat Tambah Produk.
+- Cara konfigurasi tersebut dipanggil saat Edit Produk.
+- Prioritas konfigurasi default dibanding tema toko.
+- Perilaku jika konfigurasi default belum tersedia.
+
+Jangan berasumsi bahwa semua konfigurasi desain memiliki mekanisme penyimpanan yang sama.
+
+## 4. FILE DAN FUNGSI YANG WAJIB DITELUSURI
+
+Mulai dari:
+- `js/product-form.js`
+- `js/db.js`
+- `js/buyer-store.js`
+- File yang menangani halaman Detail Produk (PDP).
+- File CSS terkait desain kartu.
+- Modul pengaturan tema toko.
+- Modul penyimpanan preset/default desain kartu.
+
+Temukan fungsi aktual yang bertanggung jawab atas:
+- Inisialisasi default.
+- Load konfigurasi.
+- Save konfigurasi.
+- Update live preview.
+- Render kartu pembeli.
+- Render halaman Detail Produk.
+- Sinkronisasi warna tema.
+
+Berikan nomor baris aktual dan hubungan antar-fungsi.
+
+## 5. FORMAT LAPORAN YANG SAYA INGINKAN
+
+Susun laporan dengan struktur:
+
+1. Arsitektur konfigurasi desain kartu saat ini.
+2. Alur default outline.
+3. Alur radius Label Khusus, Countdown, dan Label Diskon.
+4. Alur warna harga dan tombol Beli pada kartu.
+5. Alur warna harga dan tombol Beli pada PDP.
+6. Mekanisme penyimpanan default desain.
+7. Prioritas konfigurasi default, tema toko, dan kustomisasi produk.
+8. Hubungan antara database, state, Live Preview, etalase, dan PDP.
+9. Potensi risiko regresi.
+10. Rekomendasi implementasi paling minimal dan aman.
+
+Sertakan diagram alur apabila membantu menjelaskan hubungan antar-komponen.
+
+## 6. BATASAN WAJIB
+
+- READ-ONLY AUDIT.
+- Jangan mengedit file JavaScript.
+- Jangan mengedit CSS.
+- Jangan mengubah database.
+- Jangan membuat patch.
+- Jangan mengubah PRD.
+- Jangan membuat commit.
+- Jangan melakukan push.
+- Jangan melakukan refactoring.
+- Jangan menghapus atau menyederhanakan fungsi existing hanya karena terlihat memiliki fungsi serupa.
+
+Seluruh fungsi yang sudah disetujui sebelumnya harus dianggap sebagai bagian dari arsitektur existing sampai terbukti sebaliknya.
+
+Jika menemukan mekanisme yang belum dipahami, telusuri pemanggil, state, dan efek sampingnya. Jangan membuat asumsi.
+
+## 7. INSTRUKSI AKHIR
+
+Untuk saat ini, tugas Anda hanya memahami dan menjelaskan alur kerja aktual.
+
+Jangan langsung mengimplementasikan ketiga kelompok perubahan.
+
+Saya akan mempelajari laporan audit Anda terlebih dahulu. Setelah itu, kita akan menentukan spesifikasi final dan menyusun task implementasi secara bertahap.
+
+**BERHENTI SETELAH LAPORAN AUDIT SELESAI.**
+</USER_REQUEST>
+<ADDITIONAL_METADATA>
+The current local time is: 2026-11-18T03:59:47+07:00.
+
+The user's current state is as follows:
+Other open documents:
+- d:\pos-songer-creative\scratch\swap_preview_blocks.js (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\tests\product-crud.spec.js (LANGUAGE_UNSPECIFIED)
+</ADDITIONAL_METADATA>

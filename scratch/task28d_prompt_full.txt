@@ -1,0 +1,156 @@
+<USER_REQUEST>
+# TASK 2.8D — PERBAIKAN KETEPATAN SCROLL DAN FOKUS INPUT VALIDASI
+
+Proyek: Songer Creative POS & E-Commerce  
+Direktori: `D:\pos-songer-creative\`  
+Baseline: Commit `0409939` (Task 2.8C)
+
+## 1. MASALAH
+
+Setelah perbaikan Task 2.8C, popup validasi dan drawer mobile sudah dapat ditutup.
+
+Namun, navigasi otomatis menuju input yang belum valid masih belum tepat.
+
+Masalah terjadi pada desktop dan mobile.
+
+Saya ingin sistem benar-benar mengarahkan pengguna ke field yang perlu diperbaiki, bukan hanya memberikan highlight pada elemen tertentu.
+
+Jika terdapat beberapa input tidak valid, **prioritaskan input yang posisinya paling atas dalam urutan form yang relevan**.
+
+## 2. AUDIT TERLEBIH DAHULU
+
+Periksa:
+- `canActivateTestMode()`
+- `showPreviewTestModeAlert()`
+- `focusAndHighlightValidationTarget()`
+- Mekanisme pemilihan `targetEl`
+- Scroll container aktual (`#admin-main-viewport` atau container aktif)
+- Sticky header dan sticky subnavbar Step 2
+- Struktur accordion, kartu, tabel, dan tab yang mengandung field validasi
+- Alur penutupan drawer mobile dari Task 2.8C
+
+Identifikasi mengapa scroll belum tepat sasaran.
+
+Periksa apakah target validator menunjuk:
+- Input sebenarnya
+- Wrapper input
+- Kartu form
+- Tabel
+- Elemen yang tersembunyi
+- Elemen yang sudah diganti akibat render ulang
+
+Jangan berasumsi bahwa urutan array error selalu sama dengan urutan visual input di halaman.
+
+## 3. PERILAKU YANG DIINGINKAN
+
+Ketika muncul popup "Data Produk Belum Lengkap" dan pengguna menekan OK/Mengerti:
+
+1. Tutup popup.
+2. Khusus mobile, tutup drawer Preview beserta backdrop.
+3. Pastikan form utama sudah terlihat.
+4. Identifikasi seluruh field yang gagal validasi.
+5. Urutkan berdasarkan posisi sebenarnya dalam form, dari atas ke bawah.
+6. Pilih field tidak valid yang paling atas.
+7. Buka accordion/kartu/tab terkait jika sedang tertutup, menggunakan mekanisme existing.
+8. Setelah elemen dirender dan terlihat, scroll ke posisi input sebenarnya.
+9. Berikan highlight pada input yang benar.
+10. Fokus ke input jika memungkinkan tanpa mengakibatkan lompatan scroll kedua.
+
+Jangan mengarahkan pengguna ke field lain yang sebenarnya valid.
+
+## 4. KETEPATAN SCROLL
+
+Pastikan:
+- Field target terlihat sepenuhnya.
+- Field tidak tertutup sticky header, subnavbar, atau fixed footer.
+- Posisi scroll menggunakan scroll container yang benar.
+- Tidak terjadi scroll pada body ketika container utama adalah elemen lain.
+- Tidak terjadi lompatan dua kali.
+- Tidak menggunakan timeout tetap sebagai satu-satunya mekanisme sinkronisasi jika render/accordion belum selesai.
+- Target tetap benar ketika form mengalami re-render.
+
+Untuk field yang berada dalam tabel atau baris berulang, arahkan ke input pada baris yang benar, bukan sekadar ke judul tabel.
+
+## 5. BATASAN
+
+Jangan mengubah:
+- Aturan validasi bisnis.
+- Nilai input pengguna.
+- Penyimpanan produk.
+- Sistem variasi.
+- Kalkulasi harga.
+- Mode Uji Coba.
+- Redaksi modal.
+- Fungsi simulasi pembelian dan keranjang.
+- Layout footer dan drawer yang sudah benar.
+
+Gunakan fungsi validasi dan mekanisme navigasi existing semaksimal mungkin.
+
+## 6. PENGUJIAN WAJIB
+
+Gunakan Chrome/Playwright.
+
+Uji pada desktop 1366px dan 1024px serta mobile 390px dan 375px.
+
+Skenario:
+1. Hanya Nama Produk tidak valid.
+2. Hanya Harga Jual tidak valid.
+3. Hanya Stok tidak valid.
+4. Field dalam accordion tertutup tidak valid.
+5. Beberapa field tidak valid sekaligus.
+6. Field paling atas valid, field berikutnya tidak valid.
+7. Field pada tabel/baris berulang tidak valid.
+8. Input target terletak di bagian bawah halaman.
+9. Popup ditutup dari mobile setelah drawer terbuka.
+10. Navigasi desktop dengan sidebar Preview terbuka.
+
+Verifikasi secara nyata:
+- Elemen target benar-benar merupakan field invalid.
+- Field berada dalam area viewport yang terlihat setelah scroll.
+- Tidak tertutup elemen fixed/sticky.
+- Urutan prioritas field teratas benar.
+- Highlight tepat pada target.
+- Tidak ada JavaScript console error.
+
+Jangan menyatakan PASS hanya berdasarkan keberadaan class highlight.
+
+## 7. PENYELESAIAN
+
+Jika seluruh pengujian PASS:
+- Perbarui `docs/PRD_PRODUCT_MASTER.md`.
+- Jalankan syntax check dan `git diff --check`.
+- Review perubahan.
+- Commit sesuai format WIB proyek.
+- Push ke `origin/main`.
+
+Jika masih terdapat masalah, jangan commit atau push.
+
+## 8. LAPORAN AKHIR
+
+Laporkan:
+1. Penyebab scroll salah sasaran.
+2. Fungsi yang diperbaiki.
+3. Mekanisme pemilihan field invalid paling atas.
+4. Mekanisme scroll container dan offset sticky header/footer.
+5. Hasil pengujian desktop/mobile.
+6. Bukti posisi field target benar-benar terlihat.
+7. Hasil regresi Task 2.8C.
+8. Commit dan status push.
+
+**KERJAKAN HANYA TASK 2.8D.**
+
+Jangan mengerjakan otomatisasi perpindahan Uji Coba ke Pratinjau, penutupan modal konfirmasi lainnya, atau perubahan Kartu Detail Step 1 dalam task ini.
+
+Berhenti setelah Task 2.8D selesai.
+</USER_REQUEST>
+<ADDITIONAL_METADATA>
+The current local time is: 2026-11-17T04:07:56+07:00.
+
+The user's current state is as follows:
+Other open documents:
+- d:\pos-songer-creative\scratch\inspect_open_pos_calc.js (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\tests\product-crud.spec.js (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\docs\qa\10-variation-config-results.md (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\tests\variation-config.spec.js (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\js\pdp.js (LANGUAGE_UNSPECIFIED)
+</ADDITIONAL_METADATA>

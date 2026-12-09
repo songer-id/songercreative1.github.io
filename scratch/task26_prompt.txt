@@ -1,0 +1,410 @@
+<USER_REQUEST>
+# TASK 2.6 — AUDIT FUNGSI KARTU DETAIL, MODAL UJI COBA, DAN SPESIFIKASI TAMBAHAN
+
+**Proyek:** Songer Creative POS & E-Commerce  
+**Direktori:** `D:\pos-songer-creative\`  
+**Lokasi:** Admin → Tambah/Edit Produk → Step 1 & Step 2  
+**Baseline laporan terakhir:** Commit `3ca65af` — Task 2.5
+
+**MODE: AUDIT READ-ONLY — NO EDIT / NO COMMIT / NO PUSH**
+
+## 1. TUJUAN AUDIT
+
+Saya ingin melakukan beberapa perubahan UI dan sedikit penyesuaian perilaku. Namun, seluruh konfigurasi dan fungsi bisnis yang sudah berjalan harus dipertahankan.
+
+Sebelum mengubah kode, audit implementasi aktual dan jelaskan hubungan fungsi-fungsinya agar tidak terjadi kesalahan fatal.
+
+**Jangan melakukan implementasi pada tugas ini.**
+
+Baca terlebih dahulu:
+- `docs/PRD_MASTER.md`
+- `docs/PRD_PRODUCT_MASTER.md`
+- `js/product-form.js`
+- `css/admin.css`
+- Modul terkait yang benar-benar digunakan oleh komponen sasaran.
+
+Periksa `git status`, `git diff`, dan commit terakhir sebelum audit.
+
+---
+
+## 2. AUDIT DUA FOOTER MODEL KARTU DETAIL — STEP 1
+
+**Lokasi:** Step 1 → Model Kartu Produk → Kartu Detail → Drawer Preview.
+
+### Perilaku yang saya inginkan nantinya
+
+**A. Tampilan pertama sebelum konfigurasi diedit**
+
+Saat Kartu Detail pertama kali dilihat pada tab Pratinjau:
+
+- Tampilkan dua footer sebagai contoh kemampuan desain kartu.
+- Footer 1 dan Footer 2 memiliki warna berbeda.
+- Masing-masing footer memiliki contoh teks atau placeholder yang berbeda.
+- Tujuannya hanya memperlihatkan bahwa Kartu Detail mendukung dua footer.
+
+**B. Ketika seller masuk ke Edit Kartu**
+
+- Jumlah footer mengikuti konfigurasi yang benar-benar diaktifkan.
+- Jika satu footer aktif, hanya footer tersebut yang tampil.
+- Jika dua footer aktif, tampilkan keduanya.
+- Pertahankan seluruh aturan konfigurasi existing.
+
+**C. Setelah seller mengubah konfigurasi**
+
+Ketika kembali ke tab Pratinjau, tampilan harus mengikuti perubahan aktual yang dilakukan seller, bukan kembali menampilkan dua footer contoh.
+
+### Audit yang wajib dilakukan
+
+Identifikasi:
+
+1. Fungsi render Kartu Detail.
+2. Fungsi render Footer 1 dan Footer 2.
+3. State aktivasi tiap footer.
+4. Nilai default footer.
+5. Sumber teks dan warna footer.
+6. Cara perubahan pada tab Edit Kartu tersinkronisasi ke Pratinjau.
+7. Cara konfigurasi disimpan dan dimuat kembali.
+8. Perbedaan mode Tambah Produk dan Edit Produk.
+9. Kemungkinan konfigurasi lama yang sudah tersimpan.
+10. Mekanisme untuk membedakan tampilan demonstrasi awal dengan konfigurasi aktual tanpa menambah atau merusak data.
+
+**Penting:** Periksa perbedaan antara tab `Pratinjau` / `Edit Kartu` dan mode `Tambah Produk` / `Edit Produk`. Jangan menyamakan keduanya.
+
+Jelaskan solusi paling aman agar dua footer contoh hanya ditampilkan pada kondisi awal yang memang belum dikonfigurasi, tanpa menimpa pilihan seller atau data produk lama.
+
+### Audit tambahan — Saran radius kartu
+
+Periksa komponen pilihan radius kartu yang sudah tersedia.
+
+Saya ingin mempertimbangkan tambahan saran:
+
+`4px`
+
+Identifikasi:
+- Pilihan radius existing.
+- Rentang nilai yang didukung.
+- Cara nilai radius diterapkan pada kartu.
+- Validasi dan penyimpanan radius.
+- Apakah menambahkan pilihan saran 4px dapat dilakukan tanpa mengubah mekanisme input manual.
+
+Jangan menambahkan pilihan tersebut sekarang.
+
+---
+
+## 3. AUDIT MODAL POPUP UJI COBA
+
+**Lokasi:** Preview Detail Produk → Uji Coba.
+
+Audit modal yang muncul saat:
+
+1. Simulasi pembelian berhasil.
+2. Simulasi memasukkan produk ke keranjang berhasil.
+3. Informasi Detail Produk belum lengkap.
+4. Informasi Penjualan belum valid.
+5. Mode Uji Coba sudah aktif, kemudian data produk berubah menjadi tidak valid.
+
+### A. Redaksi modal berhasil
+
+Target teks yang saya inginkan nantinya untuk keberhasilan menambahkan ke keranjang:
+
+**Judul:**
+`Simulasi Berhasil`
+
+**Isi:**
+`Produk Dimasukkan ke keranjang`
+
+Audit posisi teks tersebut, modal yang digunakan, dan apakah modalnya digunakan bersama dengan simulasi pembelian.
+
+Jangan mengubah redaksi simulasi pembelian yang sudah disetujui jika modalnya memiliki fungsi berbeda.
+
+### B. Modal informasi belum lengkap
+
+Target redaksi yang perlu disesuaikan:
+
+`Silahkan Lengkapi Informasi Penjualan Terlebih Dahulu`
+
+Ukuran teks perlu sedikit diperkecil agar tidak terlalu mendominasi modal.
+
+Hapus nantinya teks:
+
+`Lengkapi data berikut untuk menguji pratinjau produk.`
+
+Audit:
+- Fungsi pembentuk modal.
+- Sumber judul dan deskripsi.
+- Tombol OK/Mengerti.
+- Daftar field yang belum valid.
+- Target navigasi setelah modal ditutup.
+- Kondisi ketika modal muncul.
+- Apakah modal yang sama digunakan oleh validasi lain.
+
+### C. Radius modal
+
+Audit radius pada modal:
+- Konfirmasi Uji Coba Pembelian.
+- Konfirmasi Tambah ke Keranjang.
+- Informasi data tidak valid saat Uji Coba.
+
+Target nantinya menggunakan radius yang lebih kecil dan selaras dengan standar modal sistem.
+
+Identifikasi radius existing, selector, dan apakah styling tersebut digunakan bersama modal lain.
+
+Jangan membuat perubahan radius global.
+
+---
+
+## 4. AUDIT VALIDASI DINAMIS SAAT UJI COBA AKTIF
+
+Ini bagian yang sangat penting.
+
+### Perilaku yang diinginkan
+
+Ketika Uji Coba sudah aktif dan seller kemudian mengubah data produk sehingga Detail Produk menjadi tidak valid, sistem harus tetap mendeteksi kondisi tersebut.
+
+Modal informasi belum lengkap harus dapat muncul sesuai kondisi validasi existing.
+
+Jangan membuat validasi baru jika validator yang sudah tersedia dapat digunakan kembali.
+
+### Khusus mobile
+
+Ketika modal data tidak valid muncul pada Preview Detail Produk mobile dan seller menekan:
+
+- OK, atau
+- Mengerti,
+
+urutan yang diinginkan adalah:
+
+1. Tutup modal informasi belum lengkap.
+2. Tutup drawer atau sheet Preview Detail Produk.
+3. Pastikan overlay/backdrop sudah tidak menghalangi form.
+4. Arahkan seller ke bagian atau input yang perlu dilengkapi.
+5. Jika field berada pada tab tertentu di Step 2, buka tab terkait dengan mekanisme navigasi existing.
+6. Pastikan field target terlihat dan dapat digunakan.
+
+Jangan mengarahkan scroll ketika modal atau drawer masih menutupi form.
+
+### Audit yang wajib dilakukan
+
+Identifikasi:
+- Validator yang digunakan untuk aktivasi Uji Coba.
+- Validator yang digunakan untuk aksi Keranjang dan Beli Sekarang.
+- Event perubahan input yang memicu evaluasi validitas.
+- Cara modal menerima daftar field tidak valid.
+- Handler tombol OK/Mengerti.
+- Cara mobile preview sheet ditutup.
+- Cara navigasi ke field tidak valid bekerja saat ini.
+- Apakah fungsi navigasi sudah memperhitungkan tab, kartu terkunci, dan sticky subnavbar.
+- Perbedaan perilaku desktop dan mobile.
+
+Jelaskan apakah validasi saat Uji Coba aktif sudah reaktif terhadap perubahan data atau baru berjalan ketika seller menekan aksi tertentu.
+
+**Jangan mengarang bahwa fungsi tersebut belum ada sebelum memeriksa implementasinya.**
+
+---
+
+## 5. AUDIT BORDER TOMBOL FOOTER ACTION
+
+**Target:**
+- Batal.
+- Kembali.
+- Simpan Draf.
+
+Desain existing setelah Task 2.4:
+- Background putih.
+- Tanpa border.
+- Teks dan ikon menggunakan warna brand aktif.
+
+Perubahan yang saya inginkan:
+
+Tambahkan border tipis mengikuti warna brand aktif.
+
+Audit:
+1. Selector CSS ketiga tombol.
+2. Token `--color-primary`.
+3. Interaksi hover, active, dan focus.
+4. Pengaruh border terhadap dimensi tombol.
+5. Pengaruh terhadap fixed footer dan layout responsif.
+6. Apakah perubahan perlu diterapkan hanya pada desktop agar mobile yang sudah sesuai tidak berubah.
+
+Jangan mengubah fungsi klik atau proses penyimpanan.
+
+---
+
+## 6. AUDIT SISTEM PRE-ORDER — STEP 2
+
+**Lokasi:** Step 2 → Penjualan → Sistem Pre-Order (PO), atau lokasi aktual sesuai kode.
+
+Target penghapusan teks:
+
+`Aktifkan jika produk memerlukan waktu pengerjaan / inden sebelum dikirim.`
+
+Audit:
+- Lokasi teks dalam template.
+- Apakah teks hanya helper statis.
+- Apakah digunakan oleh tooltip, validasi, atau mekanisme lain.
+- Apakah penghapusannya aman tanpa mengubah fungsi Pre-Order.
+
+**Jangan mengubah toggle, durasi, validasi, atau penyimpanan PO.**
+
+---
+
+## 7. AUDIT ATRIBUT & KETERANGAN SPESIFIKASI TAMBAHAN — STEP 2
+
+**Lokasi:** Step 2 → Spesifikasi → Atribut & Keterangan Spesifikasi Tambahan.
+
+### Kondisi yang diinginkan nantinya
+
+Saat belum diaktifkan:
+
+- Jangan langsung menampilkan tabel/baris spesifikasi tambahan.
+- Ganti tampilan penghitung `0 / 10` pada bagian awal dengan CTA:
+
+`[ikon plus] Spesifikasi Tambahan`
+
+Saat CTA ditekan, tampilkan:
+
+**Detail Spesifikasi Tambahan**
+
+Dengan kolom:
+- Judul
+- Keterangan
+
+Dan aksi penambahan baris:
+
+`[ikon plus] Baris Spesifikasi`
+
+Placeholder:
+- Judul: `Input/Pilih`
+- Keterangan: `Input`
+
+### Validasi
+
+Jika baris spesifikasi telah diaktifkan atau dibuat:
+
+- Judul wajib diisi.
+- Keterangan wajib diisi.
+- Baris kosong tidak boleh lolos saat produk disimpan.
+- Baris yang dihapus tidak boleh tetap menjadi sumber error.
+- Batas maksimum 10 baris tetap dipertahankan.
+
+### Audit yang wajib dilakukan
+
+Identifikasi:
+
+1. Fungsi render spesifikasi tambahan.
+2. Struktur data daftar spesifikasi.
+3. Fungsi tambah baris.
+4. Fungsi hapus baris.
+5. Batas maksimum 10 baris.
+6. Saran judul atau accordion Input/Pilih existing.
+7. Input keterangan.
+8. Validasi existing.
+9. Cara data disimpan.
+10. Cara data dimuat kembali saat Edit Produk.
+11. Cara baris kosong diperlakukan saat ini.
+12. Cara status aktif/nonaktif dapat direpresentasikan tanpa mengubah skema database.
+
+Perhatikan kompatibilitas produk lama yang sudah memiliki spesifikasi tersimpan.
+
+Jika terdapat spesifikasi existing, jangan mengusulkan mekanisme yang menyembunyikan data tersebut seolah-olah belum pernah dikonfigurasi.
+
+Periksa juga teks bantuan yang saat ini menyebut contoh SKU, mengingat SKU sudah memiliki field utama. Laporkan apakah teks tersebut masih sesuai, tetapi jangan mengubahnya pada tahap audit.
+
+---
+
+## 8. AUDIT RISIKO DAN DEPENDENSI
+
+Untuk setiap kelompok perubahan, jelaskan:
+
+- Fungsi yang sudah berjalan dan wajib dipertahankan.
+- State atau data yang digunakan.
+- Event handler yang terlibat.
+- Perubahan yang benar-benar hanya UI.
+- Perubahan yang memerlukan penyesuaian perilaku.
+- Risiko regresi.
+- Kompatibilitas mode Edit Produk.
+- Pengaruh terhadap mobile dan desktop.
+- Pengujian yang diperlukan.
+
+Jangan membuat fungsi baru atau merekomendasikan refactoring besar apabila fungsi existing masih dapat dimanfaatkan.
+
+## 9. FORMAT LAPORAN YANG WAJIB
+
+Buat laporan dengan urutan:
+
+**A. Kartu Detail Step 1**
+- Render kedua footer.
+- State dan konfigurasi.
+- Perbedaan Preview vs Edit Kartu.
+- Rekomendasi solusi tampilan awal.
+- Audit saran radius 4px.
+
+**B. Modal Uji Coba**
+- Daftar modal dan fungsi masing-masing.
+- Redaksi existing.
+- Handler tombol OK/Mengerti.
+- Radius modal.
+- Rekomendasi penyesuaian minimum.
+
+**C. Validasi dan Navigasi Mobile**
+- Pemicu modal saat data tidak valid.
+- Cara modal ditutup.
+- Cara drawer ditutup.
+- Cara navigasi menuju input bekerja.
+- Risiko urutan event dan kehilangan state.
+
+**D. Footer Action**
+- Selector border dan token brand.
+- Dampak responsivitas.
+
+**E. Sistem Pre-Order**
+- Sumber teks helper.
+- Konfirmasi apakah aman dihapus.
+
+**F. Spesifikasi Tambahan**
+- Fungsi render.
+- State baris aktif.
+- Add/Delete.
+- Validasi.
+- Penyimpanan dan data lama.
+- Rekomendasi UI minimal.
+
+**G. Rekomendasi Tahapan Implementasi**
+Pecah pekerjaan menjadi tugas-tugas kecil dan independen.
+
+Untuk setiap tugas sertakan:
+- Nama tugas.
+- File terkait.
+- Fungsi yang disentuh.
+- Fungsi yang dilarang diubah.
+- Skenario pengujian.
+- Risiko.
+
+## 10. ATURAN KETAT
+
+- Read-only.
+- Jangan mengedit file.
+- Jangan membuat patch.
+- Jangan mengubah test.
+- Jangan membuat commit.
+- Jangan melakukan push.
+- Jangan mengubah working tree.
+- Jangan melakukan `git reset`, `git clean`, atau `git restore`.
+- Jangan melakukan implementasi secara otomatis meskipun menemukan solusi.
+- Tidak perlu menjalankan browser, Playwright, atau server lokal pada tahap audit.
+
+**HANYA LAKUKAN AUDIT DAN BERIKAN LAPORAN. BERHENTI SETELAH AUDIT SELESAI.**
+
+Saya akan mengevaluasi hasil audit sebelum memberikan instruksi implementasi berikutnya.
+</USER_REQUEST>
+<ADDITIONAL_METADATA>
+The current local time is: 2026-11-16T19:11:09+07:00.
+
+The user's current state is as follows:
+Other open documents:
+- d:\pos-songer-creative\scratch\inspect_open_pos_calc.js (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\tests\product-crud.spec.js (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\docs\qa\10-variation-config-results.md (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\tests\variation-config.spec.js (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\js\pdp.js (LANGUAGE_UNSPECIFIED)
+</ADDITIONAL_METADATA>

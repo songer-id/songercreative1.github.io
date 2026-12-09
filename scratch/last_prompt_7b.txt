@@ -1,0 +1,287 @@
+<USER_REQUEST>
+# TASK 2.10C-7B — PERBAIKAN VISUAL FOOTER, RESPONSIVITAS MOBILE, BRAND COLOR, DAN HIGHLIGHT FOTO PRODUK
+
+**Proyek:** Songer Creative POS & E-Commerce  
+**Direktori:** `D:\pos-songer-creative\`  
+**Referensi audit:** Task 2.10C-7A  
+**Baseline audit:** `f1adf00`  
+**Target:** Perbaikan terfokus tanpa mengubah fungsi bisnis yang tidak berkaitan.
+
+## MODE KERJA
+
+Lakukan implementasi langsung berdasarkan hasil audit Task 2.10C-7A.
+
+Sebelum mengedit:
+1. Periksa Git status dan commit HEAD terbaru.
+2. Pastikan tidak ada pekerjaan pengguna yang belum di-commit atau perubahan yang harus dipertahankan.
+3. Baca bagian terkait pada `docs/PRD_MASTER.md` dan `docs/PRD_PRODUCT_MASTER.md` jika tersedia.
+4. Baca kembali implementasi aktual karena kondisi kode mungkin sudah berubah dari baseline audit.
+
+Jangan melakukan reset, checkout yang menghilangkan perubahan, atau menimpa pekerjaan sebelumnya.
+
+## 1. HEADER FOOTER KARTU
+
+Lokasi: Card 2 Step 1, bagian Footer Kartu.
+
+Kondisi saat ini:
+- Terdapat ikon dekoratif `bi-card-text`.
+- Terdapat badge kecil bertuliskan `Detail`.
+
+Perubahan:
+- Hapus ikon dekoratif.
+- Hapus badge `Detail`.
+- Pertahankan judul hanya:
+
+**Footer Kartu**
+
+Ketentuan:
+- Jangan menghapus ikon yang dipilih seller untuk Footer 1 dan Footer 2.
+- Jangan mengubah struktur input Footer 1 dan Footer 2.
+- Jangan mengubah logika mutual exclusion saran teks.
+- Jangan mengubah penyimpanan konfigurasi footer.
+
+## 2. PENYEMPURNAAN KONTROL FOOTER PADA MOBILE
+
+Kontrol yang harus diperiksa:
+
+1. Ikon
+2. Warna Latar
+3. Warna Teks
+
+Permasalahan saat ini:
+- Tinggi input HEX tidak konsisten dengan tombol pemilih ikon dan color swatch.
+- Pembagian kolom terlalu sempit pada layar mobile.
+- Ukuran tulisan dan kotak kontrol kurang proporsional.
+
+Target perbaikan:
+
+### A. Keseragaman Ukuran
+
+- Samakan tinggi tombol pemilih ikon, color swatch, dan input HEX menjadi 28px jika sesuai dengan layout aktual.
+- Gunakan `box-sizing: border-box`.
+- Gunakan `min-width: 0` pada elemen grid/flex yang diperlukan.
+- Pastikan teks HEX tidak terpotong secara tidak wajar.
+- Rapikan ukuran label agar terbaca pada layar kecil.
+
+### B. Responsivitas
+
+Prioritaskan pengujian pada:
+- 375px
+- 390px
+- 412px
+
+Pastikan:
+- Ketiga kontrol tetap mudah digunakan.
+- Tidak terjadi horizontal overflow.
+- Tidak ada label yang bertumpuk.
+- Tidak ada input yang terlalu kecil atau keluar dari batas Card 2.
+- Spacing dan alignment konsisten.
+
+Jangan memaksakan layout tiga kolom jika hasilnya membuat input tidak nyaman digunakan. Gunakan penyesuaian grid/flex responsif yang paling sesuai dengan struktur aktual.
+
+Desktop tetap mempertahankan layout yang sudah baik.
+
+### C. Preservasi Fungsi
+
+Jangan mengubah:
+- Katalog ikon.
+- Fungsi pemilihan ikon.
+- Penyimpanan warna latar.
+- Penyimpanan warna teks.
+- Event listener kontrol footer.
+- Validasi teks 1–32 karakter.
+- Mutual exclusion Footer 1 dan Footer 2.
+
+## 3. TEKS PETUNJUK MENGGUNAKAN WARNA BRAND
+
+Teks yang harus diperbaiki:
+
+"Buka Tab Desain Kartu pada Preview Kartu Produk, Untuk Mengubah Gaya/Desain Kartu Produk."
+
+Saat ini menggunakan warna abu-abu `text-slate-500`.
+
+Perubahan:
+- Gunakan warna brand utama agar petunjuk lebih menonjol.
+- Gunakan variabel CSS tema dinamis yang benar-benar tersedia pada proyek.
+- Periksa implementasi tema di `admin.css` dan stylesheet terkait sebelum memilih variabel.
+- Jangan hardcode warna HEX/RGB.
+- Jangan mengubah isi kalimat petunjuk.
+- Pertahankan jarak, border, dan posisi elemen yang sudah sesuai.
+
+Warna harus otomatis mengikuti perubahan tema brand toko.
+
+## 4. PERBAIKAN HIGHLIGHT VALIDASI FOTO PRODUK
+
+Referensi: Screenshot ketiga dari pengguna.
+
+Permasalahan:
+Ketika Foto Produk belum diunggah dan seller menekan tombol Lanjutkan:
+- Seluruh section Foto Produk mendapatkan ring oranye.
+- Kontainer upload di dalamnya juga mendapatkan ring oranye.
+- Akibatnya terjadi highlight ganda dan tampilannya tidak rapi.
+
+Target:
+**Highlight hanya muncul pada kotak input/upload foto produk yang relevan.**
+
+### A. Perbaikan Target Validasi
+
+Periksa blok validasi Foto Produk di `goToStep(2)`.
+
+Saat ini target pertama mengarah ke:
+
+`#section-step1-input4-photo`
+
+Perbaiki agar target utama adalah elemen input upload yang paling spesifik.
+
+Periksa:
+- `#btn-slot-add-photo`
+- `#gallery-slots-container`
+
+Pilih elemen yang secara visual benar-benar mewakili kotak input foto pada kondisi aktual.
+
+Ketentuan:
+- Jangan lagi menggunakan parent section `#section-step1-input4-photo` sebagai target highlight utama.
+- Jika tombol upload tersedia, targetkan tombol/slot upload tersebut.
+- Jika tidak tersedia, gunakan kontainer input galeri yang sesuai.
+- Jangan mengarahkan highlight ke seluruh kartu section.
+
+### B. Perbaikan focusAndHighlightValidationTarget()
+
+Audit kembali implementasi:
+
+`focusAndHighlightValidationTarget()`
+
+Perubahan:
+- Hapus mekanisme khusus yang menambahkan ring kedua pada parent dan child sekaligus.
+- Hanya satu elemen target yang boleh menerima kelas highlight.
+- Pastikan ring sebelumnya dibersihkan sebelum highlight baru diterapkan.
+- Pertahankan animasi dan durasi highlight 3 detik.
+- Pertahankan offset scroll 20px di bawah sticky header.
+- Pertahankan perilaku menutup drawer/sheet mobile sebelum scrolling.
+- Pertahankan fokus input dengan `preventScroll: true`.
+
+### C. Hasil yang Diharapkan
+
+Ketika seller menekan Lanjutkan tanpa foto:
+1. Sistem tetap menampilkan pesan validasi.
+2. Sistem otomatis scroll ke kotak input foto.
+3. Hanya kotak input foto yang diberi ring amber.
+4. Seluruh section Foto Produk tidak diberi ring.
+5. Tidak ada highlight ganda.
+6. Seller dapat langsung mengunggah foto.
+
+Jangan mengubah aturan validasi minimal satu foto cover.
+
+## 5. PENGUJIAN WAJIB
+
+Buat pengujian terfokus:
+
+` scratch/test_task210c7b_visual_photo.js `
+
+Sesuaikan nama/path dengan struktur proyek yang berlaku.
+
+### A. Header Footer
+- Ikon dekoratif sudah tidak ada.
+- Badge Detail sudah tidak ada.
+- Judul Footer Kartu tetap muncul.
+- Ikon pilihan footer seller tetap berfungsi.
+
+### B. Layout Mobile
+Uji pada:
+- 375 × 812
+- 390 × 844
+- 412 × 915
+
+Pastikan:
+- Tinggi kontrol konsisten.
+- Label terbaca.
+- Input HEX tidak terpotong.
+- Tidak ada horizontal overflow.
+- Layout tetap proporsional.
+
+### C. Brand Color
+- Petunjuk menggunakan warna brand dinamis.
+- Tidak ada hardcode warna.
+- Perubahan tema brand tercermin pada teks petunjuk.
+
+### D. Highlight Foto
+Uji:
+- Foto kosong.
+- Foto sudah diunggah.
+- Seller menekan Lanjutkan.
+- Auto-scroll menuju target.
+- Ring hanya muncul pada satu target.
+- Parent section tidak menerima ring.
+- Tidak ada highlight ganda.
+- Durasi highlight tetap 3 detik.
+
+Uji minimal pada mobile dan desktop.
+
+### E. Regresi
+
+Jalankan:
+1. Test baru Task 7B.
+2. Regresi Task 2.10C-6F-2.
+3. Regresi Task 2.10C-6F-1.
+
+Pastikan seluruh pengujian yang relevan PASS.
+
+Jangan mengubah test lama hanya untuk membuat pengujian terlihat lulus.
+
+## 6. DOKUMENTASI DAN GIT
+
+Setelah implementasi dan pengujian berhasil:
+
+1. Perbarui dokumentasi PRD yang berlaku.
+2. Update checklist pekerjaan terkait.
+3. Jalankan:
+   - `node --check js/product-form.js`
+   - Pemeriksaan sintaks file JS lain jika ikut berubah.
+   - `git diff --check`
+4. Periksa seluruh diff untuk memastikan tidak ada perubahan di luar ruang lingkup.
+5. Jika seluruh pengujian PASS, commit dan push ke `origin/main`.
+
+Format pesan commit:
+
+`Update [Hari, Tanggal Bulan Tahun Jam:Menit WIB]: Perbaikan Visual Footer, Responsivitas Mobile dan Highlight Foto (Task 2.10C-7B)`
+
+## 7. BATASAN SCOPE
+
+Pada tugas ini DILARANG mengubah:
+
+- Default ON Label Khusus.
+- Validasi sumber Rating.
+- Validasi sumber Teks Terjual.
+- Ikon mata pada Tab Desain Kartu.
+- Progressive Gating Card 2 Step 1.
+- Struktur penyimpanan produk.
+- Logika harga, promo, variasi, dan checkout.
+- Fungsi mutual exclusion Footer 1 dan Footer 2.
+
+Semua poin tersebut memiliki task tersendiri pada 7C, 7D, dan 7E.
+
+**STOP setelah Task 2.10C-7B selesai.**
+
+Jangan melanjutkan ke Task 7C tanpa instruksi baru.
+
+## 8. LAPORAN PENYELESAIAN
+
+Berikan laporan:
+- Ringkasan perubahan.
+- File yang dimodifikasi.
+- Screenshot hasil sebelum/sesudah jika memungkinkan.
+- Hasil pengujian per resolusi.
+- Hasil regresi.
+- Commit SHA.
+- Status push.
+- Status Git working tree.
+
+Jika terdapat pengujian gagal, jelaskan penyebab sebenarnya. Jangan menyatakan selesai 100% apabila masih ada pengujian yang gagal atau belum dijalankan.
+</USER_REQUEST>
+<ADDITIONAL_METADATA>
+The current local time is: 2026-11-19T19:50:51+07:00.
+
+The user's current state is as follows:
+Other open documents:
+- d:\pos-songer-creative\scratch\inspect_variation_engine_terms.js (LANGUAGE_UNSPECIFIED)
+</ADDITIONAL_METADATA>

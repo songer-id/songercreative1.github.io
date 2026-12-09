@@ -1,0 +1,123 @@
+<USER_REQUEST>
+ # TASK 1 — PENYELARASAN TOMBOL BUKA/TUTUP DRAWER PREVIEW DESKTOP
+
+**Proyek:** Songer Creative  
+**Direktori:** `D:\pos-songer-creative\`  
+**Lokasi:** Admin → Tambah/Edit Produk → Step 1 & Step 2
+
+**MODE: IMPLEMENTASI UI TERFOKUS — DESKTOP ONLY**
+
+## 1. TUJUAN
+
+Samakan posisi dan tampilan pemicu Drawer Preview pada Step 1 dan Step 2 tanpa mengubah mekanisme drawer yang sudah berjalan.
+
+### Target posisi
+
+**Drawer tertutup:**
+- Tombol pembuka berada di tengah vertikal sisi kanan viewport.
+- Menggunakan ikon panel dengan arah `<<` untuk membuka.
+- Tombol tetap terlihat ketika drawer tersembunyi.
+
+**Drawer terbuka:**
+- Tombol penutup berada di tengah vertikal sisi kiri drawer.
+- Menggunakan ikon panel dengan arah `>>` untuk menutup.
+- Tombol mengikuti batas kiri drawer ketika drawer dibuka atau ditutup.
+
+Gunakan bentuk ikon panel seperti gambar referensi pengguna. Jangan memakai karakter teks `<<` dan `>>` sebagai ikon akhir.
+
+**Perubahan hanya untuk desktop ≥1024px. Mobile harus dipertahankan.**
+
+## 2. HASIL AUDIT YANG WAJIB DIGUNAKAN
+
+Komponen existing:
+
+- Drawer: `#desktop-preview-sidebar`
+- Pemicu Step 1: `#btn-expand-preview-sidebar`
+- Pemicu Step 2: `#btn-subnav-toggle-preview`
+- Penutup drawer: `#btn-toggle-preview-sidebar`
+- Pengatur state: `setSidebarState(isOpen)`
+- Sinkronisasi tombol: `updateSubnavPreviewButtonState(isOpen)`
+- State: `isLivePreviewOpen`
+- Area form: `#wizard-form-col`
+
+Seluruh komponen ini harus diperiksa kembali sebelum diedit.
+
+## 3. IMPLEMENTASI SATU PEMICU TERPADU
+
+Gunakan satu tombol pemicu desktop yang dapat membuka sekaligus menutup drawer.
+
+Rekomendasi berdasarkan audit:
+
+- Tombol ditempatkan pada sisi kiri luar `#desktop-preview-sidebar`.
+- Menggunakan posisi absolute terhadap drawer.
+- Tombol bergerak mengikuti transform drawer existing.
+- Ketika drawer tertutup, tombol tetap terlihat di sisi kanan layar.
+- Ketika drawer terbuka, tombol berada pada batas kiri drawer.
+
+Periksa terlebih dahulu apakah posisi di luar parent akan terpotong oleh `overflow`, 
+<truncated 3955 bytes>
+keterbatasannya. Jangan menyatakan tampilan sudah sempurna tanpa verifikasi visual.
+
+## 8. BATASAN KETAT
+
+Jangan mengubah:
+
+- Lebar drawer preview.
+- Isi Preview Kartu Produk.
+- Isi Preview Detail Produk.
+- Desain Kartu.
+- Uji Coba.
+- Simulasi Diskon.
+- Scrollbar preview.
+- Warna harga.
+- Footer Action Step 1 dan Step 2.
+- Sistem sidebar Admin.
+- Fungsi produk lainnya.
+
+**Jangan mengerjakan fixed footer pada tahap ini.**
+
+Jangan refactoring besar atau membuat sistem drawer baru.
+
+## 9. DOKUMENTASI DAN GIT
+
+1. Periksa `git status` dan `git diff` sebelum mengedit.
+2. Pertahankan seluruh perubahan lokal.
+3. Perbarui dokumentasi PRD bagian Drawer Preview.
+4. Stage hanya file yang berkaitan.
+5. Periksa staged diff.
+6. Jika seluruh pengujian terfokus dan regresi PASS, commit dengan format:
+
+`Update [Hari, Tanggal Bulan Tahun Jam:Menit WIB]: Penyelarasan Pemicu Drawer Preview Desktop Step 1 dan Step 2`
+
+7. Push ke `origin/main`.
+8. Verifikasi status commit dan push.
+
+Jika terdapat kegagalan pengujian atau regresi, jangan commit/push.
+
+## 10. LAPORAN AKHIR
+
+Laporkan:
+
+1. Pemicu existing yang digunakan kembali.
+2. Struktur tombol baru atau penyesuaian tombol existing.
+3. Cara posisi tombol dihitung.
+4. Cara ikon mengikuti status drawer.
+5. Cara konflik pemicu lama dihindari.
+6. Konfirmasi mobile tidak berubah.
+7. Hasil pengujian.
+8. File yang diubah.
+9. Commit ID dan status push.
+
+**BERHENTI SETELAH PENYELARASAN PEMICU DRAWER DESKTOP SELESAI. JANGAN MELANJUTKAN TAHAP LAIN.**
+</USER_REQUEST>
+<ADDITIONAL_METADATA>
+The current local time is: 2026-11-16T03:38:55+07:00.
+
+The user's current state is as follows:
+Other open documents:
+- d:\pos-songer-creative\scratch\inspect_open_pos_calc.js (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\tests\product-crud.spec.js (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\docs\qa\10-variation-config-results.md (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\tests\variation-config.spec.js (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\js\pdp.js (LANGUAGE_UNSPECIFIED)
+</ADDITIONAL_METADATA>

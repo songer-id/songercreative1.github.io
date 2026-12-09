@@ -1,0 +1,434 @@
+<USER_REQUEST>
+# PROMPT IMPLEMENTASI — VALIDASI NAMA OPSI & STANDARISASI MAKSIMAL PEMBELIAN PADA DRAWER PREVIEW
+
+**Proyek:** Songer Creative POS & E-Commerce  
+**Direktori:** `D:\pos-songer-creative\`
+
+## TUJUAN UTAMA
+
+Lakukan dua pekerjaan terfokus:
+
+1. Memperbaiki pesan validasi batas maksimal karakter pada Nama Opsi Variasi.
+2. Memastikan informasi Maksimal Jumlah Pembelian ditampilkan secara dinamis, akurat, dan konsisten pada Drawer Preview Detail Produk, baik produk tanpa variasi maupun produk dengan variasi.
+
+Pekerjaan ini merupakan persiapan sebelum Drawer Preview dikembangkan menjadi tampilan produk pembeli yang sebenarnya.
+
+**PENTING:** Jangan mengubah fungsi lain yang sudah berjalan. Jangan membuat struktur data baru sebelum mengaudit struktur existing.
+
+---
+
+# BAGIAN A — PERBAIKAN VALIDASI NAMA OPSI VARIASI
+
+## 1. Masalah yang ditemukan
+
+Batas karakter Nama Opsi Variasi sudah diubah dari 15 menjadi 20 karakter. Namun, ketika pengguna mencoba memasukkan teks melebihi 20 karakter, pesan validasi tidak muncul.
+
+Kemungkinan penyebabnya adalah penggunaan atribut `maxlength="20"` yang langsung membatasi input browser sehingga validasi JavaScript tidak pernah menerima karakter ke-21.
+
+## 2. Ketentuan perbaikan
+
+Berlaku untuk seluruh Nama Opsi:
+
+- Variasi 1.
+- Variasi 2.
+- Variasi 3.
+- Variasi 4.
+
+Ketentuan:
+
+1. Hapus pembatas input HTML `maxlength="20"` yang menghalangi deteksi karakter ke-21.
+2. Tetap pertahankan batas maksimal 20 karakter melalui validasi JavaScript.
+3. Ketika input melebihi 20 karakter, tampilkan pesan kesalahan langsung di bawah input.
+4. Tambahkan indikator jumlah karakter, misalnya `21/20`.
+5. Berikan border merah pada input ketika tidak valid.
+6. Pesan kesalahan harus hilang ketika input kembali valid.
+7. Validasi harus bekerja untuk pengetikan manual maupun paste.
+8. Form tidak boleh disimpan apabila terdapat Nama Opsi yang melebihi 20 karakter.
+9. Jangan memotong karakter secara otomatis.
+10. Jangan mengubah data lama secara otomatis.
+
+**Redaksi pesan error:**
+
+"Silakan masukkan antara 1–20 karakter."
+
+**Pengecualian:**
+
+Nama Opsi Layanan Extras tetap maksimal 15 karakter. Jangan mengubah batas karakter Extras, Judul Variasi, Label Khusus, atau Nama Produk.
+
+---
+
+# BAGIAN B — STANDARISASI MAKSIMAL JUMLAH PEMBELIAN PADA DRAWER PREVIEW
+
+## 1. Audit sebelum implementasi
+
+Sebelum melakukan perubahan, periksa:
+
+- Struktur Drawer Preview Detail Produk.
+- Sumber data konfigurasi Maksimal Jumlah Pembelian.
+- `primaryState.max_order_qty`.
+- `primaryState.is_unlimited_max_order`.
+- `primaryState.max_order`.
+- `primaryState.max_order_period`.
+- `materialsState` dan konfigurasi maksimal pembelian setiap variasi.
+- Relasi antarvariasi dan dependency graph.
+- Matriks kombinasi variasi.
+- Mekanisme penyimpanan dan pemuatan produk.
+- Mekanisme yang sudah digunakan oleh Harga Jual, Harga Grosir, dan Kelipatan Pesanan untuk membaca hubungan antarvariasi.
+
+Jangan mengasumsikan bahwa semua aturan spesifik hanya berada pada Variasi 1.
+
+Periksa bagaimana suatu opsi terhubung dengan opsi induk dan opsi turunannya.
+
+**Gunakan struktur data existing sebagai sumber kebenaran (Single Source of Truth). Jangan membuat kolom database atau format penyimpanan baru tanpa alasan teknis yang terbukti.**
+
+## 2. Aturan produk tanpa variasi
+
+Drawer Preview harus menampilkan keterangan berdasarkan konfigurasi yang benar-benar tersimpan.
+
+### A. Tanpa Batas
+
+Tampilkan:
+
+"Tidak ada batas maksimal pembelian untuk produk ini."
+
+### B. Per Pesanan
+
+Misalnya konfigurasi maksimal 5 pcs.
+
+Tampilkan:
+
+"Maksimal 5 pcs per pesanan."
+
+Nilai 5 harus diambil langsung dari data produk.
+
+### C. Per Periode — Tidak Berulang
+
+Misalnya:
+- Maksimal pembelian: 10 produk.
+- Durasi: 5 hari.
+- Tanggal mulai: 14/11/2026.
+- Tanggal berakhir: sesuai perhitungan periode existing.
+
+Tampilkan:
+
+"Maksimal 10 produk dalam periode 5 hari, mulai 14/11/2026 sampai [tanggal berakhir]."
+
+Periode hanya berlaku satu kali dan tidak berulang.
+
+### D. Per Periode — Berulang
+
+Misalnya:
+- Maksimal pembelian: 10 produk.
+- Durasi: 5 hari.
+- Tanggal mulai: 14/11/2026.
+- Tanggal berakhir: 02/12/2026.
+
+Tampilkan:
+
+"Maksimal 10 produk setiap 5 hari, berulang hingga 02/12/2026."
+
+Pastikan keterangan menggunakan nilai aktual dari konfigurasi, bukan contoh statis.
+
+Format tanggal yang ditampilkan adalah `dd/mm/yyyy`.
+
+---
+
+# BAGIAN C — ATURAN PRODUK DENGAN VARIASI
+
+Bagian ini membutuhkan perhatian khusus karena produk Songer Creative mendukung variasi bertingkat, relasi induk-anak, opsi Umum, opsi Spesifik, serta dependency antaropsi.
+
+## 1. Per Pesanan — Mode Umum
+
+Jika konfigurasi maksimal pembelian menggunakan mode Umum, batas berlaku untuk seluruh variasi secara akumulatif.
+
+Contoh:
+
+Maksimal pembelian 5 pcs.
+
+Keterangan Drawer:
+
+"Maksimal 5 pcs per pesanan untuk seluruh variasi."
+
+Artinya seluruh pilihan variasi dalam satu pesanan dihitung bersama.
+
+Pembeli tidak boleh membeli 5 pcs warna Merah ditambah 5 pcs warna Hitam apabila batas totalnya hanya 5 pcs.
+
+## 2. Per Pesanan — Mode Spesifik per Varian
+
+Ini merupakan bagian paling penting.
+
+Sistem harus membaca batas maksimal berdasarkan opsi atau kombinasi variasi yang benar-benar terhubung.
+
+Contoh konfigurasi:
+
+| Kombinasi Variasi | Maksimal Pembelian |
+|---|---:|
+| Merah → S | 2 pcs |
+| Merah → M | 5 pcs |
+| Hitam → S | 3 pcs |
+| Hitam → M | Tanpa Batas |
+
+### A. Sebelum pembeli memilih variasi
+
+Jika aturan berbeda-beda dan belum dapat ditentukan, tampilkan:
+
+"Pilih variasi untuk melihat batas maksimal pembelian."
+
+Jangan mengambil angka secara sembarangan dari opsi pertama.
+
+### B. Setelah pembeli memilih variasi
+
+Contoh:
+
+Pembeli memilih Merah → S.
+
+Tampilkan:
+
+"Maksimal 2 pcs per pesanan untuk kombinasi Merah – S."
+
+Jika pembeli mengganti menjadi Merah → M:
+
+"Maksimal 5 pcs per pesanan untuk kombinasi Merah – M."
+
+Jika memilih Hitam → M:
+
+"Tidak ada batas maksimal pembelian untuk variasi Hitam – M."
+
+### C. Aturan resolusi relasi variasi
+
+Wajib mengikuti ketentuan berikut:
+
+1. Gunakan ID opsi dan relasi variasi sebagai dasar pencocokan, bukan hanya nama opsi.
+2. Jangan hanya membaca Variasi 1 apabila terdapat Variasi 2, 3, atau 4.
+3. Hormati relasi induk-anak dan dependency antaropsi.
+4. Hanya gunakan kombinasi yang valid dan benar-benar terhubung.
+5. Jika opsi induk berubah, pilihan anak yang tidak lagi valid harus mengikuti mekanisme reset existing.
+6. Jika aturan maksimal pembelian berada pada opsi induk dan berlaku untuk seluruh turunannya, pertahankan cakupan aturan tersebut.
+7. Jika terdapat aturan lebih spesifik pada kombinasi turunan, ikuti prioritas aturan yang sudah diterapkan oleh struktur data existing.
+8. Jangan menerapkan batas milik satu opsi kepada opsi lain yang tidak memiliki hubungan.
+9. Setiap kombinasi spesifik mempunyai batas sendiri sesuai cakupan aturan yang tersimpan. Kuantitas dari kombinasi berbeda tidak boleh digabungkan menjadi satu batas spesifik, kecuali memang terdapat aturan global.
+
+### D. Ketika pilihan belum lengkap
+
+Jika beberapa kombinasi yang masih mungkin memiliki aturan berbeda, tampilkan:
+
+"Pilih variasi berikutnya untuk mengetahui batas maksimal pembelian."
+
+Namun, jika seluruh kombinasi valid yang masih mungkin memiliki aturan maksimal yang sama, keterangan tersebut boleh ditampilkan lebih awal.
+
+Jangan menampilkan angka yang belum dapat dipastikan.
+
+---
+
+## 3. Per Periode — Berlaku Global untuk Seluruh Variasi
+
+Sesuai keputusan arsitektur yang telah ditetapkan:
+
+**Per Periode berlaku pada tingkat produk dan seluruh variasi secara akumulatif.**
+
+Bukan kuota terpisah untuk setiap variasi.
+
+Contoh:
+
+- Maksimal 10 produk.
+- Setiap 5 hari.
+- Berulang.
+- Berakhir 02/12/2026.
+
+Tampilkan:
+
+"Maksimal 10 produk setiap 5 hari, berulang hingga 02/12/2026. Batas berlaku untuk seluruh variasi secara akumulatif."
+
+Untuk mode Tidak Berulang, tampilkan:
+
+"Maksimal 10 produk dalam periode 5 hari, mulai 14/11/2026 sampai [tanggal berakhir]. Batas berlaku untuk seluruh variasi secara akumulatif."
+
+Ketentuan:
+
+1. Informasi Per Periode tidak berubah berdasarkan variasi yang dipilih.
+2. Kuota periode tidak boleh dianggap sebagai kuota terpisah untuk setiap warna, ukuran, atau opsi lainnya.
+3. Gunakan tanggal dan durasi dari data konfigurasi.
+4. Pertahankan perhitungan tanggal existing.
+5. Jangan membuat tanggal mulai atau tanggal berakhir baru secara otomatis ketika hanya membaca Drawer Preview.
+
+---
+
+# BAGIAN D — IMPLEMENTASI DRAWER PREVIEW
+
+## 1. Tampilan informasi
+
+Tempatkan informasi Maksimal Pembelian pada bagian informasi pembelian di Drawer Preview Detail Produk.
+
+Gunakan gaya UI existing Songer Creative:
+
+- Tampilan bersih dan profesional.
+- Konsisten dengan komponen informasi produk lainnya.
+- Responsif desktop dan mobile.
+- Tidak menampilkan informasi yang berulang.
+- Tidak menampilkan data konfigurasi internal kepada pembeli.
+
+Judul bagian:
+
+**Maksimal Pembelian**
+
+Keterangan harus menyesuaikan aturan produk secara otomatis.
+
+## 2. Pembaruan secara dinamis
+
+Ketika pembeli memilih atau mengganti variasi:
+
+- Evaluasi ulang relasi variasi.
+- Resolusi aturan maksimal pembelian.
+- Perbarui teks keterangan secara langsung.
+- Jangan memerlukan reload halaman.
+- Jangan menampilkan data variasi sebelumnya setelah pilihan berubah.
+
+## 3. Buat resolver yang dapat digunakan kembali
+
+Jika sesuai dengan arsitektur existing, buat fungsi resolver terpusat untuk menentukan informasi maksimal pembelian.
+
+Resolver harus dapat digunakan oleh:
+
+1. Drawer Preview Detail Produk sekarang.
+2. Halaman Detail Produk Pembeli nantinya.
+3. Komponen lain yang memerlukan informasi aturan maksimal pembelian.
+
+Jangan membuat dua atau lebih fungsi dengan logika resolusi berbeda.
+
+Resolver harus membaca data aktual dan mengembalikan status yang jelas, misalnya:
+
+- `unlimited`
+- `per_order_general`
+- `per_order_specific`
+- `per_period_non_recurring`
+- `per_period_recurring`
+- `selection_required`
+- `configuration_invalid`
+
+Nama dan struktur fungsi boleh menyesuaikan standar kode existing.
+
+---
+
+# BAGIAN E — BATASAN PERUBAHAN
+
+Pekerjaan ini tidak boleh merusak atau mengubah:
+
+1. Sistem Harga Jual.
+2. Sistem Harga Grosir.
+3. Sistem HPP/Modal.
+4. Sistem Kelipatan Pesanan.
+5. Sistem Stok dan Inventori.
+6. Sistem Matriks Kombinasi Variasi.
+7. Sistem Dependency antarvariasi.
+8. Sistem Layanan Extras.
+9. Sistem Kategori dan Subkategori.
+10. Mekanisme Create Product dan Update Product.
+11. Struktur database existing.
+
+Jangan mengubah mekanisme checkout atau transaksi POS dalam pekerjaan ini tanpa audit dan persetujuan terpisah.
+
+Namun, audit apakah mesin checkout sudah membaca aturan maksimal pembelian yang sama. Jika ditemukan perbedaan perilaku antara informasi Drawer dan validasi checkout, dokumentasikan sebagai temuan terpisah. Jangan menyembunyikan ketidaksesuaian tersebut.
+
+**Jangan menghapus, mereset, atau menimpa perubahan lokal yang sudah ada. Periksa `git status` terlebih dahulu.**
+
+---
+
+# BAGIAN F — PENGUJIAN WAJIB
+
+Lakukan pengujian berikut.
+
+### 1. Validasi Nama Opsi
+
+- 1 karakter: valid.
+- 15 karakter: valid.
+- 20 karakter: valid.
+- 21 karakter: menampilkan pesan error.
+- 30 karakter melalui paste: menampilkan pesan error.
+- Kembali menjadi 20 karakter: pesan error hilang.
+- Extras tetap maksimal 15 karakter.
+- Penyimpanan produk ditolak ketika opsi tidak valid.
+
+### 2. Produk Tanpa Variasi
+
+- Tanpa Batas.
+- Per Pesanan.
+- Per Periode Tidak Berulang.
+- Per Periode Berulang.
+- Mode Edit Produk.
+- Pembacaan tanggal dan kuantitas aktual.
+
+### 3. Produk Dengan Variasi
+
+- Per Pesanan Umum.
+- Per Pesanan Spesifik.
+- Kombinasi dua tingkat variasi.
+- Kombinasi tiga dan empat tingkat jika tersedia.
+- Variasi dengan opsi yang saling terhubung.
+- Variasi yang tidak memiliki hubungan dengan opsi lain.
+- Perubahan pilihan induk.
+- Reset pilihan anak yang tidak valid.
+- Variasi dengan batas berbeda.
+- Variasi dengan status Tanpa Batas.
+- Per Periode global untuk seluruh variasi.
+
+### 4. Pengujian Regresi
+
+Pastikan tidak ada perubahan perilaku pada:
+
+- Harga jual.
+- Harga grosir.
+- HPP.
+- Kelipatan pesanan.
+- Stok.
+- Matriks kombinasi.
+- Dependency variasi.
+- Extras.
+- Mode Edit Produk.
+
+### 5. Pemeriksaan Teknis
+
+- Jalankan `node --check` pada seluruh JavaScript yang diubah.
+- Jalankan seluruh test suite yang relevan.
+- Buat pengujian terfokus untuk resolver maksimal pembelian.
+- Jalankan `git diff --check`.
+- Jika tersedia, lakukan pengujian visual Drawer Preview pada desktop dan mobile.
+
+Jangan menyatakan pengujian visual berhasil jika hanya melakukan pengujian statis atau Node.js.
+
+---
+
+# BAGIAN G — LAPORAN AKHIR
+
+Setelah pekerjaan selesai, berikan laporan:
+
+1. Akar masalah validasi 20 karakter.
+2. File yang diubah.
+3. Fungsi yang ditambahkan atau diperbaiki.
+4. Penjelasan resolver maksimal pembelian.
+5. Cara sistem membaca relasi variasi.
+6. Contoh hasil keterangan Drawer untuk setiap mode.
+7. Hasil pengujian beserta jumlah PASS/FAIL.
+8. Temuan ketidaksesuaian dengan checkout jika ada.
+9. Daftar pekerjaan lanjutan jika diperlukan.
+
+**BATASAN GIT:**
+
+Jangan melakukan commit atau push. Pertahankan semua perubahan pada working copy lokal sampai saya melakukan pemeriksaan.
+
+**PRINSIP UTAMA:**
+
+Jangan sekadar membuat teks keterangan statis. Bangun pembacaan data yang benar agar keterangan Maksimal Pembelian selalu mengikuti konfigurasi produk dan pilihan variasi yang benar-benar dipilih pembeli.
+
+Jangan mengorbankan fungsi existing demi menyelesaikan tampilan Drawer Preview.
+</USER_REQUEST>
+<ADDITIONAL_METADATA>
+The current local time is: 2026-11-14T03:52:21+07:00.
+
+The user's current state is as follows:
+Other open documents:
+- d:\pos-songer-creative\docs\qa\06-preview-results.md (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\scratch\test_max_order_full.js (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\scratch\inspect_open_pos_calc.js (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\tests\product-crud.spec.js (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\docs\qa\10-variation-config-results.md (LANGUAGE_UNSPECIFIED)
+</ADDITIONAL_METADATA>

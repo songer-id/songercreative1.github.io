@@ -1,0 +1,199 @@
+<USER_REQUEST>
+# TASK 2.2 — PENYEMPURNAAN VISUAL FIXED FOOTER ACTION STEP 1 & STEP 2
+
+## KONTEKS PROYEK
+Proyek: Songer Creative POS & E-Commerce
+Direktori: `D:\pos-songer-creative\`
+
+Baseline:
+- Commit sebelumnya: `eb28a221f2bbda00c4369e06180aa42be81c6a2e`
+- Task 2.1 sudah selesai dan berhasil di-push.
+- Fokus saat ini hanya penyempurnaan visual Fixed Footer Action Step 1 dan Step 2.
+
+## 1. AUDIT TERLEBIH DAHULU
+
+Baca:
+- `docs/PRD_MASTER.md`
+- `docs/PRD_PRODUCT_MASTER.md`
+- `css/admin.css`
+- `js/product-form.js`
+
+Periksa penyebab warna background footer Step 1 dan Step 2 terlihat berbeda meskipun sebelumnya sudah menggunakan class bersama `.product-form-footer-actions`.
+
+Periksa computed style di browser untuk:
+- `#step1-footer-actions`
+- `#step2-footer-actions`
+
+Identifikasi seluruh CSS override, selector, inline style, dan aturan lama yang menyebabkan perbedaan.
+
+Jangan sekadar menambahkan selector baru tanpa membersihkan konflik yang ditemukan.
+
+## 2. BACKGROUND FOOTER — WAJIB SAMA
+
+Step 1 dan Step 2 harus memiliki background yang sama persis.
+
+Ketentuan:
+- Gunakan warna brand utama yang sedang dipilih oleh pengguna.
+- Background menggunakan nilai solid/opaque dari `var(--color-primary)`.
+- Jangan menggunakan `--color-primary-subtle` sebagai background utama footer.
+- Warna harus berubah otomatis ketika pengguna mengganti tema brand toko.
+- Tidak boleh ada hardcode HEX untuk warna brand.
+- Tidak boleh ada perbedaan warna antara Step 1 dan Step 2.
+
+**Hapus:**
+- Border footer.
+- Border radius footer.
+- Dekorasi garis pembatas yang tidak diperlukan.
+
+Footer harus terlihat seperti satu bar horizontal yang menyatu dengan warna utama brand.
+
+## 3. SHADOW FOOTER — SANGAT HALUS DAN KONDISIONAL
+
+Shadow hanya digunakan sebagai penanda elevasi ketika masih terdapat konten yang dapat digulir di bawah area viewport.
+
+Ketentuan:
+- Shadow sangat tipis, misalnya `0 -2px 8px rgba(0,0,0,0.06)` atau lebih ringan.
+- Jangan menggunakan shadow tebal.
+- Ketika sudah mencapai posisi scroll paling bawah dan tidak ada konten lanjutan, shadow dihilangkan.
+- Ketika masih terdapat konten yang dapat digulir di bawah viewport, shadow diaktifkan.
+
+Audit scroll container yang sebenarnya (`#admin-main-viewport` atau container aktual yang digunakan).
+
+Jika diperlukan JavaScript:
+- Buat mekanisme toggle class khusus footer.
+- Gunakan event scroll secara efisien.
+- Hindari listener duplikat.
+- Sinkronkan saat resize, perubahan step, dan perubahan tinggi konten.
+- Jangan mengubah logika scrolling utama aplikasi.
+
+## 4. PENYESUAIAN TOMBOL CTA
+
+Gunakan dua jenis tombol yang konsisten pada Step 1 dan Step 2.
+
+### A. Tombol Sekunder / Ghost
+
+Target:
+- Step 1: Batal.
+- Step 2: Kembali.
+- Step 2: Simpan Draf.
+
+Styling:
+- Background transparan (`transparent`).
+- Tidak memiliki background solid.
+- Border menggunakan warna foreground yang kontras dengan background brand.
+- Teks dan ikon menggunakan warna foreground yang sama.
+- Utamakan warna putih apabila kontrasnya memadai.
+- Hover cukup menggunakan perubahan opacity atau overlay sangat tipis.
+- Tidak menggunakan shadow.
+- Tidak mengubah ukuran dan fungsi tombol.
+
+### B. Tombol Primer / CTA
+
+Target:
+- Step 1: Lanjutkan.
+- Step 2: Simpan Produk.
+
+Styling:
+- Background putih solid (`#ffffff`).
+- Tanpa border.
+- Teks menggunakan `var(--color-primary)`.
+- Ikon menggunakan `var(--color-primary)`.
+- Hover menggunakan warna putih yang sedikit disesuaikan tanpa menghilangkan kontras.
+- Tidak menggunakan shadow.
+
+### C. Kontras Warna
+
+Karena warna brand dapat berubah secara dinamis, jangan mengasumsikan seluruh warna brand cocok dengan teks putih.
+
+Gunakan token foreground/contrast yang sudah tersedia jika ada. Jika belum, gunakan mekanisme perhitungan kontras berdasarkan warna brand aktif, tanpa mengubah sistem pemilihan tema secara global.
+
+Pastikan teks tombol tetap mudah dibaca.
+
+## 5. KONSISTENSI ANTAR-STEP
+
+Pastikan:
+
+| Komponen | Step 1 | Step 2 |
+|---|---|---|
+| Background footer | Brand utama | Brand utama |
+| Border footer | Tidak ada | Tidak ada |
+| Radius footer | 0 | 0 |
+| Shadow | Kondisional, tipis | Kondisional, tipis |
+| Tombol sekunder | Transparan | Transparan |
+| Tombol primer | Putih | Putih |
+| Teks CTA primer | Warna brand | Warna brand |
+
+Kedua footer harus menggunakan sistem styling bersama, bukan dua implementasi visual yang terpisah.
+
+## 6. BATASAN PERUBAHAN
+
+- Fokus pada desktop (minimal 1024px).
+- Mobile dan tablet di bawah 1024px tidak boleh berubah.
+- Pertahankan posisi fixed footer dari Task 2.1.
+- Pertahankan perhitungan lebar dinamis berdasarkan sidebar dan drawer preview.
+- Pertahankan seluruh ID tombol.
+- Jangan mengubah event listener tombol.
+- Jangan mengubah fungsi Batal, Kembali, Lanjutkan, Simpan Draf, dan Simpan Produk.
+- Jangan mengubah validasi, penyimpanan, submit, maupun navigasi.
+- Jangan mengubah drawer preview.
+- Jangan mengubah warna komponen lain di aplikasi.
+
+## 7. PENGUJIAN
+
+Gunakan browser Chrome langsung jika tersedia.
+
+Uji:
+1. Step 1 dan Step 2.
+2. Warna footer pada kedua step harus identik.
+3. Ganti warna brand toko dan pastikan footer mengikuti warna baru.
+4. Periksa kontras teks tombol sekunder.
+5. Periksa warna teks dan ikon tombol primer.
+6. Hover dan active seluruh tombol.
+7. Shadow ketika masih ada konten di bawah viewport.
+8. Shadow ketika mencapai scroll paling bawah.
+9. Sidebar ciut dan melebar.
+10. Drawer terbuka dan tertutup.
+11. Resolusi 1024px, 1280px, dan 1366px.
+12. Pastikan mobile tidak berubah.
+
+Jalankan:
+- `node --check` jika JavaScript berubah.
+- Regression test terkait.
+- `git diff --check`.
+
+Jangan mengklaim pengujian visual berhasil jika hanya melakukan tes statis.
+
+## 8. DOKUMENTASI DAN GIT
+
+Jika seluruh pengujian PASS:
+- Perbarui `docs/PRD_PRODUCT_MASTER.md`.
+- Periksa `git diff`.
+- Commit menggunakan format:
+  `Update [Hari, Tanggal Bulan Tahun Jam:Menit WIB]: Penyempurnaan Visual Fixed Footer Step 1 dan Step 2`
+- Push ke `origin/main`.
+- Pastikan working tree bersih.
+
+## 9. LAPORAN
+
+Laporkan:
+1. Penyebab perbedaan background sebelumnya.
+2. Perubahan visual footer dan CTA.
+3. Mekanisme shadow kondisional.
+4. File yang diubah.
+5. Hasil pengujian.
+6. Konfirmasi mobile tidak berubah.
+7. Commit hash dan status push.
+
+BERHENTI setelah Task 2.2 selesai. Jangan melanjutkan pekerjaan lain tanpa instruksi berikutnya.
+</USER_REQUEST>
+<ADDITIONAL_METADATA>
+The current local time is: 2026-11-16T05:33:03+07:00.
+
+The user's current state is as follows:
+Other open documents:
+- d:\pos-songer-creative\scratch\inspect_open_pos_calc.js (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\tests\product-crud.spec.js (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\docs\qa\10-variation-config-results.md (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\tests\variation-config.spec.js (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\js\pdp.js (LANGUAGE_UNSPECIFIED)
+</ADDITIONAL_METADATA>

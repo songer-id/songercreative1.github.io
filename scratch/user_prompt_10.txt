@@ -1,0 +1,105 @@
+<USER_REQUEST>
+# AUDIT MENDALAM — HUBUNGAN LIST VARIASI PRODUK, KELIPATAN PESANAN, HARGA GROSIR, DAN DEPENDENCY VARIASI
+
+**Direktori:** `D:\pos-songer-creative\`
+
+**MODE: READ ONLY — AUDIT DAN PENJELASAN. JANGAN MENGUBAH KODE.**
+
+## 1. TUJUAN AUDIT
+
+Saya ingin memahami secara menyeluruh bagaimana sistem List Variasi Produk bekerja, terutama hubungan antara:
+
+1. Variasi 1, Variasi 2, Variasi 3, dan Variasi 4.
+2. Hubungan atau keterkaitan opsi antartingkat variasi.
+3. Kelipatan Pesanan.
+4. Harga Grosir.
+5. Maks. Jumlah Pembelian (Max. Order).
+6. Matriks kombinasi variasi.
+7. Pengaruh pilihan variasi terhadap harga, kuantitas, dan konfigurasi pembelian.
+
+Saya tidak ingin Anda mengasumsikan bahwa setiap aturan bekerja secara independen.
+
+Ada kemungkinan satu opsi variasi memiliki hubungan dengan beberapa opsi variasi lainnya, sehingga aturan Kelipatan Pesanan, Harga Grosir, maupun Max. Order harus mengikuti hubungan tersebut.
+
+Saya perlu memahami implementasi aktual sebelum menentukan rancangan perubahan selanjutnya.
+
+## 2. AUDIT HUBUNGAN ANTARVARIASI
+
+Periksa secara mendalam mekanisme keterkaitan variasi yang digunakan pada Tambah Produk.
+
+Jelaskan:
+
+- Bagaimana Variasi 1 menjadi induk atau root variasi.
+- Bagaimana Variasi 2, 3, dan 4 dihubungkan dengan Variasi 1.
+- Bagaimana sistem menentukan opsi yang berlaku untuk setiap induk.
+- Apakah tersedia mode Umum, Spesifik, atau mekanisme lainnya.
+- Bagaimana sistem membentuk matriks kombinasi.
+- Apakah setiap kombinasi mempunyai identitas tersendiri.
+- Bagaimana sistem menangani opsi yang tidak memiliki hubungan dengan opsi tertentu.
+- Bagaimana perubahan atau penghapusan opsi induk memengaruhi opsi turunannya.
+
+Jangan hanya menjelaskan tampilan UI. Telusuri fungsi dan struktur data yang benar-benar digunakan.
+
+## 3. AUDIT KELIPATAN PESANAN
+
+Periksa seluruh mekanisme Kelipatan Pesanan.
+
+Saya ingin mengetahui:
+
+1. Bagaimana mode Umum (Semua Varian) bekerja.
+2. Bagaimana mode Spesifik per Varian bekerja.
+3. Apakah aturan diterapkan berdasarkan Variasi 1, kombinasi le
+<truncated 3737 bytes>
+i turunan diubah, apa dampaknya terhadap ketiga aturan tersebut?
+
+Gunakan implementasi aktual untuk menjawab. Jika sistem belum mendukung suatu perilaku, nyatakan secara eksplisit.
+
+## 8. FORMAT LAPORAN AKHIR
+
+Buat tabel perbandingan:
+
+| Fitur | Cakupan aturan | Dasar pengelompokan | Variabel penyimpanan | Fungsi kalkulasi | Modul pengguna |
+|---|---|---|---|---|---|
+| Kelipatan Pesanan | ... | ... | ... | ... | ... |
+| Harga Grosir | ... | ... | ... | ... | ... |
+| Max. Order | ... | ... | ... | ... | ... |
+
+Kemudian jelaskan:
+
+1. Arsitektur hubungan variasi saat ini.
+2. Aturan Kelipatan Pesanan yang sebenarnya.
+3. Aturan Harga Grosir yang sebenarnya.
+4. Aturan Max. Order yang sebenarnya.
+5. Persamaan dan perbedaan ketiganya.
+6. Bagian yang sudah berjalan sesuai.
+7. Bagian yang belum konsisten atau belum diterapkan.
+8. Rekomendasi desain agar ketiganya mengikuti hubungan variasi secara tepat.
+9. Variabel dan fungsi existing yang sebaiknya dipertahankan.
+10. Bagian yang berpotensi membutuhkan perubahan.
+
+## 9. BATASAN PEKERJAAN
+
+- Jangan mengubah kode.
+- Jangan menghapus fungsi.
+- Jangan membuat variabel baru.
+- Jangan mengubah database.
+- Jangan memperbarui PRD.
+- Jangan commit atau push.
+- Jangan menjalankan refactoring.
+- Jangan menganggap fungsi yang terlihat ganda sebagai kesalahan.
+
+**Saya hanya membutuhkan pemahaman teknis yang akurat mengenai aturan dan hubungan antarf fitur yang sudah berjalan.**
+
+Berhenti setelah laporan audit selesai dan tunggu instruksi berikutnya.
+</USER_REQUEST>
+<ADDITIONAL_METADATA>
+The current local time is: 2026-11-13T17:49:20+07:00.
+
+The user's current state is as follows:
+Other open documents:
+- d:\pos-songer-creative\scratch\verify_max_order_modal_variants.js (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\js\product-form.js (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\js\buyer-store.js (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\docs\PRD_MASTER.md (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\docs\qa\06-preview-results.md (LANGUAGE_UNSPECIFIED)
+</ADDITIONAL_METADATA>

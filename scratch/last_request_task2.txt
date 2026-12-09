@@ -1,0 +1,143 @@
+<USER_REQUEST>
+# TASK 2 — IMPLEMENTASI FIXED FOOTER ACTION STEP 1 & STEP 2 (DESKTOP)
+
+**Proyek:** Songer Creative POS & E-Commerce  
+**Direktori:** `D:\pos-songer-creative\`  
+**Lokasi:** Admin → Tambah/Edit Produk → Step 1 & Step 2
+
+**MODE: IMPLEMENTASI UI TERFOKUS**
+
+## 1. TUJUAN UTAMA
+
+Ubah footer action Step 1 dan Step 2 dari posisi normal mengikuti alur scroll menjadi fixed di bagian bawah viewport desktop.
+
+Footer harus memiliki lebar penuh mengikuti area kerja yang tersedia, dengan memperhitungkan:
+
+- Sidebar Admin terbuka atau tertutup.
+- Drawer Preview terbuka atau tertutup.
+- Perubahan ukuran viewport desktop.
+
+**PENTING: Perubahan hanya berlaku pada desktop dengan breakpoint `min-width: 1024px`. Tampilan mobile harus tetap persis seperti kondisi existing.**
+
+## 2. STRUKTUR KOMPONEN EXISTING
+
+Gunakan elemen yang sudah ada.
+
+### Step 1
+
+Container footer:
+- Berada di dalam `#step-pane-1`.
+- Saat ini berupa wrapper dengan class `bg-white rounded-lg border-0 shadow-none p-4 flex items-center justify-between`.
+
+Tombol:
+- `#btn-step-1-cancel`
+- `#btn-step-1-next`
+
+### Step 2
+
+Container footer:
+- `#step2-footer-actions`
+
+Tombol:
+- `#btn-step-2-prev`
+- `#btn-save-draft`
+- `#btn-submit-product`
+
+Pertahankan seluruh ID tombol dan struktur elemen tombol.
+
+Jika diperlukan, tambahkan class khusus pada wrapper Step 1 dan Step 2. Jangan membuat tombol duplikat.
+
+## 3. POSISI DAN LEBAR FOOTER
+
+Gunakan `position: fixed` pada desktop.
+
+### A. Posisi bawah
+
+- `bottom: 0`.
+- Menempel pada bagian bawah viewport.
+- Tidak mengikuti scroll konten form.
+- Tidak menutupi elemen form terakhir.
+
+### B. Posisi kiri mengikuti sidebar
+
+Berdasarkan audit:
+
+| Kondisi sidebar | Lebar |
+|---|---:|
+| Collapsed | 72px |
+| Expanded | 256px |
+
+Footer harus otomatis menyesuaikan posisi kiri berdasarkan kondisi sidebar aktual.
+
+Gunakan selector dan mekanisme state sidebar existing. Jangan membuat state sidebar baru.
+
+Periksa kembali apakah class `.is-expanded` masih menjadi penanda kondisi sidebar pada versi kode terbaru.
+
+### C. Posisi 
+<truncated 5415 bytes>
+node --check js/product-form.js`
+- `git diff --check`
+- Pengujian render form Step 1 dan Step 2.
+- Pengujian navigasi dan penyimpanan.
+- Pengujian regresi fitur terkait.
+
+Semua harus PASS sebelum commit.
+
+## 10. FILE DAN GIT
+
+Sebelum bekerja:
+1. Baca PRD master dan PRD terkait.
+2. Periksa `git status`.
+3. Pastikan branch `main`.
+4. Pastikan commit terakhir mencakup Task 1 (`fe2b55f` atau commit turunannya).
+5. Periksa struktur terbaru setelah Task 1.
+
+File yang diperkirakan relevan:
+- `js/product-form.js`
+- `css/admin.css`
+- `docs/PRD_PRODUCT_MASTER.md`
+
+Jangan mengubah file lain tanpa alasan teknis yang jelas.
+
+Setelah implementasi:
+1. Update dokumentasi PRD.
+2. Periksa diff.
+3. Stage hanya file terkait.
+4. Jalankan seluruh pengujian.
+5. Commit dan push ke `origin/main` hanya jika semua pengujian PASS.
+
+Format commit:
+
+`Update [Hari, Tanggal Bulan Tahun Jam:Menit WIB]: Implementasi Fixed Footer Action Desktop Step 1 dan Step 2`
+
+Jika ada kegagalan, jangan commit atau push.
+
+## 11. LAPORAN AKHIR
+
+Berikan laporan berisi:
+
+- Struktur footer sebelum dan sesudah.
+- Selector CSS yang digunakan.
+- Mekanisme posisi dinamis sidebar.
+- Mekanisme posisi dinamis drawer.
+- Tinggi dan kompensasi ruang bawah.
+- Perubahan warna dan shadow.
+- Konfirmasi mobile tidak berubah.
+- Hasil pengujian.
+- Daftar file berubah.
+- Commit hash.
+- Status push dan working tree.
+
+**BERHENTI SETELAH TASK 2 SELESAI. JANGAN MELANJUTKAN KE HEADER PREVIEW, SIMULASI DISKON, SCROLLBAR, ATAU WARNA HARGA.**
+</USER_REQUEST>
+<ADDITIONAL_METADATA>
+The current local time is: 2026-11-16T04:07:49+07:00.
+
+The user's current state is as follows:
+Other open documents:
+- d:\pos-songer-creative\scratch\inspect_open_pos_calc.js (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\tests\product-crud.spec.js (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\docs\qa\10-variation-config-results.md (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\tests\variation-config.spec.js (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\js\pdp.js (LANGUAGE_UNSPECIFIED)
+</ADDITIONAL_METADATA>

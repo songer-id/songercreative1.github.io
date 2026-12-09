@@ -1,0 +1,331 @@
+<USER_REQUEST>
+# TASK 2 — IMPLEMENTASI FIXED FOOTER ACTION STEP 1 & STEP 2 (DESKTOP)
+
+**Proyek:** Songer Creative POS & E-Commerce  
+**Direktori:** `D:\pos-songer-creative\`  
+**Lokasi:** Admin → Tambah/Edit Produk → Step 1 & Step 2
+
+**MODE: IMPLEMENTASI UI TERFOKUS**
+
+## 1. TUJUAN UTAMA
+
+Ubah footer action Step 1 dan Step 2 dari posisi normal mengikuti alur scroll menjadi fixed di bagian bawah viewport desktop.
+
+Footer harus memiliki lebar penuh mengikuti area kerja yang tersedia, dengan memperhitungkan:
+
+- Sidebar Admin terbuka atau tertutup.
+- Drawer Preview terbuka atau tertutup.
+- Perubahan ukuran viewport desktop.
+
+**PENTING: Perubahan hanya berlaku pada desktop dengan breakpoint `min-width: 1024px`. Tampilan mobile harus tetap persis seperti kondisi existing.**
+
+## 2. STRUKTUR KOMPONEN EXISTING
+
+Gunakan elemen yang sudah ada.
+
+### Step 1
+
+Container footer:
+- Berada di dalam `#step-pane-1`.
+- Saat ini berupa wrapper dengan class `bg-white rounded-lg border-0 shadow-none p-4 flex items-center justify-between`.
+
+Tombol:
+- `#btn-step-1-cancel`
+- `#btn-step-1-next`
+
+### Step 2
+
+Container footer:
+- `#step2-footer-actions`
+
+Tombol:
+- `#btn-step-2-prev`
+- `#btn-save-draft`
+- `#btn-submit-product`
+
+Pertahankan seluruh ID tombol dan struktur elemen tombol.
+
+Jika diperlukan, tambahkan class khusus pada wrapper Step 1 dan Step 2. Jangan membuat tombol duplikat.
+
+## 3. POSISI DAN LEBAR FOOTER
+
+Gunakan `position: fixed` pada desktop.
+
+### A. Posisi bawah
+
+- `bottom: 0`.
+- Menempel pada bagian bawah viewport.
+- Tidak mengikuti scroll konten form.
+- Tidak menutupi elemen form terakhir.
+
+### B. Posisi kiri mengikuti sidebar
+
+Berdasarkan audit:
+
+| Kondisi sidebar | Lebar |
+|---|---:|
+| Collapsed | 72px |
+| Expanded | 256px |
+
+Footer harus otomatis menyesuaikan posisi kiri berdasarkan kondisi sidebar aktual.
+
+Gunakan selector dan mekanisme state sidebar existing. Jangan membuat state sidebar baru.
+
+Periksa kembali apakah class `.is-expanded` masih menjadi penanda kondisi sidebar pada versi kode terbaru.
+
+### C. Posisi kanan mengikuti drawer
+
+Berdasarkan audit:
+
+| Kondisi drawer | Posisi kanan |
+|---|---:|
+| Tertutup | 0px |
+| Terbuka, 1024–1279px | 320px |
+| Terbuka, ≥1280px | 340px |
+
+Gunakan kondisi aktual `#desktop-preview-sidebar` setelah implementasi Task 1.
+
+Pastikan footer:
+- Memenuhi seluruh lebar area form yang tersedia.
+- Tidak masuk ke bawah drawer.
+- Tidak meninggalkan celah kosong yang tidak diperlukan.
+- Bergerak mengikuti transisi drawer secara halus.
+
+Jangan menghitung lebar berdasarkan angka viewport yang tidak mempertimbangkan sidebar.
+
+### D. Transisi
+
+Gunakan transisi ringan pada perubahan posisi kiri dan kanan.
+
+Transisi harus mengikuti perubahan sidebar dan drawer tanpa mengganggu klik tombol.
+
+## 4. HIERARKI Z-INDEX
+
+Gunakan peta z-index existing dari audit:
+
+| Komponen | Z-index |
+|---|---:|
+| Sidebar Admin | 70 |
+| Topbar | 60 |
+| Drawer Preview | 35 |
+| Fixed Footer | 30 |
+
+Footer harus berada:
+- Di atas konten form.
+- Di bawah drawer Preview.
+- Di bawah sidebar.
+- Di bawah topbar.
+
+Jangan mengubah z-index global komponen lain.
+
+Perhatikan tombol dock drawer Task 1 agar tidak tertutup footer.
+
+## 5. DESAIN VISUAL FOOTER
+
+Saya menginginkan tampilan yang bersih, modern, dan sesuai tema brand aktif.
+
+### Background
+
+- Gunakan `var(--color-primary-subtle)` atau token brand yang paling sesuai berdasarkan implementasi existing.
+- Jangan menggunakan warna hex statis.
+- Tambahkan sedikit shadow ke arah atas untuk memisahkan footer dari konten.
+- Tambahkan border atas yang halus apabila diperlukan.
+- Hindari shadow yang terlalu tebal.
+
+### Tombol utama
+
+**Step 1:**
+- Batal: tombol sekunder.
+- Lanjutkan: tombol utama dengan warna brand aktif.
+
+**Step 2:**
+- Kembali: tombol sekunder.
+- Simpan Draf: tombol sekunder.
+- Simpan Produk: tombol utama dengan warna brand aktif.
+
+Pertahankan class `.btn-primary-brand` jika memang masih menjadi mekanisme warna tombol utama.
+
+### Penyesuaian warna
+
+- Tombol sekunder memiliki background yang kontras terhadap background footer.
+- Tombol utama menggunakan warna brand aktif.
+- Warna teks harus tetap mudah dibaca.
+- Hover dan active mengikuti tema brand.
+- Pertahankan indikator focus keyboard.
+- Tidak perlu shadow berlebihan pada masing-masing tombol.
+
+## 6. KOMPENSASI RUANG BAWAH FORM
+
+Ini bagian yang sangat penting.
+
+Karena footer menjadi fixed, tambahkan ruang aman di bawah konten form agar pengguna tetap dapat menggulir sampai elemen terakhir.
+
+Berdasarkan audit, kandidat awal adalah:
+
+```css
+@media (min-width: 1024px) {
+  #step-pane-1,
+  #step2-cards-container {
+    padding-bottom: 5.5rem !important;
+  }
+}
+```
+
+Namun, jangan langsung menyalin tanpa memeriksa CSS terbaru.
+
+Pastikan kompensasi:
+- Memperhitungkan tinggi footer aktual.
+- Memperhitungkan kemungkinan footer membungkus tombol pada lebar area kerja yang sempit.
+- Tidak menghasilkan ruang kosong berlebihan.
+- Tidak mengubah jarak antarkartu.
+- Tidak mengubah spacing mobile.
+
+Jika tinggi footer bisa berubah, gunakan pendekatan yang aman untuk menjaga ruang bawah tetap cukup, bukan mengasumsikan tinggi footer selalu sama.
+
+## 7. PERLINDUNGAN FUNGSI EXISTING
+
+**Perubahan ini hanya perubahan layout. Jangan mengubah logika JavaScript bisnis.**
+
+Pertahankan:
+
+### Step 1
+- Event `#btn-step-1-cancel`.
+- Validasi `#btn-step-1-next`.
+- Navigasi ke Step 2.
+- Seluruh state form.
+
+### Step 2
+- Navigasi `#btn-step-2-prev`.
+- Fungsi `#btn-save-draft`.
+- Fungsi `#btn-submit-product`.
+- `handleFormSubmit(true/false)`.
+- Validasi form.
+- Loading spinner `#btn-submit-spinner`.
+- Ikon `#btn-submit-icon`.
+- Teks `#btn-submit-text`.
+- Disabled state.
+- Mode tambah produk dan edit produk.
+
+Jangan:
+- Mengganti ID tombol.
+- Membuat tombol baru dengan ID sama.
+- Menggandakan event listener.
+- Mengubah mekanisme penyimpanan.
+- Mengubah urutan proses validasi.
+- Mengubah perilaku navigasi.
+
+Jika diperlukan perubahan struktur DOM, pindahkan elemen existing, bukan membuat salinannya. Pastikan event listener, relasi DOM yang digunakan kode, dan selector tetap berfungsi.
+
+## 8. PERLINDUNGAN MOBILE
+
+Pada viewport di bawah 1024px:
+
+- Footer tetap mengikuti alur normal existing.
+- Tidak menggunakan `position: fixed`.
+- Tidak mengubah tinggi tombol.
+- Tidak mengubah urutan tombol.
+- Tidak mengubah padding footer mobile.
+- Tidak mengubah ruang bawah form mobile.
+- Tidak mengubah FAB Pratinjau.
+- Tidak mengubah bottom sheet.
+
+Seluruh aturan baru wajib berada dalam media query desktop.
+
+## 9. PENGUJIAN WAJIB
+
+Uji kombinasi berikut:
+
+| Step | Sidebar | Drawer |
+|---|---|---|
+| 1 | Collapsed | Terbuka |
+| 1 | Collapsed | Tertutup |
+| 1 | Expanded | Terbuka |
+| 1 | Expanded | Tertutup |
+| 2 | Collapsed | Terbuka |
+| 2 | Collapsed | Tertutup |
+| 2 | Expanded | Terbuka |
+| 2 | Expanded | Tertutup |
+
+Uji juga:
+
+1. Scroll form sampai paling bawah.
+2. Pastikan kartu terakhir tidak tertutup footer.
+3. Pastikan tombol selalu dapat diklik.
+4. Pastikan footer tidak menutupi drawer.
+5. Pastikan footer tidak menutupi sidebar.
+6. Pastikan tombol tidak bertumpuk ketika area kerja menyempit.
+7. Uji perpindahan Step 1 ke Step 2.
+8. Uji perpindahan Step 2 ke Step 1.
+9. Uji mode tambah dan edit produk.
+10. Uji viewport mobile untuk memastikan tidak ada perubahan.
+
+Jika tersedia browser lokal untuk verifikasi visual, periksa minimal viewport 1024px, 1280px, dan 1440px. Jika tidak tersedia, laporkan keterbatasan verifikasi visual secara jujur.
+
+### Pemeriksaan teknis
+
+- `node --check js/product-form.js`
+- `git diff --check`
+- Pengujian render form Step 1 dan Step 2.
+- Pengujian navigasi dan penyimpanan.
+- Pengujian regresi fitur terkait.
+
+Semua harus PASS sebelum commit.
+
+## 10. FILE DAN GIT
+
+Sebelum bekerja:
+1. Baca PRD master dan PRD terkait.
+2. Periksa `git status`.
+3. Pastikan branch `main`.
+4. Pastikan commit terakhir mencakup Task 1 (`fe2b55f` atau commit turunannya).
+5. Periksa struktur terbaru setelah Task 1.
+
+File yang diperkirakan relevan:
+- `js/product-form.js`
+- `css/admin.css`
+- `docs/PRD_PRODUCT_MASTER.md`
+
+Jangan mengubah file lain tanpa alasan teknis yang jelas.
+
+Setelah implementasi:
+1. Update dokumentasi PRD.
+2. Periksa diff.
+3. Stage hanya file terkait.
+4. Jalankan seluruh pengujian.
+5. Commit dan push ke `origin/main` hanya jika semua pengujian PASS.
+
+Format commit:
+
+`Update [Hari, Tanggal Bulan Tahun Jam:Menit WIB]: Implementasi Fixed Footer Action Desktop Step 1 dan Step 2`
+
+Jika ada kegagalan, jangan commit atau push.
+
+## 11. LAPORAN AKHIR
+
+Berikan laporan berisi:
+
+- Struktur footer sebelum dan sesudah.
+- Selector CSS yang digunakan.
+- Mekanisme posisi dinamis sidebar.
+- Mekanisme posisi dinamis drawer.
+- Tinggi dan kompensasi ruang bawah.
+- Perubahan warna dan shadow.
+- Konfirmasi mobile tidak berubah.
+- Hasil pengujian.
+- Daftar file berubah.
+- Commit hash.
+- Status push dan working tree.
+
+**BERHENTI SETELAH TASK 2 SELESAI. JANGAN MELANJUTKAN KE HEADER PREVIEW, SIMULASI DISKON, SCROLLBAR, ATAU WARNA HARGA.**
+</USER_REQUEST>
+<ADDITIONAL_METADATA>
+The current local time is: 2026-11-16T04:07:49+07:00.
+
+The user's current state is as follows:
+Other open documents:
+- d:\pos-songer-creative\scratch\inspect_open_pos_calc.js (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\tests\product-crud.spec.js (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\docs\qa\10-variation-config-results.md (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\tests\variation-config.spec.js (LANGUAGE_UNSPECIFIED)
+- d:\pos-songer-creative\js\pdp.js (LANGUAGE_UNSPECIFIED)
+</ADDITIONAL_METADATA>
