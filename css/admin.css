@@ -351,10 +351,33 @@ input[type="radio"]:active {
   border-right: 1px solid rgba(226, 232, 240, 0.9) !important;
   color: #334155;
   height: 100vh;
+  transition: width 260ms cubic-bezier(0.4, 0, 0.2, 1), transform 260ms cubic-bezier(0.4, 0, 0.2, 1) !important;
+  will-change: width, transform;
+  overflow-x: hidden;
+}
+
+#admin-main-sidebar .nav-label-text,
+#admin-main-sidebar .sidebar-footer-text,
+#admin-main-sidebar #sidebar-brand-text,
+#admin-main-sidebar #sidebar-store-title {
+  white-space: nowrap;
+  transition: opacity 180ms ease;
 }
 
 #admin-main-viewport {
   background-color: #f8fafc;
+}
+
+.sidebar-header-collapsed,
+.sidebar-header-expanded,
+#admin-main-topbar {
+  height: 4rem !important;
+  min-height: 4rem !important;
+  max-height: 4rem !important;
+  box-sizing: border-box !important;
+  flex-shrink: 0 !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+  box-shadow: none !important;
 }
 
 @media (min-width: 1024px) {
@@ -362,8 +385,9 @@ input[type="radio"]:active {
     width: 4.5rem;
     height: 100vh;
     /* w-18 default collapsed desktop */
-    transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.3s ease;
-    overflow: visible !important;
+    transition: width 260ms cubic-bezier(0.4, 0, 0.2, 1), transform 260ms cubic-bezier(0.4, 0, 0.2, 1) !important;
+    will-change: width, transform;
+    overflow-x: hidden !important;
     position: relative !important;
   }
 
@@ -374,40 +398,70 @@ input[type="radio"]:active {
     box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05), 0 8px 10px -6px rgba(0, 0, 0, 0.02);
   }
 
-  /* Header elements visibility in collapsed vs expanded */
-  .admin-sidebar-hover-expand:not(.is-expanded) .sidebar-header-expanded {
-    display: none !important;
+  /* Header elements crossfade without height flicker (always locked to 4rem / 64px) */
+  .admin-sidebar-hover-expand .sidebar-header-expanded,
+  .admin-sidebar-hover-expand .sidebar-header-collapsed {
+    display: flex !important;
+    width: 100%;
+    overflow: hidden;
   }
 
   .admin-sidebar-hover-expand:not(.is-expanded) .sidebar-header-collapsed {
-    display: flex !important;
-    height: 4rem;
+    position: relative;
+    z-index: 2;
     align-items: center;
     justify-content: center;
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition: opacity 160ms ease 80ms, visibility 0s linear 0s;
+  }
+
+  .admin-sidebar-hover-expand:not(.is-expanded) .sidebar-header-expanded {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 1;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 120ms ease, visibility 0s linear 120ms;
   }
 
   .admin-sidebar-hover-expand.is-expanded .sidebar-header-expanded {
-    display: flex !important;
-    height: 4rem;
+    position: relative;
+    z-index: 2;
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition: opacity 180ms ease 60ms, visibility 0s linear 0s;
   }
 
   .admin-sidebar-hover-expand.is-expanded .sidebar-header-collapsed {
-    display: none !important;
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 1;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 120ms ease, visibility 0s linear 120ms;
   }
 
-  /* Text label hide/reveal transition */
+  /* Text label smooth fade without wrapping or shifting icons */
   .admin-sidebar-hover-expand:not(.is-expanded) .nav-label-text,
   .admin-sidebar-hover-expand:not(.is-expanded) .nav-group-chevron,
   .admin-sidebar-hover-expand:not(.is-expanded) .sidebar-footer-text,
   .admin-sidebar-hover-expand:not(.is-expanded) .sidebar-section-title,
   .admin-sidebar-hover-expand:not(.is-expanded) .sidebar-badge {
-    display: none !important;
     opacity: 0 !important;
-    max-width: 0 !important;
-    width: 0 !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    overflow: hidden !important;
+    pointer-events: none !important;
+    white-space: nowrap !important;
+    transition: opacity 180ms ease;
   }
 
   .admin-sidebar-hover-expand.is-expanded .nav-label-text,
@@ -416,39 +470,49 @@ input[type="radio"]:active {
   .admin-sidebar-hover-expand.is-expanded .sidebar-section-title,
   .admin-sidebar-hover-expand.is-expanded .sidebar-badge {
     opacity: 1;
-    max-width: 200px;
-    display: inline-block;
-    transition: opacity 0.25s cubic-bezier(0.4, 0, 0.2, 1), max-width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    white-space: nowrap;
+    transition: opacity 180ms ease 70ms;
   }
 
-  /* WHEN COLLAPSED: Button background is transparent; zero gap; perfectly centered column */
-  .admin-sidebar-hover-expand:not(.is-expanded) .admin-nav-item,
-  .admin-sidebar-hover-expand:not(.is-expanded) .nav-group-header {
-    gap: 0 !important;
-    width: 100% !important;
-    justify-content: center !important;
-    padding-left: 0 !important;
-    padding-right: 0 !important;
+  /* Keep nav-icon horizontally anchored at the exact same X position in collapsed & expanded modes */
+  .admin-sidebar-hover-expand .sidebar-nav-container {
+    overflow-x: hidden !important;
+    padding-left: 0.75rem !important;
+    padding-right: 0.75rem !important;
+  }
+
+  .admin-sidebar-hover-expand .admin-nav-item:not(.nav-submenu .admin-nav-item),
+  .admin-sidebar-hover-expand .nav-group-header {
+    gap: 0.625rem !important;
+    justify-content: flex-start !important;
+    padding-left: 0.375rem !important;
+    padding-right: 0.375rem !important;
     padding-top: 0.25rem !important;
     padding-bottom: 0.25rem !important;
-    background-color: transparent !important;
-    border-color: transparent !important;
-    box-shadow: none !important;
+    overflow: hidden !important;
+    transition: background-color 180ms ease, color 180ms ease;
   }
 
-  .admin-sidebar-hover-expand:not(.is-expanded) .nav-icon {
-    width: 2.75rem !important;
-    height: 2.75rem !important;
-    margin: 0 auto !important;
-    display: flex !important;
+  .admin-sidebar-hover-expand .nav-icon {
+    width: 2.25rem !important;
+    height: 2.25rem !important;
+    margin: 0 !important;
+    display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
     border-radius: 0.5rem !important;
-    /* rounded-lg */
     border: 1px solid transparent !important;
     box-sizing: border-box !important;
     flex-shrink: 0 !important;
-    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: background-color 180ms ease, color 180ms ease;
+  }
+
+  /* WHEN COLLAPSED: Button background is transparent so only the centered icon pill shows */
+  .admin-sidebar-hover-expand:not(.is-expanded) .admin-nav-item,
+  .admin-sidebar-hover-expand:not(.is-expanded) .nav-group-header {
+    background-color: transparent !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
   }
 
   /* Hover when collapsed: soft slate background & dark icon, tanpa border line */
@@ -471,129 +535,37 @@ input[type="radio"]:active {
     box-shadow: none !important;
   }
 
-  /* COLLAPSED FLYOUT / POPOVER SUBMENU (Hover behavior when collapsed) */
-  .admin-sidebar-hover-expand:not(.is-expanded) .sidebar-nav-container {
-    overflow: visible !important;
-  }
-
-  .admin-sidebar-hover-expand:not(.is-expanded) .nav-group {
-    position: relative;
-  }
-
-  .admin-sidebar-hover-expand:not(.is-expanded) .nav-submenu {
-    display: none;
-    position: absolute;
-    left: 100%;
-    top: 0;
-    pointer-events: none;
-  }
-
-  /* Bridge to prevent cursor leaving hover between menu icon and floating popover */
-  .admin-sidebar-hover-expand:not(.is-expanded) .nav-submenu::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: -0.75rem;
-    width: 0.75rem;
-    height: 100%;
-  }
-
-  /* Saat sidebar collapsed, paksa teks di dalam popover terlihat */
-  .admin-sidebar-hover-expand:not(.is-expanded) .nav-group:hover .nav-submenu {
-    display: flex !important;
-    flex-direction: column !important;
-    position: absolute !important;
-    left: 100% !important;
-    top: 0 !important;
-    margin-left: 0.5rem !important;
-    min-width: 200px !important;
-    background-color: #ffffff !important;
-    border: 1px solid #e2e8f0 !important;
-    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1) !important;
-    border-radius: 0.5rem !important;
-    /* rounded-lg */
-    padding: 0.5rem !important;
-    z-index: 9999 !important;
-    opacity: 1 !important;
-    visibility: visible !important;
-    max-height: none !important;
-    pointer-events: auto !important;
-  }
-
-  /* Header judul grup di popover */
-  .admin-sidebar-hover-expand:not(.is-expanded) .nav-group:hover .nav-submenu .nav-popover-title,
-  .admin-sidebar-hover-expand:not(.is-expanded) .nav-group:hover .nav-submenu .nav-group-header {
-    text-align: left !important;
-    justify-content: flex-start !important;
-    border-bottom: 1px solid #e2e8f0 !important;
-    padding-bottom: 0.5rem !important;
-    margin-bottom: 0.25rem !important;
-    display: block !important;
-  }
-
-  /* Item link submenu di dalam popover */
-  .admin-sidebar-hover-expand:not(.is-expanded) .nav-group:hover .nav-submenu .admin-nav-item {
-    width: 100% !important;
-    display: flex !important;
-    align-items: center !important;
-    justify-content: flex-start !important;
-    text-align: left !important;
-    padding: 0.5rem 0.625rem !important;
-    font-size: 0.8125rem !important;
-    border-bottom: 1px solid #f1f5f9 !important;
-    /* Garis pemisah antar submenu */
-    border-radius: 0.375rem !important;
-    background-color: transparent !important;
-    color: #475569 !important;
-  }
-
-  /* Hilangkan garis pemisah pada item paling bawah */
-  .admin-sidebar-hover-expand:not(.is-expanded) .nav-group:hover .nav-submenu .admin-nav-item:last-child {
-    border-bottom: none !important;
-  }
-
-  /* Hover item di popover */
-  .admin-sidebar-hover-expand:not(.is-expanded) .nav-group:hover .nav-submenu .admin-nav-item:hover {
-    background-color: #f8fafc !important;
-    color: #0e281f !important;
-  }
-
-  .admin-sidebar-hover-expand:not(.is-expanded) .nav-group:hover .nav-submenu .admin-nav-item.is-nav-active,
-  .admin-sidebar-hover-expand:not(.is-expanded) .nav-group:hover .nav-submenu .admin-nav-item.bg-emerald-50 {
-    background-color: var(--color-primary-subtle) !important;
-    color: var(--color-primary) !important;
-    font-weight: 700 !important;
-  }
-
-  /* KUNCI: Tampilkan kembali teks submenu di dalam popover */
-  .admin-sidebar-hover-expand:not(.is-expanded) .nav-group:hover .nav-submenu .nav-label-text {
-    text-align: left !important;
-    display: inline-block !important;
-    opacity: 1 !important;
-    visibility: visible !important;
-    max-width: none !important;
-    width: auto !important;
-    overflow: visible !important;
-    color: inherit !important;
-  }
-
-  /* EXPANDED ACCORDION: Submenu default tanpa background dan tanpa border */
+  /* Hide .nav-submenu cleanly when collapsed without abrupt vertical height jump */
   .admin-sidebar-hover-expand .nav-submenu {
     max-height: 0;
     opacity: 0;
     overflow: hidden;
-    transition: max-height 0.3s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.25s ease;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    margin-top: 0 !important;
+    transition: max-height 240ms cubic-bezier(0.4, 0, 0.2, 1), opacity 160ms ease, padding 240ms cubic-bezier(0.4, 0, 0.2, 1), margin 240ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .admin-sidebar-hover-expand:not(.is-expanded) .nav-submenu {
+    max-height: 0 !important;
+    opacity: 0 !important;
+    visibility: hidden;
+    pointer-events: none !important;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    margin-top: 0 !important;
   }
 
   .admin-sidebar-hover-expand.is-expanded .nav-submenu.is-expanded {
     max-height: 400px;
     opacity: 1;
+    visibility: visible;
     background-color: transparent !important;
     border: none !important;
     border-left: none !important;
     box-shadow: none !important;
-    padding: 0.25rem 0 0.25rem 0.5rem;
-    margin-top: 0.125rem;
+    padding: 0.25rem 0 0.25rem 0.5rem !important;
+    margin-top: 0.125rem !important;
     margin-left: 0;
   }
 
@@ -635,6 +607,7 @@ input[type="radio"]:active {
     z-index: 50 !important;
     width: 16rem;
     height: 100% !important;
+    overflow-x: hidden !important;
     box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.15) !important;
   }
 
@@ -654,13 +627,17 @@ input[type="radio"]:active {
     opacity: 1;
     max-width: none;
     overflow: visible;
+    white-space: nowrap;
   }
 
   .admin-sidebar-hover-expand .nav-submenu {
     max-height: 0;
     opacity: 0;
     overflow: hidden;
-    transition: max-height 0.3s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.25s ease;
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+    margin-top: 0 !important;
+    transition: max-height 240ms cubic-bezier(0.4, 0, 0.2, 1), opacity 160ms ease, padding 240ms cubic-bezier(0.4, 0, 0.2, 1), margin 240ms cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   .admin-sidebar-hover-expand .nav-submenu.is-expanded {
@@ -670,8 +647,8 @@ input[type="radio"]:active {
     border: none !important;
     border-left: none !important;
     box-shadow: none !important;
-    padding: 0.25rem 0 0.25rem 0.5rem;
-    margin-top: 0.125rem;
+    padding: 0.25rem 0 0.25rem 0.5rem !important;
+    margin-top: 0.125rem !important;
     margin-left: 0;
   }
 
@@ -3257,12 +3234,19 @@ body:has(#desktop-preview-sidebar.translate-x-0) #btn-expand-preview-sidebar {
 #view-product-form input:not([type="checkbox"]):not([type="radio"]):not(.mat-input):not(.fin-input):not(.embedded-period-input):not(#input-period-end-date):not(#modal-input-period-end-date):focus:not(.border-red-500),
 #view-product-form select:not(.fin-input):focus:not(.border-red-500),
 #view-product-form textarea:focus:not(.border-red-500),
-#view-product-form .input-custom-label-slot:focus,
-#view-product-form [class*="focus:border-emerald-"]:focus,
-#view-product-form [class*="focus-within:border-"]:focus-within,
+#view-product-form .input-custom-label-slot:focus:not(.border-red-500),
+#view-product-form [class*="focus:border-emerald-"]:focus:not(.border-red-500),
+#view-product-form [class*="focus-within:border-"]:focus-within:not(.border-red-500),
 #drawer-custom-dimension-section .focus-within\:border-\[\#33b589\]:focus-within {
   border-color: var(--color-primary) !important;
   box-shadow: 0 0 0 2px var(--color-primary-subtle) !important;
+  outline: none !important;
+}
+
+#view-product-form .border-red-500.ring-red-500,
+#view-product-form .border-red-500.ring-red-500:focus {
+  border-color: #ef4444 !important;
+  box-shadow: 0 0 0 1px #ef4444 !important;
   outline: none !important;
 }
 
@@ -4650,7 +4634,7 @@ body.is-editor-typing #btn-fab-live-preview {
 .mini-pdp-main-price,
 .mini-pdp-card .mini-pdp-main-price,
 .mini-pdp-drawer-sheet .drawer-header-price {
-  color: var(--color-primary) !important;
+  color: var(--color-primary);
 }
 
 .btn-toggle-simulate-discount {

@@ -481,6 +481,20 @@ const DB = (() => {
     get FOOTER_TEXTS_HISTORY() { return getTenantKey('footer_texts_history'); }
   };
 
+  function hexToSubtleHex(hex, opacity = 0.12) {
+    if (!hex || typeof hex !== 'string') return '#e7f6f1';
+    let clean = hex.trim().replace('#', '');
+    if (clean.length === 3) clean = clean.split('').map(c => c + c).join('');
+    if (clean.length !== 6 || !/^[0-9a-fA-F]{6}$/.test(clean)) return '#e7f6f1';
+    const r = parseInt(clean.substring(0, 2), 16);
+    const g = parseInt(clean.substring(2, 4), 16);
+    const b = parseInt(clean.substring(4, 6), 16);
+    const rBg = Math.round(r * opacity + 255 * (1 - opacity));
+    const gBg = Math.round(g * opacity + 255 * (1 - opacity));
+    const bBg = Math.round(b * opacity + 255 * (1 - opacity));
+    return `#${((1 << 24) + (rBg << 16) + (gBg << 8) + bBg).toString(16).slice(1)}`;
+  }
+
   const DEFAULT_CARD_VARIANTS_CONFIG = {
     variant_a: {
       bg_color: '#ffffff',
@@ -488,31 +502,33 @@ const DB = (() => {
       border_width: '0px',
       border_radius: '0px',
       title_color: '#0f172a',
-      price_color: '#059669',
-      btn_color: '#059669',
+      price_color: '#33b589',
+      btn_color: '#33b589',
       show_rating: true,
       show_sales_count: true,
       sales_text_color: '#64748b',
       show_strikethrough_price: true,
       strike_price_color: '#94a3b8',
       show_ticket_icon: true,
+      ticket_has_bg: false,
       show_discount_badge: true,
       discount_badge_radius: '4px',
       discount_badge_position: 'top-right',
-      discount_badge_bg_color: '#059669',
+      discount_badge_bg_color: '#33b589',
       discount_badge_text_color: '#ffffff',
-      discount_badge_border_color: '#059669',
+      discount_badge_border_color: '#33b589',
       show_badge: true,
       show_category_badge: true,
       badge_radius: '4px',
-      badge_text_color: '#047857',
-      badge_bg_color: '#ecfdf5',
-      badge_border_color: '#a7f3d0',
+      badge_text_color: '#33b589',
+      badge_bg_color: '#e7f6f1',
+      badge_border_color: '#33b589',
+      countdown_style: 'bg',
       countdown_radius: '4px',
-      countdown_bg_color: '#059669',
-      countdown_text_color: '#ffffff',
-      countdown_icon_color: '#ffffff',
-      countdown_border_color: '#059669',
+      countdown_bg_color: '#e7f6f1',
+      countdown_text_color: '#33b589',
+      countdown_icon_color: '#33b589',
+      countdown_border_color: '#33b589',
       enable_countdown: true
     },
     variant_b: {
@@ -529,23 +545,25 @@ const DB = (() => {
       show_strikethrough_price: true,
       strike_price_color: '#94a3b8',
       show_ticket_icon: true,
+      ticket_has_bg: false,
       show_discount_badge: true,
       discount_badge_radius: '4px',
       discount_badge_position: 'top-right',
-      discount_badge_bg_color: '#059669',
+      discount_badge_bg_color: '#7e22ce',
       discount_badge_text_color: '#ffffff',
-      discount_badge_border_color: '#059669',
+      discount_badge_border_color: '#7e22ce',
       show_badge: true,
       show_category_badge: true,
       badge_radius: '4px',
-      badge_text_color: '#6b21a8',
+      badge_text_color: '#7e22ce',
       badge_bg_color: '#faf5ff',
-      badge_border_color: '#e9d5ff',
+      badge_border_color: '#7e22ce',
+      countdown_style: 'bg',
       countdown_radius: '4px',
-      countdown_bg_color: '#059669',
-      countdown_text_color: '#ffffff',
-      countdown_icon_color: '#ffffff',
-      countdown_border_color: '#059669',
+      countdown_bg_color: '#faf5ff',
+      countdown_text_color: '#7e22ce',
+      countdown_icon_color: '#7e22ce',
+      countdown_border_color: '#7e22ce',
       enable_countdown: true
     },
     variant_c: {
@@ -554,26 +572,27 @@ const DB = (() => {
       border_width: '0px',
       border_radius: '0px',
       title_color: '#0f172a',
-      price_color: '#d97706',
-      btn_color: '#d97706',
+      price_color: '#dc2626',
+      btn_color: '#dc2626',
       show_rating: true,
       show_sales_count: true,
       sales_text_color: '#64748b',
       show_strikethrough_price: true,
       strike_price_color: '#94a3b8',
       show_ticket_icon: false,
+      ticket_has_bg: false,
       show_discount_badge: true,
       discount_badge_radius: '4px',
       discount_badge_position: 'top-right',
-      discount_badge_bg_color: '#059669',
+      discount_badge_bg_color: '#dc2626',
       discount_badge_text_color: '#ffffff',
-      discount_badge_border_color: '#059669',
+      discount_badge_border_color: '#dc2626',
       show_badge: true,
       show_category_badge: true,
       badge_radius: '4px',
-      badge_text_color: '#047857',
-      badge_bg_color: '#ecfdf5',
-      badge_border_color: '#a7f3d0',
+      badge_text_color: '#dc2626',
+      badge_bg_color: '#fef2f2',
+      badge_border_color: '#dc2626',
       footer_bg_color: '#059669',
       footer_text_color: '#ffffff',
       footer_icon: 'truck',
@@ -582,11 +601,12 @@ const DB = (() => {
       footer_2_text_color: '#ffffff',
       footer_2_icon: 'minus',
       footer_2_text: '',
+      countdown_style: 'bg',
       countdown_radius: '4px',
-      countdown_bg_color: '#059669',
-      countdown_text_color: '#ffffff',
-      countdown_icon_color: '#ffffff',
-      countdown_border_color: '#059669',
+      countdown_bg_color: '#fef2f2',
+      countdown_text_color: '#dc2626',
+      countdown_icon_color: '#dc2626',
+      countdown_border_color: '#dc2626',
       enable_countdown: true
     },
     promo_1: {
@@ -1895,12 +1915,96 @@ const DB = (() => {
 
   // --- PUBLIC REPOSITORY API ---
 
+  function resolveVariantKey(variantCodeOrKey) {
+    const v = String(variantCodeOrKey || 'A').trim();
+    if (v === 'B' || v === 'b' || v === 'variant_b' || v === 'v2' || v === '2') return 'variant_b';
+    if (v === 'C' || v === 'c' || v === 'variant_c' || v === 'v3' || v === '3') return 'variant_c';
+    return 'variant_a';
+  }
+
+  function getDefaultCardVariantConfig(variantCodeOrKey, primaryColorOverride = null) {
+    const key = resolveVariantKey(variantCodeOrKey);
+    const base = { ...(DEFAULT_CARD_VARIANTS_CONFIG[key] || {}) };
+    if (key === 'variant_a') {
+      const storedSets = getTable(STORAGE_KEYS.SETTINGS);
+      const brand = primaryColorOverride || (storedSets && storedSets.primary_color) || DEFAULT_SETTINGS.primary_color || '#33b589';
+      const subtleBrand = hexToSubtleHex(brand, 0.12);
+      base.price_color = brand;
+      base.btn_color = brand;
+      base.discount_badge_bg_color = brand;
+      base.discount_badge_text_color = '#ffffff';
+      base.discount_badge_border_color = brand;
+      base.badge_bg_color = subtleBrand;
+      base.badge_border_color = brand;
+      base.badge_text_color = brand;
+      base.countdown_bg_color = subtleBrand;
+      base.countdown_border_color = brand;
+      base.countdown_text_color = brand;
+      base.countdown_icon_color = brand;
+    }
+    return base;
+  }
+
+  function normalizeSettingsCardVariants(s) {
+    if (!s || typeof s !== 'object') return s;
+    const brand = s.primary_color || DEFAULT_SETTINGS.primary_color || '#33b589';
+    const defA = getDefaultCardVariantConfig('variant_a', brand);
+    const defB = getDefaultCardVariantConfig('variant_b', brand);
+    const defC = getDefaultCardVariantConfig('variant_c', brand);
+    const customFlags = s.card_variants_custom || {};
+
+    if (!s.card_variants_config) {
+      s.card_variants_config = {
+        variant_a: defA,
+        variant_b: defB,
+        variant_c: defC,
+        promo_1: { ...DEFAULT_CARD_VARIANTS_CONFIG.promo_1 },
+        promo_2: { ...DEFAULT_CARD_VARIANTS_CONFIG.promo_2 }
+      };
+      return s;
+    }
+
+    const cvc = s.card_variants_config;
+    if (!customFlags.variant_a) {
+      cvc.variant_a = { ...defA };
+    } else if (!cvc.variant_a) {
+      cvc.variant_a = { ...defA };
+    }
+    if (!customFlags.variant_b) {
+      cvc.variant_b = { ...defB };
+    } else if (!cvc.variant_b) {
+      cvc.variant_b = { ...defB };
+    }
+    if (!customFlags.variant_c) {
+      cvc.variant_c = { ...defC };
+    } else if (!cvc.variant_c) {
+      cvc.variant_c = { ...defC };
+    }
+    if (cvc.variant_a) {
+      if (!cvc.variant_a.countdown_style) cvc.variant_a.countdown_style = 'bg';
+      if (cvc.variant_a.ticket_has_bg === undefined) cvc.variant_a.ticket_has_bg = false;
+      if (!cvc.variant_a.badge_style) cvc.variant_a.badge_style = 'bg';
+    }
+    if (cvc.variant_b) {
+      if (!cvc.variant_b.countdown_style) cvc.variant_b.countdown_style = 'bg';
+      cvc.variant_b.ticket_has_bg = false;
+      if (!cvc.variant_b.badge_style) cvc.variant_b.badge_style = 'bg';
+    }
+    if (cvc.variant_c) {
+      cvc.variant_c.countdown_style = 'bg';
+      cvc.variant_c.ticket_has_bg = false;
+      if (!cvc.variant_c.badge_style) cvc.variant_c.badge_style = 'bg';
+    }
+    return s;
+  }
+
   return {
     PRICE_TYPES,
     ORDER_CATEGORIES,
     CARD_VARIANTS,
     DEFAULT_CARD_VARIANTS_CONFIG,
     DEFAULT_SETTINGS,
+    getDefaultCardVariantConfig,
     DEFAULT_PROMOS,
     DEFAULT_VOUCHERS,
     DEMO_PRODUCTS_MASTER,
@@ -1978,31 +2082,39 @@ const DB = (() => {
           shadow: s.hero_cta_shadow || 'md'
         };
       }
-      return s;
+      return normalizeSettingsCardVariants(s);
     },
     saveSettings(newSettings) {
       return this.updateSettings(newSettings);
     },
     saveCardModelPreset(variantCode, config) {
       if (!variantCode || !config) return;
-      const key = (variantCode === 'A' || variantCode === 'variant_a')
-        ? 'variant_a'
-        : ((variantCode === 'B' || variantCode === 'variant_b') ? 'variant_b' : 'variant_c');
+      const key = resolveVariantKey(variantCode);
       const sets = this.getSettings();
       if (!sets.card_variants_config) sets.card_variants_config = {};
+      if (!sets.card_variants_custom) sets.card_variants_custom = {};
 
       // Pisahkan konten produk dan metrik manual dari preset visual tema
       const cleanConfig = { ...config };
       Object.keys(cleanConfig).forEach(k => {
-        if (k.startsWith('admin_') || k.includes('metric') || k.includes('footer_text') || k.includes('card_footer_')) {
+        if (k.startsWith('admin_') || k.includes('metric') || k === 'footer_text' || k === 'footer_2_text' || k.startsWith('card_footer_')) {
           delete cleanConfig[k];
         }
       });
 
+      cleanConfig.countdown_style = (key === 'variant_c')
+        ? 'bg'
+        : (cleanConfig.countdown_style === 'border' ? 'border' : 'bg');
+      cleanConfig.ticket_has_bg = (key === 'variant_a') ? Boolean(cleanConfig.ticket_has_bg) : false;
+      cleanConfig.badge_style = (cleanConfig.badge_style === 'border') ? 'border' : 'bg';
+
+      const baseDefault = getDefaultCardVariantConfig(key, sets.primary_color);
       sets.card_variants_config[key] = {
+        ...baseDefault,
         ...(sets.card_variants_config[key] || {}),
         ...cleanConfig
       };
+      sets.card_variants_custom[key] = true;
       this.saveSettings(sets);
       return sets.card_variants_config[key];
     },
@@ -2019,6 +2131,7 @@ const DB = (() => {
           updated.secondary_hover_color = Utils.adjustColorBrightness(newSettings.secondary_color, -15);
         }
       }
+      normalizeSettingsCardVariants(updated);
       setTable(STORAGE_KEYS.SETTINGS, updated);
       return updated;
     },
@@ -2832,9 +2945,12 @@ const DB = (() => {
         footer_2_bg_color: productData.footer_2_bg_color || null,
         footer_2_text_color: productData.footer_2_text_color || null,
         enable_countdown: productData.enable_countdown !== false,
-        countdown_bg_color: productData.countdown_bg_color || '#059669',
-        countdown_text_color: productData.countdown_text_color || '#ffffff',
-        countdown_border_color: productData.countdown_border_color || '#059669',
+        countdown_style: (productData.card_variant === 'C') ? 'bg' : ((productData.countdown_style === 'border' || productData.card_config?.countdown_style === 'border') ? 'border' : 'bg'),
+        ticket_has_bg: (productData.card_variant === 'A') ? Boolean(productData.ticket_has_bg ?? productData.card_config?.ticket_has_bg) : false,
+        countdown_bg_color: productData.countdown_bg_color || getDefaultCardVariantConfig(productData.card_variant || 'A').countdown_bg_color,
+        countdown_text_color: productData.countdown_text_color || getDefaultCardVariantConfig(productData.card_variant || 'A').countdown_text_color,
+        countdown_icon_color: productData.countdown_icon_color || getDefaultCardVariantConfig(productData.card_variant || 'A').countdown_icon_color,
+        countdown_border_color: productData.countdown_border_color || getDefaultCardVariantConfig(productData.card_variant || 'A').countdown_border_color,
         countdown_radius: (productData.countdown_radius !== undefined && productData.countdown_radius !== null && String(productData.countdown_radius).trim() !== '')
           ? productData.countdown_radius
           : ((productData.card_config && productData.card_config.countdown_radius !== undefined && productData.card_config.countdown_radius !== null && String(productData.card_config.countdown_radius).trim() !== '')
@@ -3064,9 +3180,24 @@ const DB = (() => {
         footer_2_bg_color: productData.footer_2_bg_color !== undefined ? productData.footer_2_bg_color : (products[index].footer_2_bg_color || null),
         footer_2_text_color: productData.footer_2_text_color !== undefined ? productData.footer_2_text_color : (products[index].footer_2_text_color || null),
         enable_countdown: productData.enable_countdown !== undefined ? Boolean(productData.enable_countdown) : (products[index].enable_countdown !== undefined ? products[index].enable_countdown : true),
-        countdown_bg_color: productData.countdown_bg_color || products[index].countdown_bg_color || '#059669',
-        countdown_text_color: productData.countdown_text_color || products[index].countdown_text_color || '#ffffff',
-        countdown_border_color: productData.countdown_border_color || products[index].countdown_border_color || '#059669',
+        countdown_style: ((productData.card_variant || products[index].card_variant) === 'C')
+          ? 'bg'
+          : (productData.countdown_style !== undefined
+              ? (productData.countdown_style === 'border' ? 'border' : 'bg')
+              : (productData.card_config?.countdown_style !== undefined
+                  ? (productData.card_config.countdown_style === 'border' ? 'border' : 'bg')
+                  : (products[index].countdown_style || products[index].card_config?.countdown_style || 'bg'))),
+        ticket_has_bg: ((productData.card_variant || products[index].card_variant) === 'A')
+          ? Boolean(productData.ticket_has_bg !== undefined
+              ? productData.ticket_has_bg
+              : (productData.card_config?.ticket_has_bg !== undefined
+                  ? productData.card_config.ticket_has_bg
+                  : (products[index].ticket_has_bg ?? products[index].card_config?.ticket_has_bg ?? false)))
+          : false,
+        countdown_bg_color: productData.countdown_bg_color || products[index].countdown_bg_color || getDefaultCardVariantConfig(productData.card_variant || products[index].card_variant || 'A').countdown_bg_color,
+        countdown_text_color: productData.countdown_text_color || products[index].countdown_text_color || getDefaultCardVariantConfig(productData.card_variant || products[index].card_variant || 'A').countdown_text_color,
+        countdown_icon_color: productData.countdown_icon_color || products[index].countdown_icon_color || getDefaultCardVariantConfig(productData.card_variant || products[index].card_variant || 'A').countdown_icon_color,
+        countdown_border_color: productData.countdown_border_color || products[index].countdown_border_color || getDefaultCardVariantConfig(productData.card_variant || products[index].card_variant || 'A').countdown_border_color,
         countdown_radius: (productData.countdown_radius !== undefined && productData.countdown_radius !== null && String(productData.countdown_radius).trim() !== '')
           ? productData.countdown_radius
           : ((productData.card_config && productData.card_config.countdown_radius !== undefined && productData.card_config.countdown_radius !== null && String(productData.card_config.countdown_radius).trim() !== '')

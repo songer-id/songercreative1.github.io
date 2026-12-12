@@ -604,12 +604,14 @@ const ProductForm = (() => {
       footer_2_text_color: primaryState.footer_2_text_color,
       card_footer_2_text: primaryState.card_footer_2_text,
       footer_2_badge_icon: primaryState.footer_2_badge_icon,
+      countdown_style: primaryState.countdown_style || 'bg',
       countdown_radius: primaryState.countdown_radius,
       countdown_bg_color: primaryState.countdown_bg_color,
       countdown_text_color: primaryState.countdown_text_color,
       countdown_icon_color: primaryState.countdown_icon_color,
       countdown_border_color: primaryState.countdown_border_color,
       enable_countdown: primaryState.enable_countdown,
+      ticket_has_bg: Boolean(primaryState.ticket_has_bg),
       isFooterTouched: Boolean(isFooterTouched),
       admin_card_preview_metrics: primaryState.admin_card_preview_metrics ? JSON.parse(JSON.stringify(primaryState.admin_card_preview_metrics)) : {
         rating: { source: null, manual_value: null },
@@ -824,6 +826,59 @@ const ProductForm = (() => {
     if (!rgb) return '#ffffff';
     const yiq = ((rgb.r * 299) + (rgb.g * 587) + (rgb.b * 114)) / 1000;
     return yiq >= 150 ? '#0f172a' : '#ffffff';
+  }
+
+  function isOpaqueColor(colorStr) {
+    if (!colorStr || typeof colorStr !== 'string') return false;
+    const str = colorStr.trim();
+    if (!str || str.toLowerCase() === 'transparent') return false;
+    if (/rgba\([^)]*,\s*0(?:\.0+)?\s*\)/i.test(str)) return false;
+    return Boolean(parseColorToRgb(str));
+  }
+
+  function resolveModelACountdownTicketAppearance(styleMode, ticketHasBg, textColor, cdBgColor, cardBgColor) {
+    const safeText = isOpaqueColor(textColor) ? textColor.trim() : '#33b589';
+    if (!ticketHasBg) {
+      return { hasBox: false, boxBgColor: '', iconColor: safeText };
+    }
+    const rawIconTarget = (styleMode === 'border') ? cardBgColor : cdBgColor;
+    const iconColor = isOpaqueColor(rawIconTarget) ? rawIconTarget.trim() : getContrastColor(safeText);
+    return { hasBox: true, boxBgColor: safeText, iconColor };
+  }
+
+  function formatCountdownDiscountSnippet(discountAmount, percent = 50) {
+    const amt = Number(discountAmount) || 0;
+    if (amt >= 1000) {
+      if (amt % 1000 === 0) {
+        return `Rp${(amt / 1000).toLocaleString('id-ID')}RB`;
+      }
+      const k = (amt / 1000).toFixed(1).replace('.', ',');
+      return `Rp${k}RB`;
+    }
+    if (amt > 0) {
+      return `Rp${amt.toLocaleString('id-ID')}`;
+    }
+    return `${percent || 50}%`;
+  }
+
+  function renderCountdown3PartSpansHtml(discSnippet, timeLeft) {
+    return (
+      `<span class="shrink-0 whitespace-nowrap">Diskon ${escapeHtml(discSnippet)}</span>` +
+      `<span class="min-w-0 truncate">berakhir dalam</span>` +
+      `<span class="shrink-0 whitespace-nowrap">${escapeHtml(timeLeft)}</span>`
+    );
+  }
+
+  function renderCountdownTicketIconHtml(styleMode, iconColor, inBox = false) {
+    const sizeClass = inBox ? 'w-3 h-3' : 'w-3.5 h-3.5';
+    if (styleMode !== 'border') {
+      return `<svg viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" aria-hidden="true" class="ticket-percent-solid-svg ${sizeClass} shrink-0" style="color: ${iconColor};"><path d="M4 5H20A2 2 0 0 1 22 7V9A3 3 0 0 0 22 15V17A2 2 0 0 1 20 19H4A2 2 0 0 1 2 17V15A3 3 0 0 0 2 9V7A2 2 0 0 1 4 5ZM14.3 8.3A1 1 0 0 1 15.7 9.7L9.7 15.7A1 1 0 0 1 8.3 14.3ZM9 7.65A1.35 1.35 0 1 0 9 10.35A1.35 1.35 0 1 0 9 7.65ZM15 13.65A1.35 1.35 0 1 0 15 16.35A1.35 1.35 0 1 0 15 13.65Z"/></svg>`;
+    }
+    return `<i data-lucide="ticket-percent" class="${sizeClass} shrink-0" style="color: ${iconColor};"></i>`;
+  }
+
+  function renderPriceTicketCheckIconHtml(color) {
+    return `<svg viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" aria-hidden="true" class="ticket-check-solid-svg w-3.5 h-3.5 inline shrink-0" style="color: ${color};"><path d="M4 5H20A2 2 0 0 1 22 7V9A3 3 0 0 0 22 15V17A2 2 0 0 1 20 19H4A2 2 0 0 1 2 17V15A3 3 0 0 0 2 9V7A2 2 0 0 1 4 5ZM8.3 12.7A1 1 0 0 1 9.7 11.3L11 12.6L14.3 9.3A1 1 0 0 1 15.7 10.7L11.7 14.7A1 1 0 0 1 10.3 14.7Z"/></svg>`;
   }
 
   function getDistinctSecondaryDemoColor(primaryColorStr) {
@@ -1349,8 +1404,11 @@ const ProductForm = (() => {
     footer_2_bg_color: getSecondaryThemeColor(),
     footer_2_text_color: '#ffffff',
     enable_countdown: true,
-    countdown_bg_color: getPrimaryThemeColor(),
-    countdown_text_color: '#ffffff',
+    countdown_style: 'bg',
+    ticket_has_bg: false,
+    countdown_bg_color: hexToSubtleHex(getPrimaryThemeColor(), 0.12),
+    countdown_text_color: getPrimaryThemeColor(),
+    countdown_icon_color: getPrimaryThemeColor(),
     countdown_border_color: getPrimaryThemeColor(),
     is_active: true
   };
@@ -1572,14 +1630,15 @@ const ProductForm = (() => {
 
   function isCustomLabelInput(el) {
     if (!el) return false;
-    return el.id === 'input-custom-label-1' || el.id === 'input-custom-label-2';
+    return el.id === 'input-custom-label-1' || el.id === 'input-custom-label-2' || el.id === 'input-custom-label-3';
   }
 
   function getUsedCustomLabelValues(currentInput) {
     const used = new Set();
     const inp1 = document.getElementById('input-custom-label-1');
     const inp2 = document.getElementById('input-custom-label-2');
-    [inp1, inp2].forEach(inp => {
+    const inp3 = document.getElementById('input-custom-label-3');
+    [inp1, inp2, inp3].forEach(inp => {
       if (inp && inp !== currentInput) {
         const val = (inp.value || '').trim();
         if (val) used.add(val.toLowerCase());
@@ -1946,6 +2005,9 @@ const ProductForm = (() => {
                 input.value = digits;
                 input.placeholder = 'Input/Pilih';
               }
+            } else if (input.id === 'input-custom-label-3') {
+              const dynMax = parseInt(input.getAttribute('maxlength'), 10);
+              input.value = (!isNaN(dynMax) && dynMax >= 0) ? String(val || '').slice(0, dynMax) : val;
             } else {
               input.value = val;
             }
@@ -2834,9 +2896,12 @@ const ProductForm = (() => {
       footer_2_bg_color: f2Default.bg_color,
       footer_2_text_color: f2Default.text_color,
       enable_countdown: true,
-      countdown_bg_color: getPrimaryThemeColor(),
-      countdown_text_color: '#ffffff',
-      countdown_border_color: getPrimaryThemeColor(),
+      countdown_style: 'bg',
+      ticket_has_bg: false,
+      countdown_bg_color: getModelDefaultCardConfig(initialCardVariant).countdown_bg_color,
+      countdown_text_color: getModelDefaultCardConfig(initialCardVariant).countdown_text_color,
+      countdown_icon_color: getModelDefaultCardConfig(initialCardVariant).countdown_icon_color,
+      countdown_border_color: getModelDefaultCardConfig(initialCardVariant).countdown_border_color,
       image_url: null,
       images: [],
       image_aspect_ratio: (initialCardVariant === 'C' ? '4:3' : (initialCardVariant === 'B' ? '3:4' : '1:1')),
@@ -3339,9 +3404,12 @@ const ProductForm = (() => {
       footer_2_bg_color: f2Prod.bg_color,
       footer_2_text_color: f2Prod.text_color,
       enable_countdown: prod.enable_countdown !== undefined ? prod.enable_countdown : true,
-      countdown_bg_color: prod.countdown_bg_color || getPrimaryThemeColor(),
-      countdown_text_color: prod.countdown_text_color || '#ffffff',
-      countdown_border_color: prod.countdown_border_color || getPrimaryThemeColor(),
+      countdown_style: (prod.card_variant === 'C') ? 'bg' : ((prod.use_default_card_design !== false) ? 'bg' : (prod.countdown_style || prod.card_config?.countdown_style || 'bg')),
+      ticket_has_bg: (prod.card_variant === 'A' && prod.use_default_card_design === false) ? Boolean(prod.ticket_has_bg ?? prod.card_config?.ticket_has_bg) : false,
+      countdown_bg_color: ((prod.use_default_card_design !== false) ? getModelDefaultCardConfig(prod.card_variant || 'A').countdown_bg_color : (prod.countdown_bg_color || getModelDefaultCardConfig(prod.card_variant || 'A').countdown_bg_color)),
+      countdown_text_color: ((prod.use_default_card_design !== false) ? getModelDefaultCardConfig(prod.card_variant || 'A').countdown_text_color : (prod.countdown_text_color || getModelDefaultCardConfig(prod.card_variant || 'A').countdown_text_color)),
+      countdown_icon_color: ((prod.use_default_card_design !== false) ? getModelDefaultCardConfig(prod.card_variant || 'A').countdown_icon_color : (prod.countdown_icon_color || getModelDefaultCardConfig(prod.card_variant || 'A').countdown_icon_color)),
+      countdown_border_color: ((prod.use_default_card_design !== false) ? getModelDefaultCardConfig(prod.card_variant || 'A').countdown_border_color : (prod.countdown_border_color || getModelDefaultCardConfig(prod.card_variant || 'A').countdown_border_color)),
       countdown_radius: (prod.countdown_radius !== undefined && prod.countdown_radius !== null && String(prod.countdown_radius).trim() !== '')
         ? prod.countdown_radius
         : ((prod.card_config && prod.card_config.countdown_radius !== undefined && prod.card_config.countdown_radius !== null && String(prod.card_config.countdown_radius).trim() !== '')
@@ -3777,8 +3845,8 @@ const ProductForm = (() => {
                   </p>
                 </div>
 
-                <!-- State Terkunci Step 1: Belum Memilih Jenis Produk (Clean Shopee-Style Card Tanpa Gembok) -->
-                <div id="step1-gated-placeholder" class="bg-white rounded-xl border border-slate-200/80 shadow-2xs p-5 sm:p-6 select-none mt-4 ${!primaryState.product_type ? 'block' : 'hidden'}">
+                <!-- State Terkunci Step 1: Belum Memilih Jenis Produk (Datar Menyatu Tanpa Nested Border) -->
+                <div id="step1-gated-placeholder" class="pt-4 border-t border-slate-100 select-none mt-4 ${!primaryState.product_type ? 'block' : 'hidden'}">
                   <h3 class="text-base font-bold text-slate-400">Pengaturan Detail Produk</h3>
                   <p class="text-xs text-slate-400 mt-2">Tersedia setelah memilih jenis produk / layanan</p>
                 </div>
@@ -3850,7 +3918,7 @@ const ProductForm = (() => {
                   </div>
 
                   <!-- State Terkunci Poin 4, 5, 6 jika Model Kartu Belum Dipilih (Etalase Aktif) -->
-                  <div id="step1-cardmodel-gated-placeholder" class="bg-white rounded-lg border border-slate-200/80 shadow-2xs p-5 sm:p-6 select-none mt-4 ${primaryState.is_active && !primaryState.card_variant ? 'block' : 'hidden'}">
+                  <div id="step1-cardmodel-gated-placeholder" class="pt-4 border-t border-slate-100 select-none mt-4 ${primaryState.is_active && !primaryState.card_variant ? 'block' : 'hidden'}">
                     <h3 class="text-base font-bold text-slate-400">Foto & Identitas Produk</h3>
                     <p class="text-xs text-slate-400 mt-2">Tersedia setelah memilih model kartu produk</p>
                   </div>
@@ -3911,19 +3979,27 @@ const ProductForm = (() => {
               </div>
 
               <!-- CARD 2: INFORMASI KARTU PRODUK -->
-              <div id="card-step1-card-info" class="bg-white rounded-lg border-0 shadow-none p-3.5 sm:p-6 space-y-5 sm:space-y-6 step1-section-card w-full ${(!primaryState.product_type || (primaryState.is_active && !primaryState.card_variant)) ? 'hidden' : 'block'}">
-                <!-- Header Card 2 -->
-                <div class="flex items-center justify-between pb-1">
-                  <h2 class="text-base sm:text-lg font-bold" style="color: var(--color-primary) !important;">Informasi Kartu Produk</h2>
+              <div id="card-step1-card-info" class="bg-white rounded-lg border-0 shadow-none p-5 sm:p-6 step1-section-card w-full block">
+                <!-- State Terkunci Card 2 (Identik dengan Kartu Step 2) -->
+                <div id="card2-locked-placeholder" class="${(!primaryState.product_type || (primaryState.is_active && !primaryState.card_variant)) ? 'block' : 'hidden'} select-none">
+                  <h3 class="text-base sm:text-lg font-bold text-slate-400">Informasi Kartu Produk</h3>
+                  <p class="text-xs text-slate-400 mt-1.5">Tersedia setelah memilih Model Kartu Produk</p>
                 </div>
 
-                <!-- Keterangan Etalase OFF (Task 2.10C-6D) -->
-                <div id="card2-etalase-off-notice" class="${!primaryState.is_active ? 'block' : 'hidden'} p-3.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600 font-medium leading-relaxed">
-                  Hanya Tersedia jika Kartu Ditampilkan di Etalase Toko.
-                </div>
+                <!-- Wrapper Konten Terbuka Card 2 -->
+                <div id="card2-unlocked-wrapper" class="${(!primaryState.product_type || (primaryState.is_active && !primaryState.card_variant)) ? 'hidden' : 'space-y-5 sm:space-y-6'}">
+                  <!-- Header Card 2 -->
+                  <div id="card2-unlocked-header" class="flex items-center justify-between pb-1">
+                    <h2 class="text-base sm:text-lg font-bold" style="color: var(--color-primary) !important;">Informasi Kartu Produk</h2>
+                  </div>
 
-                <!-- Wrapper Konten Aktif Card 2 (Hanya tampil saat Etalase ON) -->
-                <div id="card2-active-content" class="${primaryState.is_active ? 'space-y-5 sm:space-y-6' : 'hidden'}">
+                  <!-- Keterangan Etalase OFF (Task 2.10C-6D) -->
+                  <div id="card2-etalase-off-notice" class="${(Boolean(primaryState.product_type) && !primaryState.is_active) ? 'block' : 'hidden'} p-3.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600 font-medium leading-relaxed">
+                    Hanya Tersedia jika Kartu Ditampilkan di Etalase Toko.
+                  </div>
+
+                  <!-- Wrapper Konten Aktif Card 2 (Hanya tampil saat Etalase ON & Model Kartu dipilih) -->
+                  <div id="card2-active-content" class="${(Boolean(primaryState.product_type) && primaryState.is_active && Boolean(primaryState.card_variant)) ? 'space-y-5 sm:space-y-6' : 'hidden'}">
 
                 <!-- Input 1 di Card 2: Tambahkan Label Khusus -->
                 <div id="section-step1-input6-labels" class="space-y-4">
@@ -3939,7 +4015,7 @@ const ProductForm = (() => {
                         <label class="block text-xs font-bold text-slate-800">
                           Tambahkan Label Khusus
                         </label>
-                        <p class="text-xs text-slate-500 mt-0.5">Label Khusus untuk menampilkan informasi khusus pada kartu etalase (misal: Free Ongkir, Best Seller, Siap 1 Jam).</p>
+                        <p class="text-xs text-slate-500 mt-0.5">Menampilkan informasi khusus pada kartu produk (Cth. Free Ongkir, Best Seller, Original, Dll).</p>
                       </div>
                       <!-- TOGGLE SWITCH ON/OFF -->
                       <label class="relative inline-flex items-center select-none shrink-0 cursor-pointer">
@@ -3961,7 +4037,6 @@ const ProductForm = (() => {
                               <input
                                 type="text"
                                 id="input-custom-label-1"
-                                list="custom-labels-history-list"
                                 data-datalist-id="custom-labels-history-list"
                                 autocomplete="off"
                                 value="${escapeHtml(primaryState.custom_labels?.[0] || '')}"
@@ -3973,7 +4048,12 @@ const ProductForm = (() => {
                           </div>
                           ${(() => {
         const l1 = (primaryState.custom_labels?.[0] || '').trim();
+        const l2 = (primaryState.custom_labels?.[1] || '').trim();
+        const l3 = (primaryState.custom_labels?.[2] || '').trim();
         const canShowLabel2 = l1.length > 0 && l1.length <= 15;
+        const maxLabel3Chars = Math.max(0, 18 - (l1.length + l2.length));
+        const canShowLabel3 = canShowLabel2 && l1.length >= 1 && l1.length <= 5 && l2.length >= 1 && l2.length <= 5 && maxLabel3Chars > 0;
+        const effectiveL3 = canShowLabel3 ? l3.slice(0, maxLabel3Chars) : '';
         return `
                               <div id="wrapper-custom-label-2" class="relative ${canShowLabel2 ? '' : 'hidden'}">
                                 <div class="flex items-center justify-between mb-1">
@@ -3986,7 +4066,6 @@ const ProductForm = (() => {
                                   <input
                                     type="text"
                                     id="input-custom-label-2"
-                                    list="custom-labels-history-list"
                                     data-datalist-id="custom-labels-history-list"
                                     autocomplete="off"
                                     value="${escapeHtml(primaryState.custom_labels?.[1] || '')}"
@@ -3995,6 +4074,27 @@ const ProductForm = (() => {
                                   />
                                 </div>
                                 <div id="error-custom-label-2" class="text-[11px] text-red-500 font-medium mt-1 hidden"></div>
+                              </div>
+                              <div id="wrapper-custom-label-3" class="relative sm:col-span-2 ${canShowLabel3 ? '' : 'hidden'}">
+                                <div class="flex items-center justify-between mb-1">
+                                  <label for="input-custom-label-3" class="block text-[11px] font-semibold text-slate-700">
+                                    Label 3 (Opsional)
+                                  </label>
+                                  <span id="char-count-label-3" class="text-[10px] font-mono text-slate-400">${effectiveL3.length}/${maxLabel3Chars}</span>
+                                </div>
+                                <div class="relative flex items-center clean-datalist-wrapper w-full">
+                                  <input
+                                    type="text"
+                                    id="input-custom-label-3"
+                                    data-datalist-id="custom-labels-history-list"
+                                    autocomplete="off"
+                                    maxlength="${canShowLabel3 ? maxLabel3Chars : 0}"
+                                    value="${escapeHtml(effectiveL3)}"
+                                    placeholder="Slot 3 singkat (maks. ${maxLabel3Chars} karakter)"
+                                    class="input-custom-label-slot clean-datalist-input w-full pl-3 pr-8 py-2 text-xs rounded-md border border-slate-300 focus:border-[var(--color-primary)] outline-none bg-white font-medium"
+                                  />
+                                </div>
+                                <div id="error-custom-label-3" class="text-[11px] text-red-500 font-medium mt-1 hidden"></div>
                               </div>
                             `;
       })()}
@@ -4038,7 +4138,7 @@ const ProductForm = (() => {
                             <span id="footer-text-char-count-side" class="text-[9px] font-mono text-slate-400 font-normal">${getUnicodeLength(primaryState.card_footer_text)}/32</span>
                           </div>
                           <div class="relative w-full clean-datalist-wrapper">
-                            <input type="text" id="input-card-footer-text-side" list="footer-texts-history-list" data-datalist-id="footer-texts-history-list" autocomplete="off" placeholder="Pilih/Input" maxlength="100" value="${escapeHtml(primaryState.card_footer_text || '')}" class="clean-datalist-input w-full px-2.5 pr-8 py-1.5 text-xs rounded-md border border-slate-200 focus:border-[var(--color-primary)] outline-none bg-white font-normal" />
+                            <input type="text" id="input-card-footer-text-side" data-datalist-id="footer-texts-history-list" autocomplete="off" placeholder="Pilih/Input" maxlength="100" value="${escapeHtml(primaryState.card_footer_text || '')}" class="clean-datalist-input w-full px-2.5 pr-8 py-1.5 text-xs rounded-md border border-slate-200 focus:border-[var(--color-primary)] outline-none bg-white font-normal" />
                           </div>
                           <div class="text-[10px] text-slate-400 font-normal mt-0.5">Minimal 1 – Maksimal 32 karakter</div>
                           <div id="error-card-footer-text-side" class="hidden text-[10px] text-red-600 font-normal mt-1 flex items-center gap-1"><i class="bi bi-exclamation-circle text-[10px]"></i><span class="error-msg">Label Footer 1 wajib diisi.</span></div>
@@ -4101,7 +4201,7 @@ const ProductForm = (() => {
                                 </div>
                               </div>
                               <div class="relative w-full clean-datalist-wrapper">
-                                <input type="text" id="input-card-footer-2-text-side" list="footer-texts-history-list" data-datalist-id="footer-texts-history-list" autocomplete="off" placeholder="Pilih/Input" maxlength="100" value="${escapeHtml(primaryState.card_footer_2_text || '')}" class="clean-datalist-input w-full px-2.5 pr-8 py-1.5 text-xs rounded-md border border-slate-200 focus:border-[var(--color-primary)] outline-none bg-white font-normal" />
+                                <input type="text" id="input-card-footer-2-text-side" data-datalist-id="footer-texts-history-list" autocomplete="off" placeholder="Pilih/Input" maxlength="100" value="${escapeHtml(primaryState.card_footer_2_text || '')}" class="clean-datalist-input w-full px-2.5 pr-8 py-1.5 text-xs rounded-md border border-slate-200 focus:border-[var(--color-primary)] outline-none bg-white font-normal" />
                               </div>
                               <div class="text-[10px] text-slate-400 font-normal mt-0.5">Minimal 1 – Maksimal 32 karakter</div>
                               <div id="error-card-footer-2-text-side" class="hidden text-[10px] text-red-600 font-normal mt-1 flex items-center gap-1"><i class="bi bi-exclamation-circle text-[10px]"></i><span class="error-msg"></span></div>
@@ -4165,9 +4265,8 @@ const ProductForm = (() => {
                   <hr class="border-slate-100" />
                   <div class="flex items-center justify-between gap-3">
                     <div>
-                      <label class="block text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                        <i class="bi bi-star-fill text-amber-400 text-xs"></i>
-                        <span>Rating Produk</span>
+                      <label class="block text-xs font-bold text-slate-800">
+                        Rating Produk
                       </label>
                       <p class="text-xs text-slate-500 mt-0.5">Tampilkan bintang dan nilai rating ulasan di kartu produk.</p>
                     </div>
@@ -4208,7 +4307,6 @@ const ProductForm = (() => {
                         <input
                           type="text"
                           id="cfg-rating-manual-val"
-                          list="datalist-rating-manual-options"
                           data-datalist-id="datalist-rating-manual-options"
                           autocomplete="off"
                           value="${(ratingVal !== null && ratingVal !== undefined && !isNaN(ratingVal)) ? ratingVal : ''}"
@@ -4228,9 +4326,8 @@ const ProductForm = (() => {
                   <hr class="border-slate-100" />
                   <div class="flex items-center justify-between gap-3">
                     <div>
-                      <label class="block text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                        <i class="bi bi-bag-check text-slate-600 text-xs"></i>
-                        <span>Teks Terjual</span>
+                      <label class="block text-xs font-bold text-slate-800">
+                        Teks Terjual
                       </label>
                       <p class="text-xs text-slate-500 mt-0.5">Tampilkan jumlah transaksi / produk terjual di kartu produk.</p>
                     </div>
@@ -4271,7 +4368,6 @@ const ProductForm = (() => {
                         <input
                           type="text"
                           id="cfg-sales-manual-val"
-                          list="datalist-sales-manual-options"
                           data-datalist-id="datalist-sales-manual-options"
                           autocomplete="off"
                           value="${(salesVal !== null && salesVal !== undefined && !isNaN(salesVal)) ? salesVal : ''}"
@@ -4291,10 +4387,11 @@ const ProductForm = (() => {
                   </p>
                 </div>
 
-                <!-- Teks Informasi Kecil di Card 2 -->
-                <p id="card2-design-tab-hint" class="text-xs font-medium pt-3 border-t border-slate-100 leading-relaxed" style="color: var(--color-primary) !important;">
+                <!-- Teks Informasi Kecil di Card 2 (Hanya tampil di Mobile < lg) -->
+                <p id="card2-design-tab-hint" class="lg:hidden text-xs font-medium pt-3 border-t border-slate-100 leading-relaxed" style="color: var(--color-primary) !important;">
                   Buka Tab Desain Kartu pada Preview Kartu Produk, Untuk Mengubah Gaya/Desain Kartu Produk.
                 </p>
+                </div>
                 </div>
               </div>
 
@@ -4462,6 +4559,7 @@ const ProductForm = (() => {
                     <i id="accordion-icon-promo" class="bi bi-chevron-down text-slate-400 text-xs transition-transform duration-200"></i>
                   </button>
                   <div id="accordion-body-promo" class="hidden p-3 border-t border-slate-100 space-y-3" role="region" aria-labelledby="btn-accordion-promo">
+                    <p id="cfg-promo-unified-hint" class="text-[11px] text-amber-600 font-normal bg-amber-50/60 border border-amber-100 rounded-md px-2.5 py-1.5 leading-snug">Elemen promo tampil saat produk memiliki promo aktif atau Simulasi Diskon dinyalakan.</p>
                     <!-- 1. Harga Coret -->
                     <div class="space-y-2 pb-2.5 border-b border-slate-100">
                       <div class="flex items-center justify-between py-1.5 px-2 rounded-md select-none text-xs text-slate-700 font-normal">
@@ -4478,7 +4576,6 @@ const ProductForm = (() => {
                           <input type="text" id="cfg-strike-hex" value="#94a3b8" class="w-full px-1.5 py-1 text-[11px] font-mono font-normal border border-slate-200 rounded-md bg-white" />
                         </div>
                       </div>
-                      <p id="cfg-strike-promo-hint" class="hidden text-[11px] text-amber-600 font-normal px-2 pt-0.5 pb-1 leading-tight">Tampil saat promo aktif atau Simulasi Diskon dinyalakan.</p>
                     </div>
 
                     <!-- 2. Label Diskon (d/h Diskon Foto) -->
@@ -4541,11 +4638,10 @@ const ProductForm = (() => {
                           </div>
                         </div>
                       </div>
-                      <p id="cfg-discount-promo-hint" class="hidden text-[11px] text-amber-600 font-normal px-2 pt-0.5 pb-1 leading-tight">Tampil saat promo aktif atau Simulasi Diskon dinyalakan.</p>
                     </div>
 
-                    <!-- 3. Ikon Tiket -->
-                    <div class="py-0.5 border-b border-slate-100">
+                    <!-- 2. Ikon Tiket Samping Harga -->
+                    <div>
                       <label class="flex items-center justify-between py-1.5 px-2 rounded-md hover:bg-slate-50 cursor-pointer transition select-none text-xs text-slate-700 font-normal">
                         <span class="flex items-center gap-1.5">
                           <i class="bi bi-ticket-perforated text-slate-400 text-[11px]"></i>
@@ -4557,11 +4653,10 @@ const ProductForm = (() => {
                           <i id="cfg-show-ticket-icon-icon-off" class="bi bi-eye-slash text-slate-400 text-base inline-block peer-checked:hidden"></i>
                         </span>
                       </label>
-                      <p id="cfg-ticket-promo-hint" class="hidden text-[11px] text-amber-600 font-normal px-2 pt-0.5 pb-1 leading-tight">Tampil saat promo aktif atau Simulasi Diskon dinyalakan.</p>
                     </div>
 
-                    <!-- 4. Countdown -->
-                    <div class="space-y-2 pb-2.5 border-b border-slate-100">
+                    <!-- 3. Countdown (Disembunyikan pada Model B) -->
+                    <div id="cfg-countdown-container-desk" class="space-y-2 pb-2.5 border-b border-slate-100 ${primaryState.card_variant === 'B' ? 'hidden' : ''}">
                       <label class="flex items-center justify-between py-1.5 px-2 rounded-md hover:bg-slate-50 cursor-pointer transition select-none text-xs text-slate-700 font-normal">
                         <span class="flex items-center gap-1.5">
                           <i class="bi bi-alarm text-slate-400 text-[11px]"></i>
@@ -4575,41 +4670,61 @@ const ProductForm = (() => {
                       </label>
                       <!-- Panel Custom Countdown (Tampil jika Countdown TRUE) -->
                       <div id="cfg-countdown-panel-desk" class="px-2 pt-1 pb-1 space-y-2.5">
+                        <!-- Pilihan Gaya Countdown: Solid vs Outline (Disembunyikan pada Model C) -->
+                        <div id="cfg-countdown-style-wrap" class="space-y-1 ${primaryState.card_variant === 'C' ? 'hidden' : ''}">
+                          <label class="block text-[10px] font-normal text-slate-500 uppercase tracking-wider">Gaya Countdown</label>
+                          <div class="grid grid-cols-2 p-0.5 bg-slate-100 rounded-md gap-0.5 select-none" id="cfg-countdown-style-group">
+                            <button type="button" class="btn-countdown-style py-1 px-2 text-[11px] font-normal rounded-md bg-white text-slate-800 shadow-2xs transition cursor-pointer text-center" data-style="bg">Solid</button>
+                            <button type="button" class="btn-countdown-style py-1 px-2 text-[11px] font-normal rounded-md text-slate-500 hover:text-slate-800 transition cursor-pointer text-center ${primaryState.card_variant === 'C' ? 'hidden' : ''}" data-style="border">Outline</button>
+                          </div>
+                          <input type="hidden" id="cfg-countdown-style" value="bg" />
+                        </div>
+
                         <!-- Radius Sudut Countdown (Dropdown 0, 4, 6, 8, 12 px) -->
                         ${renderCardPresetDropdownFieldHtml('countdown-radius', false, 'space-y-1', (primaryState.countdown_radius !== undefined && primaryState.countdown_radius !== null && primaryState.countdown_radius !== '') ? primaryState.countdown_radius : primaryState.card_config?.countdown_radius)}
                         <!-- Warna Countdown -->
                         <div class="grid grid-cols-2 gap-2 text-xs pt-1 border-t border-slate-100">
-                          <div>
+                          <div id="cfg-countdown-bg-wrap">
                             <label class="block text-[10px] font-normal text-slate-500 uppercase tracking-wider mb-0.5">Latar Belakang</label>
                             <div class="flex items-center gap-1.5">
-                              <input type="color" id="cfg-countdown-bg-color" value="${primaryState.countdown_bg_color || getPrimaryThemeColor()}" class="w-7 h-7 rounded-md cursor-pointer border-0 p-0" />
-                              <input type="text" id="cfg-countdown-bg-hex" value="${primaryState.countdown_bg_color || getPrimaryThemeColor()}" class="w-full px-1.5 py-1 text-[11px] font-mono font-normal border border-slate-200 rounded-md bg-white" />
+                              <input type="color" id="cfg-countdown-bg-color" value="${primaryState.countdown_bg_color || getModelDefaultCardConfig(primaryState.card_variant).countdown_bg_color}" class="w-7 h-7 rounded-md cursor-pointer border-0 p-0" />
+                              <input type="text" id="cfg-countdown-bg-hex" value="${primaryState.countdown_bg_color || getModelDefaultCardConfig(primaryState.card_variant).countdown_bg_color}" class="w-full px-1.5 py-1 text-[11px] font-mono font-normal border border-slate-200 rounded-md bg-white" />
                             </div>
                           </div>
                           <div>
                             <label class="block text-[10px] font-normal text-slate-500 uppercase tracking-wider mb-0.5">Warna Teks</label>
                             <div class="flex items-center gap-1.5">
-                              <input type="color" id="cfg-countdown-text-color" value="${primaryState.countdown_text_color || '#ffffff'}" class="w-7 h-7 rounded-md cursor-pointer border-0 p-0" />
-                              <input type="text" id="cfg-countdown-text-hex" value="${primaryState.countdown_text_color || '#ffffff'}" class="w-full px-1.5 py-1 text-[11px] font-mono font-normal border border-slate-200 rounded-md bg-white" />
+                              <input type="color" id="cfg-countdown-text-color" value="${primaryState.countdown_text_color || getModelDefaultCardConfig(primaryState.card_variant).countdown_text_color}" class="w-7 h-7 rounded-md cursor-pointer border-0 p-0" />
+                              <input type="text" id="cfg-countdown-text-hex" value="${primaryState.countdown_text_color || getModelDefaultCardConfig(primaryState.card_variant).countdown_text_color}" class="w-full px-1.5 py-1 text-[11px] font-mono font-normal border border-slate-200 rounded-md bg-white" />
                             </div>
                           </div>
-                          <div>
+                          <div id="cfg-countdown-icon-wrap" class="${primaryState.card_variant === 'A' ? 'hidden' : ''}">
                             <label class="block text-[10px] font-normal text-slate-500 uppercase tracking-wider mb-0.5">Warna Ikon</label>
                             <div class="flex items-center gap-1.5">
-                              <input type="color" id="cfg-countdown-icon-color" value="${primaryState.countdown_icon_color || '#ffffff'}" class="w-7 h-7 rounded-md cursor-pointer border-0 p-0" />
-                              <input type="text" id="cfg-countdown-icon-hex" value="${primaryState.countdown_icon_color || '#ffffff'}" class="w-full px-1.5 py-1 text-[11px] font-mono font-normal border border-slate-200 rounded-md bg-white" />
+                              <input type="color" id="cfg-countdown-icon-color" value="${primaryState.countdown_icon_color || getModelDefaultCardConfig(primaryState.card_variant).countdown_icon_color}" class="w-7 h-7 rounded-md cursor-pointer border-0 p-0" />
+                              <input type="text" id="cfg-countdown-icon-hex" value="${primaryState.countdown_icon_color || getModelDefaultCardConfig(primaryState.card_variant).countdown_icon_color}" class="w-full px-1.5 py-1 text-[11px] font-mono font-normal border border-slate-200 rounded-md bg-white" />
                             </div>
                           </div>
-                          <div>
+                          <div id="cfg-countdown-border-wrap" class="hidden">
                             <label class="block text-[10px] font-normal text-slate-500 uppercase tracking-wider mb-0.5">Warna Border</label>
                             <div class="flex items-center gap-1.5">
-                              <input type="color" id="cfg-countdown-border-color" value="${primaryState.countdown_border_color || getPrimaryThemeColor()}" class="w-7 h-7 rounded-md cursor-pointer border-0 p-0" />
-                              <input type="text" id="cfg-countdown-border-hex" value="${primaryState.countdown_border_color || getPrimaryThemeColor()}" class="w-full px-1.5 py-1 text-[11px] font-mono font-normal border border-slate-200 rounded-md bg-white" />
+                              <input type="color" id="cfg-countdown-border-color" value="${primaryState.countdown_border_color || getModelDefaultCardConfig(primaryState.card_variant).countdown_border_color}" class="w-7 h-7 rounded-md cursor-pointer border-0 p-0" />
+                              <input type="text" id="cfg-countdown-border-hex" value="${primaryState.countdown_border_color || getModelDefaultCardConfig(primaryState.card_variant).countdown_border_color}" class="w-full px-1.5 py-1 text-[11px] font-mono font-normal border border-slate-200 rounded-md bg-white" />
                             </div>
                           </div>
                         </div>
+
+                        <!-- Opsi Background Ikon Tiket di dalam Countdown (Khusus Model A) -->
+                        <div id="cfg-ticket-bg-wrap-desk" class="pt-2 border-t border-slate-100 ${primaryState.card_variant === 'A' ? '' : 'hidden'}">
+                          <label class="flex items-center justify-between py-1 px-1.5 rounded-md hover:bg-slate-50 cursor-pointer transition select-none text-xs text-slate-700 font-normal">
+                            <span>Background Ikon Tiket</span>
+                            <span class="relative inline-flex items-center">
+                              <input type="checkbox" id="cfg-ticket-has-bg" class="sr-only peer" />
+                              <div class="w-7 h-4 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-600"></div>
+                            </span>
+                          </label>
+                        </div>
                       </div>
-                      <p id="cfg-countdown-promo-hint" class="hidden text-[11px] text-amber-600 font-normal px-2 pt-0.5 pb-1 leading-tight">Tampil saat promo aktif atau Simulasi Diskon dinyalakan.</p>
                     </div>
 
                     <!-- 5. Label Khusus (Hanya Model A & C, disembunyikan jika Model B) -->
@@ -4828,6 +4943,7 @@ const ProductForm = (() => {
                     <i id="accordion-icon-promo-mob" class="bi bi-chevron-down text-slate-400 text-xs transition-transform duration-200"></i>
                   </button>
                   <div id="accordion-body-promo-mob" class="hidden p-3 border-t border-slate-100 space-y-3" role="region" aria-labelledby="btn-accordion-promo-mob">
+                    <p id="cfg-promo-unified-hint-mob" class="text-[11px] text-amber-600 font-normal bg-amber-50/60 border border-amber-100 rounded-md px-2.5 py-1.5 leading-snug">Elemen promo tampil saat produk memiliki promo aktif atau Simulasi Diskon dinyalakan.</p>
                     <!-- 1. Harga Coret Mobile -->
                     <div class="space-y-2 pb-2.5 border-b border-slate-100">
                       <div class="flex items-center justify-between py-1.5 px-2 rounded-md select-none text-xs text-slate-700 font-normal">
@@ -4844,7 +4960,6 @@ const ProductForm = (() => {
                           <input type="text" id="cfg-strike-hex-mob" value="#94a3b8" class="w-full px-1.5 py-1 text-[11px] font-mono font-normal border border-slate-200 rounded-md bg-white" />
                         </div>
                       </div>
-                      <p id="cfg-strike-promo-hint-mob" class="hidden text-[11px] text-amber-600 font-normal px-2 pt-0.5 pb-1 leading-tight">Tampil saat promo aktif atau Simulasi Diskon dinyalakan.</p>
                     </div>
 
                     <!-- 2. Label Diskon Mobile (d/h Diskon Foto) -->
@@ -4907,11 +5022,10 @@ const ProductForm = (() => {
                           </div>
                         </div>
                       </div>
-                      <p id="cfg-discount-promo-hint-mob" class="hidden text-[11px] text-amber-600 font-normal px-2 pt-0.5 pb-1 leading-tight">Tampil saat promo aktif atau Simulasi Diskon dinyalakan.</p>
                     </div>
 
-                    <!-- 3. Ikon Tiket Mobile -->
-                    <div class="py-0.5 border-b border-slate-100">
+                    <!-- 2. Ikon Tiket Samping Harga Mobile -->
+                    <div>
                       <label class="flex items-center justify-between py-1.5 px-2 rounded-md hover:bg-slate-50 cursor-pointer transition select-none text-xs text-slate-700 font-normal">
                         <span class="flex items-center gap-1.5">
                           <i class="bi bi-ticket-perforated text-slate-400 text-[11px]"></i>
@@ -4923,11 +5037,10 @@ const ProductForm = (() => {
                           <i id="cfg-show-ticket-icon-mob-icon-off" class="bi bi-eye-slash text-slate-400 text-base inline-block peer-checked:hidden"></i>
                         </span>
                       </label>
-                      <p id="cfg-ticket-promo-hint-mob" class="hidden text-[11px] text-amber-600 font-normal px-2 pt-0.5 pb-1 leading-tight">Tampil saat promo aktif atau Simulasi Diskon dinyalakan.</p>
                     </div>
 
-                    <!-- 4. Countdown Mobile -->
-                    <div class="space-y-2 pb-2.5 border-b border-slate-100">
+                    <!-- 3. Countdown Mobile (Disembunyikan pada Model B) -->
+                    <div id="cfg-countdown-container-mob" class="space-y-2 pb-2.5 border-b border-slate-100 ${primaryState.card_variant === 'B' ? 'hidden' : ''}">
                       <label class="flex items-center justify-between py-1.5 px-2 rounded-md hover:bg-slate-50 cursor-pointer transition select-none text-xs text-slate-700 font-normal">
                         <span class="flex items-center gap-1.5">
                           <i class="bi bi-alarm text-slate-400 text-[11px]"></i>
@@ -4941,41 +5054,61 @@ const ProductForm = (() => {
                       </label>
                       <!-- Panel Custom Countdown Mobile (Tampil jika Countdown TRUE) -->
                       <div id="cfg-countdown-panel-mob" class="px-2 pt-1 pb-1 space-y-2.5">
+                        <!-- Pilihan Gaya Countdown Mobile: Solid vs Outline (Disembunyikan pada Model C) -->
+                        <div id="cfg-countdown-style-wrap-mob" class="space-y-1 ${primaryState.card_variant === 'C' ? 'hidden' : ''}">
+                          <label class="block card-tool-label text-[11px] leading-4 font-normal text-slate-500">Gaya Countdown</label>
+                          <div class="grid grid-cols-2 p-0.5 bg-slate-100 rounded-md gap-0.5 select-none" id="cfg-countdown-style-group-mob">
+                            <button type="button" class="btn-countdown-style py-1 px-2 text-[11px] font-normal rounded-md bg-white text-slate-800 shadow-2xs transition cursor-pointer text-center" data-style="bg">Solid</button>
+                            <button type="button" class="btn-countdown-style py-1 px-2 text-[11px] font-normal rounded-md text-slate-500 hover:text-slate-800 transition cursor-pointer text-center ${primaryState.card_variant === 'C' ? 'hidden' : ''}" data-style="border">Outline</button>
+                          </div>
+                          <input type="hidden" id="cfg-countdown-style-mob" value="bg" />
+                        </div>
+
                         <!-- Radius Sudut Countdown Mobile (Dropdown 0, 4, 6, 8, 12 px) -->
                         ${renderCardPresetDropdownFieldHtml('countdown-radius', true, 'space-y-1', (primaryState.countdown_radius !== undefined && primaryState.countdown_radius !== null && primaryState.countdown_radius !== '') ? primaryState.countdown_radius : primaryState.card_config?.countdown_radius)}
                         <!-- Warna Countdown Mobile -->
                         <div class="grid grid-cols-2 gap-2 text-xs pt-1 border-t border-slate-100">
-                          <div>
+                          <div id="cfg-countdown-bg-wrap-mob">
                             <label class="block card-tool-label text-[11px] leading-4 font-normal text-slate-500 mb-0.5">Latar Belakang</label>
                             <div class="flex items-center gap-1.5">
-                              <input type="color" id="cfg-countdown-bg-color-mob" value="${primaryState.countdown_bg_color || getPrimaryThemeColor()}" class="w-7 h-7 rounded-md cursor-pointer border-0 p-0" />
-                              <input type="text" id="cfg-countdown-bg-hex-mob" value="${primaryState.countdown_bg_color || getPrimaryThemeColor()}" class="w-full px-1.5 py-1 text-[11px] font-mono font-normal border border-slate-200 rounded-md bg-white" />
+                              <input type="color" id="cfg-countdown-bg-color-mob" value="${primaryState.countdown_bg_color || getModelDefaultCardConfig(primaryState.card_variant).countdown_bg_color}" class="w-7 h-7 rounded-md cursor-pointer border-0 p-0" />
+                              <input type="text" id="cfg-countdown-bg-hex-mob" value="${primaryState.countdown_bg_color || getModelDefaultCardConfig(primaryState.card_variant).countdown_bg_color}" class="w-full px-1.5 py-1 text-[11px] font-mono font-normal border border-slate-200 rounded-md bg-white" />
                             </div>
                           </div>
                           <div>
                             <label class="block card-tool-label text-[11px] leading-4 font-normal text-slate-500 mb-0.5">Warna Teks</label>
                             <div class="flex items-center gap-1.5">
-                              <input type="color" id="cfg-countdown-text-color-mob" value="${primaryState.countdown_text_color || '#ffffff'}" class="w-7 h-7 rounded-md cursor-pointer border-0 p-0" />
-                              <input type="text" id="cfg-countdown-text-hex-mob" value="${primaryState.countdown_text_color || '#ffffff'}" class="w-full px-1.5 py-1 text-[11px] font-mono font-normal border border-slate-200 rounded-md bg-white" />
+                              <input type="color" id="cfg-countdown-text-color-mob" value="${primaryState.countdown_text_color || getModelDefaultCardConfig(primaryState.card_variant).countdown_text_color}" class="w-7 h-7 rounded-md cursor-pointer border-0 p-0" />
+                              <input type="text" id="cfg-countdown-text-hex-mob" value="${primaryState.countdown_text_color || getModelDefaultCardConfig(primaryState.card_variant).countdown_text_color}" class="w-full px-1.5 py-1 text-[11px] font-mono font-normal border border-slate-200 rounded-md bg-white" />
                             </div>
                           </div>
-                          <div>
+                          <div id="cfg-countdown-icon-wrap-mob" class="${primaryState.card_variant === 'A' ? 'hidden' : ''}">
                             <label class="block card-tool-label text-[11px] leading-4 font-normal text-slate-500 mb-0.5">Warna Ikon</label>
                             <div class="flex items-center gap-1.5">
-                              <input type="color" id="cfg-countdown-icon-color-mob" value="${primaryState.countdown_icon_color || '#ffffff'}" class="w-7 h-7 rounded-md cursor-pointer border-0 p-0" />
-                              <input type="text" id="cfg-countdown-icon-hex-mob" value="${primaryState.countdown_icon_color || '#ffffff'}" class="w-full px-1.5 py-1 text-[11px] font-mono font-normal border border-slate-200 rounded-md bg-white" />
+                              <input type="color" id="cfg-countdown-icon-color-mob" value="${primaryState.countdown_icon_color || getModelDefaultCardConfig(primaryState.card_variant).countdown_icon_color}" class="w-7 h-7 rounded-md cursor-pointer border-0 p-0" />
+                              <input type="text" id="cfg-countdown-icon-hex-mob" value="${primaryState.countdown_icon_color || getModelDefaultCardConfig(primaryState.card_variant).countdown_icon_color}" class="w-full px-1.5 py-1 text-[11px] font-mono font-normal border border-slate-200 rounded-md bg-white" />
                             </div>
                           </div>
-                          <div>
+                          <div id="cfg-countdown-border-wrap-mob" class="hidden">
                             <label class="block card-tool-label text-[11px] leading-4 font-normal text-slate-500 mb-0.5">Warna Border</label>
                             <div class="flex items-center gap-1.5">
-                              <input type="color" id="cfg-countdown-border-color-mob" value="${primaryState.countdown_border_color || getPrimaryThemeColor()}" class="w-7 h-7 rounded-md cursor-pointer border-0 p-0" />
-                              <input type="text" id="cfg-countdown-border-hex-mob" value="${primaryState.countdown_border_color || getPrimaryThemeColor()}" class="w-full px-1.5 py-1 text-[11px] font-mono font-normal border border-slate-200 rounded-md bg-white" />
+                              <input type="color" id="cfg-countdown-border-color-mob" value="${primaryState.countdown_border_color || getModelDefaultCardConfig(primaryState.card_variant).countdown_border_color}" class="w-7 h-7 rounded-md cursor-pointer border-0 p-0" />
+                              <input type="text" id="cfg-countdown-border-hex-mob" value="${primaryState.countdown_border_color || getModelDefaultCardConfig(primaryState.card_variant).countdown_border_color}" class="w-full px-1.5 py-1 text-[11px] font-mono font-normal border border-slate-200 rounded-md bg-white" />
                             </div>
                           </div>
                         </div>
+
+                        <!-- Opsi Background Ikon Tiket Mobile di dalam Countdown (Khusus Model A) -->
+                        <div id="cfg-ticket-bg-wrap-mob" class="pt-2 border-t border-slate-100 ${primaryState.card_variant === 'A' ? '' : 'hidden'}">
+                          <label class="flex items-center justify-between py-1 px-1.5 rounded-md hover:bg-slate-50 cursor-pointer transition select-none text-xs text-slate-700 font-normal">
+                            <span>Background Ikon Tiket</span>
+                            <span class="relative inline-flex items-center">
+                              <input type="checkbox" id="cfg-ticket-has-bg-mob" class="sr-only peer" />
+                              <div class="w-7 h-4 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-600"></div>
+                            </span>
+                          </label>
+                        </div>
                       </div>
-                      <p id="cfg-countdown-promo-hint-mob" class="hidden text-[11px] text-amber-600 font-normal px-2 pt-0.5 pb-1 leading-tight">Tampil saat promo aktif atau Simulasi Diskon dinyalakan.</p>
                     </div>
 
                     <!-- 5. Label Khusus Mobile (Hanya Model A & C, disembunyikan jika Model B) -->
@@ -5414,7 +5547,11 @@ const ProductForm = (() => {
     ['cfg-rating-manual-val', 'cfg-rating-manual-val-mob'].forEach(id => {
       const el = document.getElementById(id);
       if (el && document.activeElement !== el) {
-        el.value = (ratingVal !== null && ratingVal !== undefined && !isNaN(ratingVal)) ? ratingVal : '';
+        if (ratingVal !== null && ratingVal !== undefined && !isNaN(ratingVal)) {
+          el.value = ratingVal;
+        } else if (!el.classList.contains('border-red-500')) {
+          el.value = '';
+        }
         if (typeof el._syncDatalistControls === 'function') el._syncDatalistControls();
       }
     });
@@ -5462,7 +5599,11 @@ const ProductForm = (() => {
     ['cfg-sales-manual-val', 'cfg-sales-manual-val-mob'].forEach(id => {
       const el = document.getElementById(id);
       if (el && document.activeElement !== el) {
-        el.value = (salesVal !== null && salesVal !== undefined && !isNaN(salesVal)) ? salesVal : '';
+        if (salesVal !== null && salesVal !== undefined && !isNaN(salesVal)) {
+          el.value = salesVal;
+        } else if (!el.classList.contains('border-red-500')) {
+          el.value = '';
+        }
         if (typeof el._syncDatalistControls === 'function') el._syncDatalistControls();
       }
     });
@@ -5500,7 +5641,21 @@ const ProductForm = (() => {
     captureCardDesignSnapshot();
     const variant = primaryState.card_variant || 'A';
     primaryState.use_default_card_design = true;
-    loadCardConfigInputs(variant, true);
+    delete primaryState.card_config;
+    delete primaryState.countdown_radius;
+    delete primaryState.countdown_bg_color;
+    delete primaryState.countdown_text_color;
+    delete primaryState.countdown_icon_color;
+    delete primaryState.countdown_border_color;
+    delete primaryState.footer_bg_color;
+    delete primaryState.footer_text_color;
+    delete primaryState.footer_2_bg_color;
+    delete primaryState.footer_2_text_color;
+    primaryState.countdown_style = 'bg';
+    primaryState.ticket_has_bg = false;
+    primaryState.enable_countdown = true;
+    primaryState.show_badge = true;
+    loadCardConfigInputs(variant, false);
     saveCardConfigInputs();
     syncEyeToggleIcons();
     syncFeatureSubpanels();
@@ -5541,22 +5696,119 @@ const ProductForm = (() => {
   function getThemeDefaultBadgeColors(variantCode) {
     if (variantCode === 'B') {
       return {
-        text: '#6b21a8',
+        text: '#7e22ce',
         bg: '#faf5ff',
-        border: '#e9d5ff',
+        border: '#7e22ce',
+        radius: '4px',
+        style: 'bg'
+      };
+    }
+    if (variantCode === 'C') {
+      return {
+        text: '#dc2626',
+        bg: '#fef2f2',
+        border: '#dc2626',
         radius: '4px',
         style: 'bg'
       };
     }
     const primary = getPrimaryThemeColor();
     const subtleBg = hexToSubtleHex(primary, 0.12);
-    const borderCol = hexToBorderHex(primary, 0.35);
     return {
       text: primary,
       bg: subtleBg,
-      border: borderCol,
+      border: primary,
       radius: '4px',
       style: 'bg'
+    };
+  }
+
+  function getModelDefaultCardConfig(variantCode) {
+    const vCode = variantCode || 'A';
+    const primary = getPrimaryThemeColor();
+    if (typeof DB !== 'undefined' && DB.getDefaultCardVariantConfig) {
+      return DB.getDefaultCardVariantConfig(vCode, primary);
+    }
+    const badgeDef = getThemeDefaultBadgeColors(vCode);
+    if (vCode === 'B') {
+      return {
+        bg_color: '#ffffff',
+        border_color: '#e9d5ff',
+        border_width: '0px',
+        border_radius: '0px',
+        title_color: '#0f172a',
+        price_color: '#7e22ce',
+        btn_color: '#7e22ce',
+        sales_text_color: '#64748b',
+        strike_price_color: '#94a3b8',
+        discount_badge_bg_color: '#7e22ce',
+        discount_badge_text_color: '#ffffff',
+        discount_badge_border_color: '#7e22ce',
+        badge_text_color: badgeDef.text,
+        badge_bg_color: badgeDef.bg,
+        badge_border_color: badgeDef.border,
+        countdown_style: 'bg',
+        ticket_has_bg: false,
+        countdown_bg_color: '#faf5ff',
+        countdown_text_color: '#7e22ce',
+        countdown_icon_color: '#7e22ce',
+        countdown_border_color: '#7e22ce',
+        countdown_radius: '4px',
+        enable_countdown: true
+      };
+    }
+    if (vCode === 'C') {
+      return {
+        bg_color: '#ffffff',
+        border_color: '#fed7aa',
+        border_width: '0px',
+        border_radius: '0px',
+        title_color: '#0f172a',
+        price_color: '#dc2626',
+        btn_color: '#dc2626',
+        sales_text_color: '#64748b',
+        strike_price_color: '#94a3b8',
+        discount_badge_bg_color: '#dc2626',
+        discount_badge_text_color: '#ffffff',
+        discount_badge_border_color: '#dc2626',
+        badge_text_color: badgeDef.text,
+        badge_bg_color: badgeDef.bg,
+        badge_border_color: badgeDef.border,
+        countdown_style: 'bg',
+        ticket_has_bg: false,
+        countdown_bg_color: '#fef2f2',
+        countdown_text_color: '#dc2626',
+        countdown_icon_color: '#dc2626',
+        countdown_border_color: '#dc2626',
+        countdown_radius: '4px',
+        enable_countdown: true
+      };
+    }
+    const subtleBrand = hexToSubtleHex(primary, 0.12);
+    return {
+      bg_color: '#ffffff',
+      border_color: '#e2e8f0',
+      border_width: '0px',
+      border_radius: '0px',
+      title_color: '#0f172a',
+      price_color: primary,
+      btn_color: primary,
+      sales_text_color: '#64748b',
+      strike_price_color: '#94a3b8',
+      discount_badge_bg_color: primary,
+      discount_badge_text_color: '#ffffff',
+      discount_badge_border_color: primary,
+      badge_text_color: badgeDef.text,
+      badge_bg_color: badgeDef.bg,
+      badge_border_color: badgeDef.border,
+      countdown_style: 'bg',
+      ticket_has_bg: false,
+      countdown_bg_color: subtleBrand,
+      countdown_text_color: primary,
+      countdown_icon_color: primary,
+      countdown_border_color: primary,
+      countdown_radius: '4px',
+      enable_countdown: true
     };
   }
 
@@ -6073,6 +6325,46 @@ const ProductForm = (() => {
     });
   }
 
+  function setCountdownStyleMode(mode, variantOverride = null) {
+    const activeVar = variantOverride || primaryState.card_variant || 'A';
+    const safeMode = (activeVar === 'C') ? 'bg' : (mode === 'border' ? 'border' : 'bg');
+    const inpDesk = document.getElementById('cfg-countdown-style');
+    const inpMob = document.getElementById('cfg-countdown-style-mob');
+    if (inpDesk) inpDesk.value = safeMode;
+    if (inpMob) inpMob.value = safeMode;
+
+    ['', '-mob'].forEach(suffix => {
+      const group = document.getElementById(`cfg-countdown-style-group${suffix}`);
+      if (group) {
+        group.querySelectorAll('.btn-countdown-style').forEach(btn => {
+          const cStyle = btn.dataset.style;
+          const isOutlineC = (activeVar === 'C' && cStyle === 'border');
+          if (isOutlineC) {
+            btn.classList.add('hidden');
+          } else {
+            btn.classList.remove('hidden');
+          }
+          if (cStyle === safeMode) {
+            btn.className = `btn-countdown-style py-1 px-2 text-[11px] font-normal rounded-md bg-white text-slate-800 shadow-2xs transition cursor-pointer text-center${isOutlineC ? ' hidden' : ''}`;
+          } else {
+            btn.className = `btn-countdown-style py-1 px-2 text-[11px] font-normal rounded-md text-slate-500 hover:text-slate-800 transition cursor-pointer text-center${isOutlineC ? ' hidden' : ''}`;
+          }
+        });
+      }
+
+      const bgWrap = document.getElementById(`cfg-countdown-bg-wrap${suffix}`);
+      const borderWrap = document.getElementById(`cfg-countdown-border-wrap${suffix}`);
+      if (bgWrap) {
+        if (safeMode === 'bg') bgWrap.classList.remove('hidden');
+        else bgWrap.classList.add('hidden');
+      }
+      if (borderWrap) {
+        if (safeMode === 'border' && activeVar !== 'C') borderWrap.classList.remove('hidden');
+        else borderWrap.classList.add('hidden');
+      }
+    });
+  }
+
   function isMobilePreviewSheetOpen() {
     const s = document.getElementById('mobile-preview-sheet');
     if (!s) return false;
@@ -6187,18 +6479,61 @@ const ProductForm = (() => {
       else discMob.classList.add('hidden');
     }
 
-    // 3. Countdown subpanel
+    // 3. Countdown container & subpanel (termasuk Ikon Tiket & Background Tiket)
+    const activeVariant = primaryState.card_variant || 'A';
+    const isModelA = activeVariant === 'A';
+    const isModelB = activeVariant === 'B';
+    const isModelC = activeVariant === 'C';
+
+    const cdContainerDesk = document.getElementById('cfg-countdown-container-desk');
+    const cdContainerMob = document.getElementById('cfg-countdown-container-mob');
+    [cdContainerDesk, cdContainerMob].forEach(el => {
+      if (el) {
+        if (isModelB) el.classList.add('hidden');
+        else el.classList.remove('hidden');
+      }
+    });
+
+    const cdStyleWrapDesk = document.getElementById('cfg-countdown-style-wrap');
+    const cdStyleWrapMob = document.getElementById('cfg-countdown-style-wrap-mob');
+    [cdStyleWrapDesk, cdStyleWrapMob].forEach(el => {
+      if (el) {
+        if (isModelC || isModelB) el.classList.add('hidden');
+        else el.classList.remove('hidden');
+      }
+    });
+    if (isModelC) {
+      setCountdownStyleMode('bg', 'C');
+    }
+
+    ['cfg-countdown-icon-wrap', 'cfg-countdown-icon-wrap-mob'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) {
+        if (isModelC) el.classList.remove('hidden');
+        else el.classList.add('hidden');
+      }
+    });
+
     const showCd = Boolean(document.getElementById('cfg-enable-countdown')?.checked || document.getElementById('cfg-enable-countdown-mob')?.checked);
     const cdDesk = document.getElementById('cfg-countdown-panel-desk');
     const cdMob = document.getElementById('cfg-countdown-panel-mob');
     if (cdDesk) {
-      if (showCd) cdDesk.classList.remove('hidden');
+      if (showCd && !isModelB) cdDesk.classList.remove('hidden');
       else cdDesk.classList.add('hidden');
     }
     if (cdMob) {
-      if (showCd) cdMob.classList.remove('hidden');
+      if (showCd && !isModelB) cdMob.classList.remove('hidden');
       else cdMob.classList.add('hidden');
     }
+
+    const showTicketBgOpt = Boolean(isModelA);
+    ['cfg-ticket-bg-wrap-desk', 'cfg-ticket-bg-wrap-mob'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) {
+        if (showTicketBgOpt) el.classList.remove('hidden');
+        else el.classList.add('hidden');
+      }
+    });
 
     // 4. Special badge subpanel (mengikuti status Step 1: Model A & C, dan fitur ON)
     const isBadgeActive = Boolean(primaryState.card_variant !== 'B' && primaryState.show_badge !== false && primaryState.has_custom_labels !== false);
@@ -6255,8 +6590,18 @@ const ProductForm = (() => {
       if (el2) return el2.checked !== false;
       return true;
     };
+    const getChkStrict = (id1, id2, fallback = false) => {
+      const el1 = document.getElementById(id1);
+      const el2 = document.getElementById(id2);
+      if (isMobOpen && el2) return Boolean(el2.checked);
+      if (el1) return Boolean(el1.checked);
+      if (el2) return Boolean(el2.checked);
+      return fallback;
+    };
 
     const defThemeColor = getPrimaryThemeColor();
+    const modelDef = getModelDefaultCardConfig(primaryState.card_variant || 'A');
+    const defBadgeColors = getThemeDefaultBadgeColors(primaryState.card_variant || 'A');
 
     const rawBw = getVal('cfg-border-width', 'cfg-border-width-mob', '0');
     const bwVal = parseBorderWidth(rawBw, 0);
@@ -6265,12 +6610,12 @@ const ProductForm = (() => {
 
     return {
       bg_color: getVal('cfg-bg-color', 'cfg-bg-color-mob', '#ffffff'),
-      border_color: getVal('cfg-border-color', 'cfg-border-color-mob', '#e2e8f0'),
+      border_color: getVal('cfg-border-color', 'cfg-border-color-mob', modelDef.border_color || '#e2e8f0'),
       border_width: `${bwVal}px`,
       border_radius: `${brVal}px`,
       title_color: getVal('cfg-title-color', 'cfg-title-color-mob', '#0f172a'),
-      price_color: getVal('cfg-price-color', 'cfg-price-color-mob', defThemeColor),
-      btn_color: getVal('cfg-btn-color', 'cfg-btn-color-mob', defThemeColor),
+      price_color: getVal('cfg-price-color', 'cfg-price-color-mob', modelDef.price_color || defThemeColor),
+      btn_color: getVal('cfg-btn-color', 'cfg-btn-color-mob', modelDef.btn_color || defThemeColor),
       show_rating: Boolean(document.getElementById('cfg-show-rating')?.checked),
       show_sales: Boolean(document.getElementById('cfg-show-sales')?.checked),
       show_sales_count: Boolean(document.getElementById('cfg-show-sales')?.checked),
@@ -6281,35 +6626,47 @@ const ProductForm = (() => {
       discount_badge_radius: `${parseDiscountBadgeRadius(getVal('cfg-discount-badge-radius', 'cfg-discount-badge-radius-mob', '4'), 4)}px`,
       discount_badge_position: getVal('cfg-discount-badge-position', 'cfg-discount-badge-position-mob', 'top-right'),
       discount_badge_text_color: getVal('cfg-discount-badge-text-color', 'cfg-discount-badge-text-color-mob', '#ffffff'),
-      discount_badge_bg_color: getVal('cfg-discount-badge-bg-color', 'cfg-discount-badge-bg-color-mob', defThemeColor),
-      discount_badge_border_color: getVal('cfg-discount-badge-border-color', 'cfg-discount-badge-border-color-mob', defThemeColor),
+      discount_badge_bg_color: getVal('cfg-discount-badge-bg-color', 'cfg-discount-badge-bg-color-mob', modelDef.discount_badge_bg_color || defThemeColor),
+      discount_badge_border_color: getVal('cfg-discount-badge-border-color', 'cfg-discount-badge-border-color-mob', modelDef.discount_badge_border_color || defThemeColor),
       show_ticket_icon: getChk('cfg-show-ticket-icon', 'cfg-show-ticket-icon-mob'),
+      ticket_has_bg: (primaryState.card_variant === 'A') ? getChkStrict('cfg-ticket-has-bg', 'cfg-ticket-has-bg-mob', false) : false,
       show_badge: showBadgeVal,
       show_category_badge: showBadgeVal,
       badge_style: getVal('cfg-badge-style', 'cfg-badge-style-mob', 'bg'),
       badge_radius: `${parseBadgeRadius(getVal('cfg-badge-radius', 'cfg-badge-radius-mob', '4'), 4)}px`,
-      badge_text_color: getVal('cfg-badge-text-color', 'cfg-badge-text-color-mob', getThemeDefaultBadgeColors(primaryState.card_variant || 'A').text),
-      badge_bg_color: getVal('cfg-badge-bg-color', 'cfg-badge-bg-color-mob', getThemeDefaultBadgeColors(primaryState.card_variant || 'A').bg),
-      badge_border_color: getVal('cfg-badge-border-color', 'cfg-badge-border-color-mob', getThemeDefaultBadgeColors(primaryState.card_variant || 'A').border),
+      badge_text_color: getVal('cfg-badge-text-color', 'cfg-badge-text-color-mob', defBadgeColors.text),
+      badge_bg_color: getVal('cfg-badge-bg-color', 'cfg-badge-bg-color-mob', defBadgeColors.bg),
+      badge_border_color: getVal('cfg-badge-border-color', 'cfg-badge-border-color-mob', defBadgeColors.border),
       enable_countdown: getChk('cfg-enable-countdown', 'cfg-enable-countdown-mob'),
+      countdown_style: (primaryState.card_variant === 'C') ? 'bg' : getVal('cfg-countdown-style', 'cfg-countdown-style-mob', 'bg'),
       countdown_radius: `${parseCountdownRadius(getVal('cfg-countdown-radius', 'cfg-countdown-radius-mob', '4'), 4)}px`,
-      countdown_bg_color: getVal('cfg-countdown-bg-color', 'cfg-countdown-bg-color-mob', defThemeColor),
-      countdown_text_color: getVal('cfg-countdown-text-color', 'cfg-countdown-text-color-mob', '#ffffff'),
-      countdown_icon_color: getVal('cfg-countdown-icon-color', 'cfg-countdown-icon-color-mob', '#ffffff'),
-      countdown_border_color: getVal('cfg-countdown-border-color', 'cfg-countdown-border-color-mob', defThemeColor)
+      countdown_bg_color: getVal('cfg-countdown-bg-color', 'cfg-countdown-bg-color-mob', modelDef.countdown_bg_color),
+      countdown_text_color: getVal('cfg-countdown-text-color', 'cfg-countdown-text-color-mob', modelDef.countdown_text_color),
+      countdown_icon_color: (primaryState.card_variant === 'A')
+        ? getVal('cfg-countdown-text-color', 'cfg-countdown-text-color-mob', modelDef.countdown_text_color)
+        : getVal('cfg-countdown-icon-color', 'cfg-countdown-icon-color-mob', modelDef.countdown_icon_color),
+      countdown_border_color: getVal('cfg-countdown-border-color', 'cfg-countdown-border-color-mob', modelDef.countdown_border_color),
+      ...(primaryState.card_variant === 'C' ? {
+        footer_bg_color: primaryState.footer_bg_color || getVal('cfg-footer-bg-color-side', 'cfg-footer-bg-color-mob', '#059669'),
+        footer_text_color: primaryState.footer_text_color || getVal('cfg-footer-text-color-side', 'cfg-footer-text-color-mob', '#ffffff'),
+        footer_2_bg_color: primaryState.footer_2_bg_color || getVal('cfg-footer-2-bg-color-side', 'cfg-footer-2-bg-color-mob', getSecondaryThemeColor()),
+        footer_2_text_color: primaryState.footer_2_text_color || getVal('cfg-footer-2-text-color-side', 'cfg-footer-2-text-color-mob', '#ffffff')
+      } : {})
     };
   }
 
   function loadCardConfigInputs(variantCode, forceDefault = false) {
     const sets = DB.getSettings();
     const configGroup = sets.card_variants_config || {};
+    const customFlags = sets.card_variants_custom || {};
     const key = variantCode === 'A' ? 'variant_a' : variantCode === 'B' ? 'variant_b' : 'variant_c';
 
     const useDefault = forceDefault || primaryState.use_default_card_design !== false;
     primaryState.use_default_card_design = useDefault;
 
-    const fallbackDefault = (typeof DB !== 'undefined' && DB.DEFAULT_CARD_VARIANTS_CONFIG) ? DB.DEFAULT_CARD_VARIANTS_CONFIG[key] : {};
-    const defaultCfg = { ...fallbackDefault, ...(configGroup[key] || {}) };
+    const modelDefault = getModelDefaultCardConfig(variantCode);
+    const storeCustomCfg = (!forceDefault && customFlags[key] && configGroup[key]) ? configGroup[key] : {};
+    const defaultCfg = { ...modelDefault, ...storeCustomCfg };
     const cfg = (!useDefault && primaryState.card_config) ? { ...defaultCfg, ...primaryState.card_config } : defaultCfg;
     const defThemeColor = getPrimaryThemeColor();
 
@@ -6352,10 +6709,10 @@ const ProductForm = (() => {
     updateBorderRadiusPresetButtons(brNum);
     setVal('cfg-title-color', cfg.title_color || '#0f172a');
     setVal('cfg-title-text', cfg.title_color || '#0f172a');
-    setVal('cfg-price-color', cfg.price_color || defThemeColor);
-    setVal('cfg-price-text', cfg.price_color || defThemeColor);
-    setVal('cfg-btn-color', cfg.btn_color || defThemeColor);
-    setVal('cfg-btn-text', cfg.btn_color || defThemeColor);
+    setVal('cfg-price-color', cfg.price_color || defaultCfg.price_color || defThemeColor);
+    setVal('cfg-price-text', cfg.price_color || defaultCfg.price_color || defThemeColor);
+    setVal('cfg-btn-color', cfg.btn_color || defaultCfg.btn_color || defThemeColor);
+    setVal('cfg-btn-text', cfg.btn_color || defaultCfg.btn_color || defThemeColor);
 
     let showRatingVal = cfg.show_rating !== false;
     let showSalesVal = true;
@@ -6387,12 +6744,19 @@ const ProductForm = (() => {
 
     setVal('cfg-discount-badge-text-color', cfg.discount_badge_text_color || '#ffffff');
     setVal('cfg-discount-badge-text-hex', cfg.discount_badge_text_color || '#ffffff');
-    setVal('cfg-discount-badge-bg-color', cfg.discount_badge_bg_color || defThemeColor);
-    setVal('cfg-discount-badge-bg-hex', cfg.discount_badge_bg_color || defThemeColor);
-    setVal('cfg-discount-badge-border-color', cfg.discount_badge_border_color || defThemeColor);
-    setVal('cfg-discount-badge-border-hex', cfg.discount_badge_border_color || defThemeColor);
+    setVal('cfg-discount-badge-bg-color', cfg.discount_badge_bg_color || defaultCfg.discount_badge_bg_color || defThemeColor);
+    setVal('cfg-discount-badge-bg-hex', cfg.discount_badge_bg_color || defaultCfg.discount_badge_bg_color || defThemeColor);
+    setVal('cfg-discount-badge-border-color', cfg.discount_badge_border_color || defaultCfg.discount_badge_border_color || defThemeColor);
+    setVal('cfg-discount-badge-border-hex', cfg.discount_badge_border_color || defaultCfg.discount_badge_border_color || defThemeColor);
 
     setChk('cfg-show-ticket-icon', cfg.show_ticket_icon !== false);
+    const ticketBgVal = (variantCode === 'A')
+      ? (useDefault ? Boolean(defaultCfg.ticket_has_bg) : Boolean(primaryState.ticket_has_bg ?? cfg.ticket_has_bg ?? defaultCfg.ticket_has_bg))
+      : false;
+    if (useDefault) {
+      primaryState.ticket_has_bg = ticketBgVal;
+    }
+    setChk('cfg-ticket-has-bg', ticketBgVal);
 
     // Badge styling tokens (Dynamic Theme Default)
     const defBadgeColors = getThemeDefaultBadgeColors(variantCode);
@@ -6404,19 +6768,29 @@ const ProductForm = (() => {
     setVal('cfg-badge-radius', bRadiusNum);
     updateBadgeRadiusPresetButtons(bRadiusNum);
 
-    const bText = cfg.badge_text_color || defBadgeColors.text;
+    const bText = (useDefault && !customFlags[key]) ? defBadgeColors.text : (cfg.badge_text_color || defBadgeColors.text);
     setVal('cfg-badge-text-color', bText);
     setVal('cfg-badge-text-hex', bText);
 
-    const bBg = cfg.badge_bg_color || defBadgeColors.bg;
+    const bBg = (useDefault && !customFlags[key]) ? defBadgeColors.bg : (cfg.badge_bg_color || defBadgeColors.bg);
     setVal('cfg-badge-bg-color', bBg);
     setVal('cfg-badge-bg-hex', bBg);
 
-    const bBorder = cfg.badge_border_color || defBadgeColors.border;
+    const bBorder = (useDefault && !customFlags[key]) ? defBadgeColors.border : (cfg.badge_border_color || defBadgeColors.border);
     setVal('cfg-badge-border-color', bBorder);
     setVal('cfg-badge-border-hex', bBorder);
 
     // Countdown styling tokens
+    const cdStyle = (variantCode === 'C')
+      ? 'bg'
+      : (useDefault
+          ? (defaultCfg.countdown_style || 'bg')
+          : (primaryState.countdown_style || cfg.countdown_style || defaultCfg.countdown_style || 'bg'));
+    if (useDefault) {
+      primaryState.countdown_style = cdStyle;
+    }
+    setCountdownStyleMode(cdStyle, variantCode);
+
     const rawCdRad = (primaryState.countdown_radius !== undefined && primaryState.countdown_radius !== null && primaryState.countdown_radius !== '')
       ? primaryState.countdown_radius
       : cfg.countdown_radius;
@@ -6425,10 +6799,18 @@ const ProductForm = (() => {
     setVal('cfg-countdown-radius', cdRadNum);
     updateCountdownRadiusPresetButtons(cdRadNum);
 
-    const cBg = primaryState.countdown_bg_color || cfg.countdown_bg_color || defThemeColor;
-    const cTxt = primaryState.countdown_text_color || cfg.countdown_text_color || '#ffffff';
-    const cIco = primaryState.countdown_icon_color || cfg.countdown_icon_color || '#ffffff';
-    const cBrd = primaryState.countdown_border_color || cfg.countdown_border_color || defThemeColor;
+    const cBg = useDefault ? defaultCfg.countdown_bg_color : (primaryState.countdown_bg_color || cfg.countdown_bg_color || defaultCfg.countdown_bg_color);
+    const cTxt = useDefault ? defaultCfg.countdown_text_color : (primaryState.countdown_text_color || cfg.countdown_text_color || defaultCfg.countdown_text_color);
+    const cIco = (variantCode === 'A')
+      ? cTxt
+      : (useDefault ? defaultCfg.countdown_icon_color : (primaryState.countdown_icon_color || cfg.countdown_icon_color || defaultCfg.countdown_icon_color));
+    const cBrd = useDefault ? defaultCfg.countdown_border_color : (primaryState.countdown_border_color || cfg.countdown_border_color || defaultCfg.countdown_border_color);
+    if (useDefault) {
+      primaryState.countdown_bg_color = cBg;
+      primaryState.countdown_text_color = cTxt;
+      primaryState.countdown_icon_color = cIco;
+      primaryState.countdown_border_color = cBrd;
+    }
     setVal('cfg-countdown-bg-color', cBg);
     setVal('cfg-countdown-bg-hex', cBg);
     setVal('cfg-countdown-text-color', cTxt);
@@ -6493,30 +6875,19 @@ const ProductForm = (() => {
     syncCardAccordionDOM();
   }
 
-  function saveCardConfigInputs(forceSaveAsDefault = false) {
-    const variantCode = primaryState.card_variant || 'A';
-    const key = variantCode === 'A' ? 'variant_a' : variantCode === 'B' ? 'variant_b' : 'variant_c';
-    const sets = DB.getSettings();
-    if (!sets.card_variants_config) sets.card_variants_config = {};
-    if (!sets.card_variants_config[key]) sets.card_variants_config[key] = {};
-
+  function saveCardConfigInputs() {
     const cfg = getCardConfigFromDOM();
 
     if (primaryState.use_default_card_design === false) {
       primaryState.card_config = { ...cfg };
       primaryState.countdown_radius = cfg.countdown_radius;
+      primaryState.countdown_style = cfg.countdown_style;
+      primaryState.ticket_has_bg = cfg.ticket_has_bg;
     } else {
       delete primaryState.card_config;
       delete primaryState.countdown_radius;
-    }
-
-    const shouldSaveDefault = forceSaveAsDefault || (document.getElementById("cfg-save-as-default-toggle")?.checked === true) || (document.getElementById("cfg-save-as-default-toggle-mob")?.checked === true);
-    if (shouldSaveDefault) {
-      sets.card_variants_config[key] = {
-        ...sets.card_variants_config[key],
-        ...cfg
-      };
-      DB.saveSettings(sets);
+      primaryState.countdown_style = 'bg';
+      primaryState.ticket_has_bg = false;
     }
   }
 
@@ -6592,14 +6963,14 @@ const ProductForm = (() => {
       // Sembunyikan inline error jika valid
       syncFooterInlineValidation({ showRequired: false, showLength: false, showSimilarity: false });
 
+      // Pertahankan salinan desain mandiri pada produk aktif saat disimpan
+      primaryState.use_default_card_design = false;
       saveCardConfigInputs();
       const saveDefToggle = document.getElementById('cfg-save-as-default-toggle');
       const saveDefToggleMob = document.getElementById('cfg-save-as-default-toggle-mob');
-      const isSaveDefault = (saveDefToggle?.checked || saveDefToggleMob?.checked);
-      if (isSaveDefault) {
-        if (typeof DB !== 'undefined' && DB.saveCardModelPreset) {
-          DB.saveCardModelPreset(primaryState.card_variant, primaryState.card_config);
-        }
+      const isSaveDefault = Boolean(saveDefToggle?.checked || saveDefToggleMob?.checked);
+      if (isSaveDefault && typeof DB !== 'undefined' && DB.saveCardModelPreset) {
+        DB.saveCardModelPreset(primaryState.card_variant, primaryState.card_config);
       }
       if (saveDefToggle) saveDefToggle.checked = false;
       if (saveDefToggleMob) saveDefToggleMob.checked = false;
@@ -6679,12 +7050,14 @@ const ProductForm = (() => {
       primaryState.card_footer_2_text = cardDesignSnapshot.card_footer_2_text;
       primaryState.footer_2_badge_icon = cardDesignSnapshot.footer_2_badge_icon;
 
+      primaryState.countdown_style = (primaryState.card_variant === 'C') ? 'bg' : (cardDesignSnapshot.countdown_style || 'bg');
       primaryState.countdown_radius = cardDesignSnapshot.countdown_radius;
       primaryState.countdown_bg_color = cardDesignSnapshot.countdown_bg_color;
       primaryState.countdown_text_color = cardDesignSnapshot.countdown_text_color;
       primaryState.countdown_icon_color = cardDesignSnapshot.countdown_icon_color;
       primaryState.countdown_border_color = cardDesignSnapshot.countdown_border_color;
       primaryState.enable_countdown = cardDesignSnapshot.enable_countdown;
+      primaryState.ticket_has_bg = (primaryState.card_variant === 'A') ? Boolean(cardDesignSnapshot.ticket_has_bg) : false;
 
       // 2. Pulihkan input editor
       const isDef = primaryState.use_default_card_design !== false;
@@ -6796,18 +7169,23 @@ const ProductForm = (() => {
         ? primaryState.countdown_radius
         : (primaryState.card_config?.countdown_radius !== undefined ? primaryState.card_config.countdown_radius : 4);
       const cRadius = parseCountdownRadius(rawCdRadCancel, 4);
-      const cBg = primaryState.countdown_bg_color || getThemeBodyColor();
-      const cTxt = primaryState.countdown_text_color || '#ffffff';
-      const cIco = primaryState.countdown_icon_color || '#ffffff';
-      const cBrd = primaryState.countdown_border_color || getThemeBodyColor();
+      const defCancelCd = getModelDefaultCardConfig(primaryState.card_variant || 'A');
+      const cStyle = (primaryState.card_variant === 'C') ? 'bg' : (primaryState.countdown_style || defCancelCd.countdown_style || 'bg');
+      const cBg = primaryState.countdown_bg_color || defCancelCd.countdown_bg_color;
+      const cTxt = primaryState.countdown_text_color || defCancelCd.countdown_text_color;
+      const cIco = primaryState.countdown_icon_color || defCancelCd.countdown_icon_color;
+      const cBrd = primaryState.countdown_border_color || defCancelCd.countdown_border_color;
       const cEnable = primaryState.enable_countdown !== false;
+      const tBg = (primaryState.card_variant === 'A') ? Boolean(primaryState.ticket_has_bg) : false;
 
+      setCountdownStyleMode(cStyle, primaryState.card_variant || 'A');
       updateCountdownRadiusPresetButtons(cRadius);
       [document.getElementById('cfg-countdown-bg-color'), document.getElementById('cfg-countdown-bg-hex'), document.getElementById('cfg-countdown-bg-color-mob'), document.getElementById('cfg-countdown-bg-hex-mob')].forEach(x => { if (x) x.value = cBg; });
       [document.getElementById('cfg-countdown-text-color'), document.getElementById('cfg-countdown-text-hex'), document.getElementById('cfg-countdown-text-color-mob'), document.getElementById('cfg-countdown-text-hex-mob')].forEach(x => { if (x) x.value = cTxt; });
       [document.getElementById('cfg-countdown-icon-color'), document.getElementById('cfg-countdown-icon-hex'), document.getElementById('cfg-countdown-icon-color-mob'), document.getElementById('cfg-countdown-icon-hex-mob')].forEach(x => { if (x) x.value = cIco; });
       [document.getElementById('cfg-countdown-border-color'), document.getElementById('cfg-countdown-border-hex'), document.getElementById('cfg-countdown-border-color-mob'), document.getElementById('cfg-countdown-border-hex-mob')].forEach(x => { if (x) x.value = cBrd; });
       [document.getElementById('cfg-enable-countdown'), document.getElementById('cfg-enable-countdown-mob')].forEach(x => { if (x) x.checked = cEnable; });
+      [document.getElementById('cfg-ticket-has-bg'), document.getElementById('cfg-ticket-has-bg-mob')].forEach(x => { if (x) x.checked = tBg; });
 
       const saveDefToggle = document.getElementById('cfg-save-as-default-toggle');
       const saveDefToggleMob = document.getElementById('cfg-save-as-default-toggle-mob');
@@ -6815,6 +7193,7 @@ const ProductForm = (() => {
       if (saveDefToggleMob) saveDefToggleMob.checked = false;
 
       syncEyeToggleIcons();
+      syncFeatureSubpanels();
       syncMetricSourcesDOM();
       syncCardAccordionDOM();
       saveCardConfigInputs();
@@ -6828,30 +7207,24 @@ const ProductForm = (() => {
     }
   }
 
-  // --- HELPER OTOMASI KAPASITAS BARIS LABEL PINTAR (2 vs 3 Label) ---
+  // --- HELPER OTOMASI KAPASITAS BARIS LABEL PINTAR (Hingga 3 Label dalam 1 Baris) ---
   function getSmartVisibleBadges(productName, labelsArray) {
     const validLabels = (Array.isArray(labelsArray) ? labelsArray : [])
       .map(l => String(l || '').trim())
       .filter(Boolean);
     if (validLabels.length === 0) return [];
+    if (validLabels.length <= 2) return validLabels;
 
-    const nameLen = (productName || '').trim().length;
-    const isShortName = nameLen <= 28;
+    const l1 = validLabels[0] || '';
+    const l2 = validLabels[1] || '';
     const totalLabelChars = validLabels.slice(0, 3).join('').length;
+    const isShortName = (productName || '').trim().length <= 28;
+    const maxCharsAllowed = isShortName ? 24 : 18;
 
-    // Aturan 1: Jika productName hanya 1 baris (<= 28 karakter)
-    if (isShortName) {
-      if (totalLabelChars > 24) {
-        return validLabels.slice(0, 2);
-      }
+    if (l1.length <= 5 && l2.length <= 5 && totalLabelChars <= maxCharsAllowed) {
       return validLabels.slice(0, 3);
-    } else {
-      // Aturan 2: Jika productName mencapai 2 baris (> 28 karakter)
-      if (validLabels.length >= 3 && totalLabelChars <= 16) {
-        return validLabels.slice(0, 3);
-      }
-      return validLabels.slice(0, 2);
     }
+    return validLabels.slice(0, 2);
   }
 
   function getCustomLabelsCapacityMessage(productName, labelsArray) {
@@ -6861,15 +7234,12 @@ const ProductForm = (() => {
     if (valid.length === 0) {
       return '<i class="bi bi-exclamation-circle-fill text-red-600"></i><span class="text-red-600 font-semibold">Isi minimal 1 label, atau nonaktifkan jika tidak digunakan.</span>';
     }
-    const nameLen = (productName || '').trim().length;
-    const isShortName = nameLen <= 28;
     const visible = getSmartVisibleBadges(productName, valid);
 
     if (visible.length === valid.length) {
-      return `<i class="bi bi-check-circle-fill text-emerald-600"></i><span class="text-emerald-700">Menampilkan ${visible.length} label</span>`;
+      return `<i class="bi bi-check-circle-fill text-emerald-600"></i><span class="text-emerald-700">Menampilkan ${visible.length} label dalam 1 baris</span>`;
     } else {
-      const reason = !isShortName ? 'judul produk 2 baris' : 'total teks melebihi kapasitas';
-      return `<i class="bi bi-info-circle-fill text-amber-500"></i><span class="text-amber-700 font-medium">Menampilkan ${visible.length} dari ${valid.length} label (dibatasi otomatis agar rapi karena ${reason})</span>`;
+      return `<i class="bi bi-info-circle-fill text-amber-500"></i><span class="text-amber-700 font-medium">Menampilkan ${visible.length} dari ${valid.length} label agar tetap muat 1 baris</span>`;
     }
   }
 
@@ -7164,32 +7534,66 @@ const ProductForm = (() => {
         activeEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
 
-      // 5. Bersihkan highlight sebelumnya dan berikan ring amber selama 3 detik pada target elemen
-      document.querySelectorAll('.ring-amber-400').forEach(el => {
-        el.classList.remove('ring-2', 'ring-amber-400', 'transition-all');
-        if (el.dataset.tempRounded) {
-          el.classList.remove('rounded-lg');
-          delete el.dataset.tempRounded;
+      // 5. Bersihkan highlight sebelumnya dan berikan border/ring merah tipis selama 3 detik pada target elemen
+      const clearValidationHighlightStyles = (target) => {
+        if (!target || !target.classList) return;
+        target.classList.remove('ring-1', 'ring-red-500', 'ring-2', 'ring-amber-400', 'transition-all');
+        if (target.dataset.tempBorderRed === 'true') {
+          target.classList.remove('border-red-500', 'focus:border-red-500', 'focus:ring-red-100');
+          delete target.dataset.tempBorderRed;
+        }
+        if (target.dataset.tempRounded) {
+          target.classList.remove('rounded-lg');
+          delete target.dataset.tempRounded;
+        }
+        delete target.dataset.validationHighlight;
+        if (target._validationHighlightTimer) {
+          clearTimeout(target._validationHighlightTimer);
+          delete target._validationHighlightTimer;
+        }
+        if (target._validationHighlightCleanup) {
+          const cleanupFn = target._validationHighlightCleanup;
+          delete target._validationHighlightCleanup;
+          cleanupFn();
+        }
+      };
+
+      document.querySelectorAll('[data-validation-highlight="true"], .ring-amber-400, .ring-red-500').forEach(prevEl => {
+        if (prevEl.dataset.validationHighlight === 'true' || prevEl.classList.contains('ring-amber-400')) {
+          clearValidationHighlightStyles(prevEl);
         }
       });
 
       if (activeEl.classList) {
-        activeEl.classList.add('ring-2', 'ring-amber-400', 'transition-all');
+        const hadBorderRedBefore = activeEl.classList.contains('border-red-500');
+        if (isInsideStep1 || !hadBorderRedBefore) {
+          activeEl.dataset.tempBorderRed = 'true';
+        }
+        activeEl.dataset.validationHighlight = 'true';
+        activeEl.classList.add('ring-1', 'ring-red-500', 'border-red-500', 'transition-all');
         if (activeEl.tagName === 'DIV' && !activeEl.className.includes('rounded')) {
           activeEl.classList.add('rounded-lg');
           activeEl.dataset.tempRounded = 'true';
         }
-      }
 
-      setTimeout(() => {
-        if (activeEl && activeEl.classList) {
-          activeEl.classList.remove('ring-2', 'ring-amber-400');
-          if (activeEl.dataset.tempRounded) {
-            activeEl.classList.remove('rounded-lg');
-            delete activeEl.dataset.tempRounded;
-          }
-        }
-      }, 3000);
+        const handleUserInteractionClear = () => {
+          clearValidationHighlightStyles(activeEl);
+        };
+        const isGroupContainer = activeEl.tagName === 'DIV' || activeEl.tagName === 'BUTTON';
+        const eventsToWatch = isGroupContainer ? ['input', 'change', 'click'] : ['input', 'change'];
+        eventsToWatch.forEach(evtName => {
+          activeEl.addEventListener(evtName, handleUserInteractionClear);
+        });
+        activeEl._validationHighlightCleanup = () => {
+          eventsToWatch.forEach(evtName => {
+            activeEl.removeEventListener(evtName, handleUserInteractionClear);
+          });
+        };
+
+        activeEl._validationHighlightTimer = setTimeout(() => {
+          clearValidationHighlightStyles(activeEl);
+        }, 3000);
+      }
 
       // 6. Arahkan fokus ke input terkait apabila elemen mendukung fokus
       let focusCandidate = null;
@@ -9713,7 +10117,7 @@ const ProductForm = (() => {
     });
   }
 
-  function updateShopeeDrawerSubmitButtonState(rule, curQty) {
+  function updateShopeeDrawerSubmitButtonState(rule, curQty, accentColorOverride = null) {
     const stepMult = rule?.order_multiple || 1;
     const minOrder = rule?.min_order || 1;
     const maxOrder = (rule && rule.max_order !== undefined && rule.max_order !== null) ? rule.max_order : Infinity;
@@ -9721,12 +10125,16 @@ const ProductForm = (() => {
     const isMinOrderInvalid = (minOrder > 1 && curQty < minOrder);
     const isMaxOrderInvalid = (maxOrder !== Infinity && curQty > maxOrder);
     const isInvalid = isMultipleInvalid || isMinOrderInvalid || isMaxOrderInvalid || !checkAllVariationsSelected();
+    const resolvedBtnColor = accentColorOverride || (typeof resolveActiveCardColors === 'function' ? resolveActiveCardColors().btnColor : null);
 
     const submitButtons = document.querySelectorAll(
       '.mini-pdp-drawer-root .btn-shopee-submit:not(#btn-close-spec-drawer):not(.btn-close-spec-drawer), #btn-shopee-drawer-confirm'
     );
 
     submitButtons.forEach(btn => {
+      if (resolvedBtnColor) {
+        btn.style.backgroundColor = resolvedBtnColor;
+      }
       btn.disabled = isInvalid;
       if (isInvalid) {
         btn.classList.add('opacity-50', 'cursor-not-allowed', 'pointer-events-none');
@@ -10017,6 +10425,89 @@ const ProductForm = (() => {
     return { allowed: true };
   }
 
+  function resolveActiveCardColors() {
+    const vCode = primaryState.card_variant || 'A';
+    const vKey = vCode === 'A' ? 'variant_a' : (vCode === 'B' ? 'variant_b' : 'variant_c');
+    const sets = (typeof DB !== 'undefined' && DB.getSettings) ? DB.getSettings() : {};
+    const variantsConfig = sets.card_variants_config || {};
+    const customFlags = sets.card_variants_custom || {};
+    const baseModelDefault = getModelDefaultCardConfig(vCode);
+    const modelDefault = (customFlags[vKey] && variantsConfig[vKey]) ? { ...baseModelDefault, ...variantsConfig[vKey] } : baseModelDefault;
+
+    const defCardThemeColor = getPrimaryThemeColor();
+    const defaultBorderColor = modelDefault.border_color || (vCode === 'B' ? '#e9d5ff' : (vCode === 'C' ? '#fed7aa' : '#e2e8f0'));
+    const defaultBgColor = modelDefault.bg_color || '#ffffff';
+    const defaultTitleColor = modelDefault.title_color || '#0f172a';
+    const defaultPriceColor = modelDefault.price_color || defCardThemeColor;
+    const defaultBtnColor = modelDefault.btn_color || defCardThemeColor;
+    const defaultSalesTextColor = modelDefault.sales_text_color || '#64748b';
+
+    const isCustomMode = primaryState.use_default_card_design === false;
+    const isMobSheetOpen = (typeof isMobilePreviewSheetOpen === 'function') ? isMobilePreviewSheetOpen() : false;
+    const getLiveVal = (deskId, mobId) => {
+      const dEl = document.getElementById(deskId);
+      const mEl = document.getElementById(mobId);
+      const first = isMobSheetOpen ? mEl : dEl;
+      const second = isMobSheetOpen ? dEl : mEl;
+      const v1 = first?.value;
+      if (v1 !== undefined && v1 !== null && String(v1) !== '') return v1;
+      const v2 = second?.value;
+      if (v2 !== undefined && v2 !== null && String(v2) !== '') return v2;
+      return null;
+    };
+
+    const pickColor = (rawDom, savedVal, defVal) => {
+      if (savedVal && isValidHexColor(savedVal)) {
+        return sanitizeHexColor(savedVal, defVal);
+      }
+      if (isCustomMode && rawDom && isValidHexColor(rawDom)) {
+        const lower = String(rawDom).trim().toLowerCase();
+        if (lower !== '#000000') {
+          return sanitizeHexColor(rawDom, defVal);
+        }
+      }
+      return defVal;
+    };
+
+    const rawBg = getLiveVal('cfg-bg-color', 'cfg-bg-color-mob');
+    const rawBorder = getLiveVal('cfg-border-color', 'cfg-border-color-mob');
+    const rawTitle = getLiveVal('cfg-title-color', 'cfg-title-color-mob');
+    const rawPrice = getLiveVal('cfg-price-color', 'cfg-price-color-mob');
+    const rawBtn = getLiveVal('cfg-btn-color', 'cfg-btn-color-mob');
+
+    const rawSalesTextHex = getLiveVal('cfg-sales-hex', 'cfg-sales-hex-mob');
+    const rawSalesTextColor = getLiveVal('cfg-sales-color', 'cfg-sales-color-mob');
+    let salesTextColor = defaultSalesTextColor;
+    if (primaryState.card_config?.sales_text_color && isValidHexColor(primaryState.card_config.sales_text_color)) {
+      salesTextColor = sanitizeHexColor(primaryState.card_config.sales_text_color, defaultSalesTextColor);
+    } else if (isCustomMode) {
+      if (rawSalesTextHex && isValidHexColor(rawSalesTextHex)) {
+        salesTextColor = sanitizeHexColor(rawSalesTextHex, defaultSalesTextColor);
+      } else if (rawSalesTextColor && isValidHexColor(rawSalesTextColor)) {
+        salesTextColor = sanitizeHexColor(rawSalesTextColor, defaultSalesTextColor);
+      }
+    }
+
+    return {
+      vCode,
+      vKey,
+      modelDefault,
+      defCardThemeColor,
+      defaultBorderColor,
+      defaultBgColor,
+      defaultTitleColor,
+      defaultPriceColor,
+      defaultBtnColor,
+      defaultSalesTextColor,
+      bgColor: pickColor(rawBg, primaryState.card_config?.bg_color, defaultBgColor),
+      borderColor: pickColor(rawBorder, primaryState.card_config?.border_color, defaultBorderColor),
+      titleColor: pickColor(rawTitle, primaryState.card_config?.title_color, defaultTitleColor),
+      priceColor: pickColor(rawPrice, primaryState.card_config?.price_color, defaultPriceColor),
+      btnColor: pickColor(rawBtn, primaryState.card_config?.btn_color, defaultBtnColor),
+      salesTextColor
+    };
+  }
+
   function buildShopeeDrawerHtml(actionType) {
     const validMaterials = (materialsState || []).filter(m => m && m.name && m.name.trim() !== '');
     const validV2 = (finishingsState.main || []).filter(f => f && f.name && f.name.trim() !== '');
@@ -10296,12 +10787,9 @@ const ProductForm = (() => {
     // Stok Display
     const stockDisplayText = getPreviewStockDisplay(selectedMat, validMaterials);
 
-    const rootPrimaryColor = (typeof getComputedStyle !== 'undefined' && typeof document !== 'undefined')
-      ? (getComputedStyle(document.documentElement).getPropertyValue('--color-primary').trim() || getPrimaryThemeColor())
-      : getPrimaryThemeColor();
-    let accentColor = rootPrimaryColor;
-    if (primaryState.card_variant === 'B') accentColor = '#0f172a';
-    else if (primaryState.card_variant === 'C') accentColor = primaryState.footer_bg_color || rootPrimaryColor;
+    const activeCardColors = resolveActiveCardColors();
+    const accentColor = activeCardColors.btnColor;
+    const drawerPriceColor = activeCardColors.priceColor;
 
     const orderNoticeHtml = renderShopeeDrawerOrderNoticeHtml(rule, curQty, accentColor);
 
@@ -10426,10 +10914,10 @@ const ProductForm = (() => {
             </div>
             <div class="flex-1 pr-6 min-w-0">
               ${effHasDiscount ? `
-                <div class="drawer-header-price text-sm font-semibold leading-tight" style="color: var(--color-primary);">${formatPriceHtmlWithSmallRp(headerUnitPrice)}</div>
+                <div class="drawer-header-price text-sm font-semibold leading-tight" style="color: ${drawerPriceColor};">${formatPriceHtmlWithSmallRp(headerUnitPrice)}</div>
                 <div class="drawer-header-strike-price text-[10px] line-through text-slate-400 font-normal mt-0.5">Rp${Math.round(headerStrikeUnitPrice).toLocaleString('id-ID')}</div>
               ` : `
-                <div class="drawer-header-price text-sm font-semibold leading-tight" style="color: var(--color-primary);">${formatPriceHtmlWithSmallRp(headerUnitPrice)}</div>
+                <div class="drawer-header-price text-sm font-semibold leading-tight" style="color: ${drawerPriceColor};">${formatPriceHtmlWithSmallRp(headerUnitPrice)}</div>
                 <div class="drawer-header-strike-price text-[10px] line-through text-slate-400 font-normal mt-0.5 hidden"></div>
               `}
               <div class="text-[11px] text-slate-500 font-medium mt-0.5">Stok: <span class="drawer-stock-display font-semibold text-slate-700">${stockDisplayText}</span></div>
@@ -10557,15 +11045,15 @@ const ProductForm = (() => {
             <div class="flex-1 pr-6 min-w-0">
               ${isAllVariationsSelected ? `
                 ${effHasDiscount ? `
-                  <div class="drawer-header-price text-sm font-semibold leading-tight" style="color: var(--color-primary);">${formatPriceHtmlWithSmallRp(headerUnitPrice)}</div>
+                  <div class="drawer-header-price text-sm font-semibold leading-tight" style="color: ${drawerPriceColor};">${formatPriceHtmlWithSmallRp(headerUnitPrice)}</div>
                   <div class="drawer-header-strike-price text-[10px] line-through text-slate-400 font-normal mt-0.5">Rp${Math.round(headerStrikeUnitPrice).toLocaleString('id-ID')}</div>
                 ` : `
-                  <div class="drawer-header-price text-sm font-semibold leading-tight" style="color: var(--color-primary);">${formatPriceHtmlWithSmallRp(headerUnitPrice)}</div>
+                  <div class="drawer-header-price text-sm font-semibold leading-tight" style="color: ${drawerPriceColor};">${formatPriceHtmlWithSmallRp(headerUnitPrice)}</div>
                   <div class="drawer-header-strike-price text-[10px] line-through text-slate-400 font-normal mt-0.5 hidden"></div>
                 `}
                 <div class="drawer-header-variant-warning text-[10px] text-amber-600 font-semibold mt-0.5 hidden">Pilih varian dahulu</div>
               ` : `
-                <div class="drawer-header-price text-sm font-semibold leading-tight" style="color: var(--color-primary);">${drawerPriceRangeString}</div>
+                <div class="drawer-header-price text-sm font-semibold leading-tight" style="color: ${drawerPriceColor};">${drawerPriceRangeString}</div>
                 <div class="drawer-header-strike-price text-[10px] line-through text-slate-400 font-normal mt-0.5 hidden"></div>
                 <div class="drawer-header-variant-warning text-[10px] text-amber-600 font-semibold mt-0.5">Pilih varian dahulu</div>
               `}
@@ -11350,7 +11838,12 @@ const ProductForm = (() => {
       grandStrikePrice = strikeSubtotal + extrasActivePrice;
     }
 
+    const activeCardColors = resolveActiveCardColors();
+    const accentColor = activeCardColors.btnColor;
+    const drawerPriceColor = activeCardColors.priceColor;
+
     document.querySelectorAll('.drawer-header-price').forEach(el => {
+      el.style.color = drawerPriceColor;
       if (hasVariations && !isAllVariationsSelected) {
         el.innerHTML = drawerPriceRangeString;
       } else {
@@ -11375,15 +11868,8 @@ const ProductForm = (() => {
       }
     });
 
-    const rootPrimaryColor = (typeof getComputedStyle !== 'undefined' && typeof document !== 'undefined')
-      ? (getComputedStyle(document.documentElement).getPropertyValue('--color-primary').trim() || getPrimaryThemeColor())
-      : getPrimaryThemeColor();
-    let accentColor = rootPrimaryColor;
-    if (primaryState.card_variant === 'B') accentColor = '#0f172a';
-    else if (primaryState.card_variant === 'C') accentColor = primaryState.footer_bg_color || rootPrimaryColor;
-
     updateShopeeDrawerOrderNotice(rule, curQty, accentColor);
-    updateShopeeDrawerSubmitButtonState(rule, curQty);
+    updateShopeeDrawerSubmitButtonState(rule, curQty, accentColor);
 
     updateDrawerSelectedOptionsDescriptions();
     updateDrawerMaxOrderDisplay();
@@ -12566,34 +13052,27 @@ const ProductForm = (() => {
     // 6. Config Styling & Display Toggles (Perbaiki Bug Kartu Live Preview Berwarna Hitam)
     const showBadgeChecked = Boolean(primaryState.card_variant !== 'B' && primaryState.show_badge !== false && primaryState.has_custom_labels !== false);
 
-    const vCode = primaryState.card_variant || 'A';
-    const vKey = vCode === 'A' ? 'variant_a' : (vCode === 'B' ? 'variant_b' : 'variant_c');
-    const sets = (typeof DB !== 'undefined' && DB.getSettings) ? DB.getSettings() : {};
-    const variantsConfig = sets.card_variants_config || (typeof DB !== 'undefined' && DB.DEFAULT_CARD_VARIANTS_CONFIG) || {};
-    const modelDefault = variantsConfig[vKey] || (typeof DB !== 'undefined' && DB.DEFAULT_CARD_VARIANTS_CONFIG ? DB.DEFAULT_CARD_VARIANTS_CONFIG[vKey] : {}) || {};
+    const activeCardColors = resolveActiveCardColors();
+    const vCode = activeCardColors.vCode;
+    const vKey = activeCardColors.vKey;
+    const modelDefault = activeCardColors.modelDefault;
 
-    const defCardThemeColor = getPrimaryThemeColor();
-    const defaultBorderColor = modelDefault.border_color || (vCode === 'B' ? '#e9d5ff' : (vCode === 'C' ? '#fed7aa' : '#e2e8f0'));
-    const defaultBgColor = modelDefault.bg_color || '#ffffff';
-    const defaultTitleColor = modelDefault.title_color || '#0f172a';
-    const defaultPriceColor = modelDefault.price_color || defCardThemeColor;
-    const defaultBtnColor = modelDefault.btn_color || defCardThemeColor;
+    const defCardThemeColor = activeCardColors.defCardThemeColor;
+    const defaultBorderColor = activeCardColors.defaultBorderColor;
+    const defaultBgColor = activeCardColors.defaultBgColor;
+    const defaultTitleColor = activeCardColors.defaultTitleColor;
+    const defaultPriceColor = activeCardColors.defaultPriceColor;
+    const defaultBtnColor = activeCardColors.defaultBtnColor;
     const defaultBorderWidth = parseBorderWidth(modelDefault.border_width, 0);
     const defaultBorderRadius = parseBorderRadius(modelDefault.border_radius, 0);
 
     const isCustomMode = primaryState.use_default_card_design === false;
 
-    let rawBg = document.getElementById('cfg-bg-color')?.value;
-    let rawBorder = document.getElementById('cfg-border-color')?.value;
-    let rawTitle = document.getElementById('cfg-title-color')?.value;
-    let rawPrice = document.getElementById('cfg-price-color')?.value;
-    let rawBtn = document.getElementById('cfg-btn-color')?.value;
-
-    const safeBg = (isCustomMode && rawBg && rawBg.toLowerCase() !== '#000000') ? rawBg : (primaryState.card_config?.bg_color || defaultBgColor);
-    const safeBorder = (isCustomMode && rawBorder && rawBorder.toLowerCase() !== '#000000') ? rawBorder : (primaryState.card_config?.border_color || defaultBorderColor);
-    const safeTitle = (isCustomMode && rawTitle && rawTitle.toLowerCase() !== '#000000') ? rawTitle : (primaryState.card_config?.title_color || defaultTitleColor);
-    const safePrice = (isCustomMode && rawPrice && rawPrice.toLowerCase() !== '#000000') ? rawPrice : (primaryState.card_config?.price_color || defaultPriceColor);
-    const safeBtn = (isCustomMode && rawBtn && rawBtn.toLowerCase() !== '#000000') ? rawBtn : (primaryState.card_config?.btn_color || defaultBtnColor);
+    const safeBg = activeCardColors.bgColor;
+    const safeBorder = activeCardColors.borderColor;
+    const safeTitle = activeCardColors.titleColor;
+    const safePrice = activeCardColors.priceColor;
+    const safeBtn = activeCardColors.btnColor;
 
     const isMobSheetOpen = isMobilePreviewSheetOpen();
     const getLiveDomVal = (deskId, mobId, fallbackVal) => {
@@ -12689,6 +13168,17 @@ const ProductForm = (() => {
       show_strike: true,
       show_discount_badge: getLiveChk('cfg-show-discount-badge', 'cfg-show-discount-badge-mob', primaryState.card_config ? primaryState.card_config.show_discount_badge !== false : true),
       show_ticket_icon: getLiveChk('cfg-show-ticket-icon', 'cfg-show-ticket-icon-mob', primaryState.card_config ? primaryState.card_config.show_ticket_icon !== false : true),
+      ticket_has_bg: (variant === 'A')
+        ? (() => {
+            if (!isCustomMode) return Boolean(modelDefault.ticket_has_bg);
+            const dEl = document.getElementById('cfg-ticket-has-bg');
+            const mEl = document.getElementById('cfg-ticket-has-bg-mob');
+            if (isMobSheetOpen && mEl) return Boolean(mEl.checked);
+            if (dEl) return Boolean(dEl.checked);
+            if (mEl) return Boolean(mEl.checked);
+            return Boolean(primaryState.ticket_has_bg ?? primaryState.card_config?.ticket_has_bg);
+          })()
+        : false,
       show_badge: showBadgeChecked
     };
 
@@ -12769,30 +13259,21 @@ const ProductForm = (() => {
     const strikePriceColor = document.getElementById('cfg-strike-color')?.value || primaryState.card_config?.strike_price_color || '#94a3b8';
 
     // Sales Text Color Styling
-    const defaultSalesTextColor = modelDefault.sales_text_color || '#64748b';
-    const rawSalesTextColor = getLiveDomVal('cfg-sales-color', 'cfg-sales-color-mob', primaryState.card_config?.sales_text_color);
-    const rawSalesTextHex = getLiveDomVal('cfg-sales-hex', 'cfg-sales-hex-mob', null);
-    let salesTextColor = defaultSalesTextColor;
-    if (isCustomMode) {
-      if (rawSalesTextHex && isValidHexColor(rawSalesTextHex)) {
-        salesTextColor = sanitizeHexColor(rawSalesTextHex, defaultSalesTextColor);
-      } else if (rawSalesTextColor && isValidHexColor(rawSalesTextColor)) {
-        salesTextColor = sanitizeHexColor(rawSalesTextColor, defaultSalesTextColor);
-      } else if (primaryState.card_config?.sales_text_color && isValidHexColor(primaryState.card_config.sales_text_color)) {
-        salesTextColor = sanitizeHexColor(primaryState.card_config.sales_text_color, defaultSalesTextColor);
-      }
-    } else {
-      salesTextColor = defaultSalesTextColor;
-    }
+    const salesTextColor = activeCardColors.salesTextColor;
 
     // Discount Badge Custom Styles (pada foto produk)
     const rawDiscRadius = getLiveDomVal('cfg-discount-badge-radius', 'cfg-discount-badge-radius-mob', primaryState.card_config?.discount_badge_radius);
     const discBadgeRadius = `${parseDiscountBadgeRadius(rawDiscRadius, 4)}px`;
     const discBadgePos = getLiveDomVal('cfg-discount-badge-position', 'cfg-discount-badge-position-mob', primaryState.card_config?.discount_badge_position) || 'top-right';
     const discBadgePosClass = getDiscountBadgePositionClass(discBadgePos);
-    const discBadgeTextColor = document.getElementById('cfg-discount-badge-text-color')?.value || primaryState.card_config?.discount_badge_text_color || '#ffffff';
-    const discBadgeBgColor = document.getElementById('cfg-discount-badge-bg-color')?.value || defCardThemeColor;
-    const discBadgeBorderColor = document.getElementById('cfg-discount-badge-border-color')?.value || discBadgeBgColor;
+    const defDiscBg = modelDefault.discount_badge_bg_color || defCardThemeColor;
+    const defDiscBorder = modelDefault.discount_badge_border_color || defDiscBg;
+    const rawDiscText = getLiveDomVal('cfg-discount-badge-text-color', 'cfg-discount-badge-text-color-mob', null);
+    const rawDiscBg = getLiveDomVal('cfg-discount-badge-bg-color', 'cfg-discount-badge-bg-color-mob', null);
+    const rawDiscBorder = getLiveDomVal('cfg-discount-badge-border-color', 'cfg-discount-badge-border-color-mob', null);
+    const discBadgeTextColor = isCustomMode ? (primaryState.card_config?.discount_badge_text_color || rawDiscText || '#ffffff') : (modelDefault.discount_badge_text_color || '#ffffff');
+    const discBadgeBgColor = isCustomMode ? (primaryState.card_config?.discount_badge_bg_color || rawDiscBg || defDiscBg) : defDiscBg;
+    const discBadgeBorderColor = isCustomMode ? (primaryState.card_config?.discount_badge_border_color || rawDiscBorder || discBadgeBgColor) : defDiscBorder;
     const discBadgeStyle = `background-color: ${discBadgeBgColor}; color: ${discBadgeTextColor}; border: 1px solid ${discBadgeBorderColor}; border-radius: ${discBadgeRadius};`;
 
     // Badge Custom Styles (label khusus)
@@ -12804,21 +13285,21 @@ const ProductForm = (() => {
     const badgeRadiusNum = parseBadgeRadius(rawBadgeRadius, 4);
     const badgeRadius = `${badgeRadiusNum}px`;
 
-    const rawBadgeText = document.getElementById('cfg-badge-text-color')?.value;
-    const rawBadgeBg = document.getElementById('cfg-badge-bg-color')?.value;
-    const rawBadgeBorder = document.getElementById('cfg-badge-border-color')?.value;
+    const rawBadgeText = getLiveDomVal('cfg-badge-text-color', 'cfg-badge-text-color-mob', null);
+    const rawBadgeBg = getLiveDomVal('cfg-badge-bg-color', 'cfg-badge-bg-color-mob', null);
+    const rawBadgeBorder = getLiveDomVal('cfg-badge-border-color', 'cfg-badge-border-color-mob', null);
 
-    const badgeTextColor = (isCustomMode && rawBadgeText && rawBadgeText.toLowerCase() !== '#000000')
-      ? rawBadgeText
-      : (primaryState.card_config?.badge_text_color || defBadge.text);
+    const badgeTextColor = isCustomMode
+      ? (primaryState.card_config?.badge_text_color || ((rawBadgeText && rawBadgeText.toLowerCase() !== '#000000') ? rawBadgeText : defBadge.text))
+      : (modelDefault.badge_text_color || defBadge.text);
 
-    const badgeBgColor = (isCustomMode && rawBadgeBg && rawBadgeBg.toLowerCase() !== '#000000')
-      ? rawBadgeBg
-      : (primaryState.card_config?.badge_bg_color || defBadge.bg);
+    const badgeBgColor = isCustomMode
+      ? (primaryState.card_config?.badge_bg_color || ((rawBadgeBg && rawBadgeBg.toLowerCase() !== '#000000') ? rawBadgeBg : defBadge.bg))
+      : (modelDefault.badge_bg_color || defBadge.bg);
 
-    const badgeBorderColor = (isCustomMode && rawBadgeBorder && rawBadgeBorder.toLowerCase() !== '#000000')
-      ? rawBadgeBorder
-      : (primaryState.card_config?.badge_border_color || defBadge.border);
+    const badgeBorderColor = isCustomMode
+      ? (primaryState.card_config?.badge_border_color || ((rawBadgeBorder && rawBadgeBorder.toLowerCase() !== '#000000') ? rawBadgeBorder : defBadge.border))
+      : (modelDefault.badge_border_color || defBadge.border);
 
     let badgeStyle = '';
     if (badgeStyleMode === 'border') {
@@ -12836,11 +13317,29 @@ const ProductForm = (() => {
       : primaryState.card_config?.countdown_radius;
     const rawCdRadius = getLiveDomVal('cfg-countdown-radius', 'cfg-countdown-radius-mob', rawCdFallback);
     const countdownRadius = `${parseCountdownRadius(rawCdRadius, 4)}px`;
-    const countdownBgColor = document.getElementById('cfg-countdown-bg-color')?.value || document.getElementById('cfg-countdown-bg-color-mob')?.value || primaryState.countdown_bg_color || defCardThemeColor;
-    const countdownTextColor = document.getElementById('cfg-countdown-text-color')?.value || document.getElementById('cfg-countdown-text-color-mob')?.value || primaryState.countdown_text_color || '#ffffff';
-    const countdownIconColor = document.getElementById('cfg-countdown-icon-color')?.value || document.getElementById('cfg-countdown-icon-color-mob')?.value || primaryState.countdown_icon_color || '#ffffff';
-    const countdownBorderColor = document.getElementById('cfg-countdown-border-color')?.value || document.getElementById('cfg-countdown-border-color-mob')?.value || primaryState.countdown_border_color || defCardThemeColor;
-    const countdownStyle = `background-color: ${countdownBgColor}; color: ${countdownTextColor}; border: 1px solid ${countdownBorderColor}; border-radius: ${countdownRadius};`;
+    const rawCdBg = getLiveDomVal('cfg-countdown-bg-color', 'cfg-countdown-bg-color-mob', null);
+    const rawCdTxt = getLiveDomVal('cfg-countdown-text-color', 'cfg-countdown-text-color-mob', null);
+    const rawCdIco = getLiveDomVal('cfg-countdown-icon-color', 'cfg-countdown-icon-color-mob', null);
+    const rawCdBrd = getLiveDomVal('cfg-countdown-border-color', 'cfg-countdown-border-color-mob', null);
+    const countdownBgColor = isCustomMode
+      ? (primaryState.card_config?.countdown_bg_color || rawCdBg || primaryState.countdown_bg_color || modelDefault.countdown_bg_color)
+      : (modelDefault.countdown_bg_color || primaryState.countdown_bg_color);
+    const countdownTextColor = isCustomMode
+      ? (primaryState.card_config?.countdown_text_color || rawCdTxt || primaryState.countdown_text_color || modelDefault.countdown_text_color)
+      : (modelDefault.countdown_text_color || primaryState.countdown_text_color);
+    const countdownIconColor = isCustomMode
+      ? (primaryState.card_config?.countdown_icon_color || rawCdIco || primaryState.countdown_icon_color || modelDefault.countdown_icon_color)
+      : (modelDefault.countdown_icon_color || primaryState.countdown_icon_color);
+    const countdownBorderColor = isCustomMode
+      ? (primaryState.card_config?.countdown_border_color || rawCdBrd || primaryState.countdown_border_color || modelDefault.countdown_border_color)
+      : (modelDefault.countdown_border_color || primaryState.countdown_border_color);
+    const rawCdStyle = getLiveDomVal('cfg-countdown-style', 'cfg-countdown-style-mob', primaryState.countdown_style || primaryState.card_config?.countdown_style);
+    const countdownStyleMode = (variant === 'C')
+      ? 'bg'
+      : (isCustomMode ? (rawCdStyle === 'border' ? 'border' : 'bg') : (modelDefault.countdown_style === 'border' ? 'border' : 'bg'));
+    const countdownStyle = (countdownStyleMode === 'border')
+      ? `background-color: transparent; color: ${countdownTextColor}; border: 1px solid ${countdownBorderColor}; border-radius: ${countdownRadius};`
+      : `background-color: ${countdownBgColor}; color: ${countdownTextColor}; border: none; border-radius: ${countdownRadius};`;
 
     // Countdown configs & simulation toggle
     const simulateCountdown = isSimulateDiscountActive();
@@ -12874,70 +13373,6 @@ const ProductForm = (() => {
     const effDiscPercent = (hasDiscount && discPercent > 0) ? discPercent : 50;
     const isCountdownActive = Boolean(simulateCountdown || (enableCountdown && hasDiscount && !primaryState.is_promo_monthly_only && isDeadlineValid));
 
-    // Update 4 Promo Hints di Editor Panel (Teks Seragam: 'Tampil saat promo aktif atau Simulasi Diskon dinyalakan.')
-    // 1. Strike Price Hint
-    const strikeHintDesk = document.getElementById('cfg-strike-promo-hint');
-    const strikeHintMob = document.getElementById('cfg-strike-promo-hint-mob');
-    const showStrikeHint = !effHasDiscount;
-    [strikeHintDesk, strikeHintMob].forEach(el => {
-      if (el) {
-        el.textContent = 'Tampil saat promo aktif atau Simulasi Diskon dinyalakan.';
-        if (showStrikeHint) el.classList.remove('hidden');
-        else el.classList.add('hidden');
-      }
-    });
-
-    // 2. Discount Badge Hint
-    const discHintDesk = document.getElementById('cfg-discount-promo-hint');
-    const discHintMob = document.getElementById('cfg-discount-promo-hint-mob');
-    const showDiscHint = Boolean(cfg.show_discount_badge && !effHasDiscount);
-    [discHintDesk, discHintMob].forEach(el => {
-      if (el) {
-        el.textContent = 'Tampil saat promo aktif atau Simulasi Diskon dinyalakan.';
-        if (showDiscHint) el.classList.remove('hidden');
-        else el.classList.add('hidden');
-      }
-    });
-
-    // 3. Ticket Icon Hint
-    const ticketHintDesk = document.getElementById('cfg-ticket-promo-hint');
-    const ticketHintMob = document.getElementById('cfg-ticket-promo-hint-mob');
-    const showTicketHint = Boolean(cfg.show_ticket_icon && !effHasDiscount);
-    [ticketHintDesk, ticketHintMob].forEach(el => {
-      if (el) {
-        el.textContent = 'Tampil saat promo aktif atau Simulasi Diskon dinyalakan.';
-        if (showTicketHint) el.classList.remove('hidden');
-        else el.classList.add('hidden');
-      }
-    });
-
-    // 4. Countdown Hint
-    const cdHintDesk = document.getElementById('cfg-countdown-promo-hint');
-    const cdHintMob = document.getElementById('cfg-countdown-promo-hint-mob');
-    let cdHintText = '';
-    let showCdHint = false;
-    if (enableCountdown && !simulateCountdown) {
-      if (hasDiscount && !primaryState.is_promo_monthly_only) {
-        if (!isDeadlineValid) {
-          showCdHint = true;
-          cdHintText = 'Atur waktu berakhir promo untuk menampilkan countdown.';
-        }
-      } else {
-        showCdHint = true;
-        cdHintText = 'Tampil saat promo aktif atau Simulasi Diskon dinyalakan.';
-      }
-    }
-    [cdHintDesk, cdHintMob].forEach(el => {
-      if (el) {
-        if (showCdHint) {
-          el.textContent = cdHintText;
-          el.classList.remove('hidden');
-        } else {
-          el.classList.add('hidden');
-        }
-      }
-    });
-
     // Hitung harga normal, harga coret & harga final di live preview
     // Aturan R6: Jangan membuat harga pembanding contoh hanya karena toggle aktif.
     let origStrikePrice = 0;
@@ -12958,6 +13393,10 @@ const ProductForm = (() => {
       origStrikePrice = 0;
       effFinalPrice = basePrice;
     }
+    const cdDiscAmount = Math.max(0, origStrikePrice - effFinalPrice);
+    const cdDiscSnippet = cdDiscAmount > 0 ? formatCountdownDiscountSnippet(cdDiscAmount, effDiscPercent) : 'Rp1,700RB';
+    const cdTimeLeftA = isDeadlineValid ? countdownTimeLeft : '1Hari';
+    const cdTimeLeftC = isDeadlineValid ? countdownTimeLeft : '1Jam';
 
     // 4. Label satuan harga berdasarkan price_type
     const ptRadio = document.querySelector('input[name="price_type_radio"]:checked');
@@ -13086,21 +13525,25 @@ const ProductForm = (() => {
     const hasFooter1 = true;
     const hasFooter2 = true;
 
-    // Ambil maksimal 2 label kustom dari input DOM atau state
+    // Ambil maksimal 3 label kustom dari input DOM atau state
     const label1Input = document.getElementById('input-custom-label-1');
     const label2Input = document.getElementById('input-custom-label-2');
+    const label3Input = document.getElementById('input-custom-label-3');
     const wrapper2 = document.getElementById('wrapper-custom-label-2');
+    const wrapper3 = document.getElementById('wrapper-custom-label-3');
     const isLabel2Visible = wrapper2 ? !wrapper2.classList.contains('hidden') : true;
+    const isLabel3Visible = wrapper3 ? !wrapper3.classList.contains('hidden') : false;
 
     const customLabel1 = (label1Input ? label1Input.value : (primaryState.custom_labels?.[0] || '')).trim();
     const customLabel2 = (isLabel2Visible && label2Input ? label2Input.value : (isLabel2Visible ? (primaryState.custom_labels?.[1] || '') : '')).trim();
-    let rawCustomLabels = [customLabel1, customLabel2].filter(Boolean);
+    const customLabel3 = (isLabel3Visible && label3Input ? label3Input.value : (isLabel3Visible ? (primaryState.custom_labels?.[2] || '') : '')).trim();
+    let rawCustomLabels = [customLabel1, customLabel2, customLabel3].filter(Boolean);
 
-    if (rawCustomLabels.length === 0 && Array.isArray(primaryState.custom_labels) && primaryState.custom_labels.length > 0) {
+    if (rawCustomLabels.length === 0 && Array.isArray(primaryState.custom_labels) && primaryState.custom_labels.length > 0 && !(label1Input && label1Input.value.trim() === '' && document.activeElement === label1Input)) {
       rawCustomLabels = primaryState.custom_labels.filter(Boolean);
     }
     if (variant !== 'B') {
-      primaryState.custom_labels = rawCustomLabels.slice(0, 2);
+      primaryState.custom_labels = rawCustomLabels.slice(0, 3);
     }
 
     let displayBadges = rawCustomLabels;
@@ -13175,7 +13618,7 @@ const ProductForm = (() => {
                       ${formatPriceHtmlWithSmallRp(effFinalPrice)}
                     </span>
                     ${cfg.show_ticket_icon ? `
-                      <i data-lucide="ticket-check" class="w-3.5 h-3.5 inline shrink-0" style="color: ${cfg.price_color};"></i>
+                      ${renderPriceTicketCheckIconHtml(cfg.price_color)}
                     ` : ''}
                   </div>
                   ${selectedMetricHtml}
@@ -13199,13 +13642,13 @@ const ProductForm = (() => {
                 ${escapeHtml(name)}
               </h4>
 
-              <!-- Rating Bintang (+ Label Khusus hanya saat diskon off) -->
-              <div class="flex items-center gap-1.5 pt-0.5 flex-wrap">
+              <!-- Rating Bintang (+ Label Khusus hanya saat diskon off, 1 baris utuh) -->
+              <div class="flex items-center flex-nowrap overflow-hidden gap-1.5 pt-0.5 min-w-0 w-full">
                 ${(cfg.show_rating && hasPreviewRating) ? `
-                  <span class="text-amber-500 font-bold text-[10px] sm:text-[11px] flex items-center gap-0.5"><i class="bi bi-star-fill text-amber-400 text-[10px]"></i> ${previewRatingText}</span>
+                  <span class="text-amber-500 font-bold text-[10px] sm:text-[11px] flex items-center gap-0.5 shrink-0 whitespace-nowrap"><i class="bi bi-star-fill text-amber-400 text-[10px]"></i> ${previewRatingText}</span>
                 ` : ''}
                 ${(!isCountdownActive && cfg.show_badge) ? customBadges.map(b => `
-                  <span class="inline-flex items-center text-[9px] sm:text-[10px] font-semibold px-1.5 py-0.5 leading-none" style="${badgeStyle}">
+                  <span class="inline-flex items-center text-[9px] sm:text-[10px] font-semibold px-1.5 py-0.5 leading-none shrink-0 whitespace-nowrap" style="${badgeStyle}">
                     ${escapeHtml(b)}
                   </span>
                 `).join('') : ''}
@@ -13225,7 +13668,7 @@ const ProductForm = (() => {
                     ${formatPriceHtmlWithSmallRp(effFinalPrice)}
                   </span>
                   ${(effHasDiscount && cfg.show_ticket_icon) ? `
-                    <i data-lucide="ticket-check" class="w-3.5 h-3.5 inline shrink-0" style="color: ${cfg.price_color};"></i>
+                    ${renderPriceTicketCheckIconHtml(cfg.price_color)}
                   ` : ''}
                 </div>
               </div>
@@ -13253,9 +13696,9 @@ const ProductForm = (() => {
               <!-- Footer 2 (Bawah): Otomatis Jadi Countdown saat Diskon Aktif, atau Info Paket saat Diskon Off -->
               ${hasFooter2 ? (
             isCountdownActive ? `
-                  <div class="w-full text-[10px] sm:text-[11px] font-semibold py-1.5 px-3 flex items-center justify-center gap-1.5 tracking-wide shrink-0" style="background-color: ${countdownBgColor}; color: ${countdownTextColor}; border-bottom-left-radius: inherit; border-bottom-right-radius: inherit;">
-                    <i data-lucide="ticket-percent" class="w-3.5 h-3.5 shrink-0" style="color: ${countdownIconColor};"></i>
-                    <span class="truncate">% Diskon Rp1,700RB berakhir Dalam 1Jam</span>
+                  <div class="w-full min-w-0 text-[10px] sm:text-[11px] font-semibold py-1.5 px-3 flex items-center justify-center gap-1 tracking-wide shrink-0" style="background-color: ${countdownBgColor}; color: ${countdownTextColor}; border: none; border-bottom-left-radius: inherit; border-bottom-right-radius: inherit;">
+                    ${renderCountdownTicketIconHtml('bg', countdownIconColor, false)}
+                    ${renderCountdown3PartSpansHtml(cdDiscSnippet, cdTimeLeftC)}
                   </div>
                 ` : `
                   <div class="w-full text-[10px] sm:text-[11px] font-semibold py-1.5 px-3 flex items-center justify-center gap-1.5 tracking-wide shrink-0" style="background-color: ${effFooter2BgColor}; color: ${effFooter2TextColor}; border-bottom-left-radius: inherit; border-bottom-right-radius: inherit;">
@@ -13282,18 +13725,27 @@ const ProductForm = (() => {
                 ${escapeHtml(name)}
               </h4>
 
-              <!-- Rating Bintang + Countdown (Jika Aktif) atau Label Khusus (Jika Nonaktif) -->
-              <div class="flex items-center gap-1.5 pt-0.5 flex-wrap">
+              <!-- Rating Bintang + Countdown (Jika Aktif) atau Label Khusus (Jika Nonaktif, 1 baris utuh) -->
+              <div class="flex items-center flex-nowrap overflow-hidden gap-1.5 pt-0.5 min-w-0 w-full">
                 ${(cfg.show_rating && hasPreviewRating) ? `
-                  <span class="text-amber-500 font-bold text-[10px] sm:text-[11px] flex items-center gap-0.5"><i class="bi bi-star-fill text-amber-400 text-[10px]"></i> ${previewRatingText}</span>
+                  <span class="text-amber-500 font-bold text-[10px] sm:text-[11px] flex items-center gap-0.5 shrink-0 whitespace-nowrap"><i class="bi bi-star-fill text-amber-400 text-[10px]"></i> ${previewRatingText}</span>
                 ` : ''}
-                ${isCountdownActive ? `
-                  <span class="inline-flex items-center gap-1 text-[9px] sm:text-[10px] font-bold px-1.5 py-0.5 leading-none shrink-0 shadow-2xs" style="${countdownStyle}">
-                    <i data-lucide="ticket-percent" class="w-3.5 h-3.5 shrink-0" style="color: ${countdownIconColor};"></i>
-                    <span>Diskon Rp1,700RB b.... 1Hari</span>
-                  </span>
-                ` : (cfg.show_badge ? customBadges.map(b => `
-                  <span class="inline-flex items-center text-[9px] sm:text-[10px] font-semibold px-1.5 py-0.5 leading-none" style="${badgeStyle}">
+                ${isCountdownActive ? (() => {
+                  const cdTicket = resolveModelACountdownTicketAppearance(countdownStyleMode, cfg.ticket_has_bg, countdownTextColor, countdownBgColor, cfg.bg_color);
+                  const rawIconHtml = renderCountdownTicketIconHtml(countdownStyleMode, cdTicket.iconColor, cdTicket.hasBox);
+                  const cdTicketIconHtml = cdTicket.hasBox
+                    ? `<span class="countdown-ticket-bg-box inline-flex items-center justify-center h-4 px-1 leading-none shrink-0" style="background-color: ${cdTicket.boxBgColor}; border-radius: ${countdownRadius};">${rawIconHtml}</span>`
+                    : rawIconHtml;
+                  const cdPadClass = cdTicket.hasBox ? 'pl-0.5 pr-1.5 py-0.5' : 'px-1.5 py-0.5';
+                  const hasRatingOnRow = Boolean(cfg.show_rating && hasPreviewRating);
+                  const cdMaxWidthClass = hasRatingOnRow ? 'max-w-full' : 'max-w-[90%]';
+                  return `
+                  <span class="inline-flex items-center gap-1 ${cdMaxWidthClass} min-w-0 text-[9px] sm:text-[10px] font-bold ${cdPadClass} leading-none shadow-2xs" style="${countdownStyle}">
+                    ${cdTicketIconHtml}
+                    ${renderCountdown3PartSpansHtml(cdDiscSnippet, cdTimeLeftA)}
+                  </span>`;
+                })() : (cfg.show_badge ? customBadges.map(b => `
+                  <span class="inline-flex items-center text-[9px] sm:text-[10px] font-semibold px-1.5 py-0.5 leading-none shrink-0 whitespace-nowrap" style="${badgeStyle}">
                     ${escapeHtml(b)}
                   </span>
                 `).join('') : '')}
@@ -13313,7 +13765,7 @@ const ProductForm = (() => {
                     ${formatPriceHtmlWithSmallRp(effFinalPrice)}
                   </span>
                   ${(effHasDiscount && cfg.show_ticket_icon) ? `
-                    <i data-lucide="ticket-check" class="w-3.5 h-3.5 inline shrink-0" style="color: ${cfg.price_color};"></i>
+                    ${renderPriceTicketCheckIconHtml(cfg.price_color)}
                   ` : ''}
                 </div>
               </div>
@@ -13333,18 +13785,7 @@ const ProductForm = (() => {
 
     // SIMULASI MINI PDP DETAIL PRODUK (KHUSUS STEP 2 - MODE UJI COBA INTERAKTIF)
     if (currentStep === 2) {
-      const rootPrimaryColor = (typeof getComputedStyle !== 'undefined' && typeof document !== 'undefined')
-        ? (getComputedStyle(document.documentElement).getPropertyValue('--color-primary').trim() || getPrimaryThemeColor())
-        : getPrimaryThemeColor();
-      let accentColor = rootPrimaryColor; // Default Model 1 dari Pengaturan Tema
-      if (variant === 'B') {
-        accentColor = '#0f172a'; // Model 2 Dark Slate
-      } else if (variant === 'C') {
-        accentColor = primaryState.footer_bg_color || rootPrimaryColor; // Model 3 Teal
-      }
-      if (cfg && cfg.btn_color) {
-        accentColor = cfg.btn_color;
-      }
+      const accentColor = (cfg && cfg.btn_color) ? cfg.btn_color : activeCardColors.btnColor;
 
       // Daftar bahan / opsi variasi yang valid (bebas dari placeholder Produk Standar)
       const validMaterials = (materialsState || []).filter(m => m && m.name && m.name.trim() !== '' && m.name.trim().toLowerCase() !== 'produk standar');
@@ -13662,7 +14103,7 @@ const ProductForm = (() => {
                 <!-- URUTAN 1: Baris Harga (Rentang Harga) & Teks Terjual -->
                 <div class="flex items-baseline justify-between gap-2 pt-1">
                   <div class="flex items-baseline gap-2 flex-wrap min-w-0">
-                    <span class="mini-pdp-main-price text-sm sm:text-base font-semibold truncate" style="color: var(--color-primary);">
+                    <span class="mini-pdp-main-price text-sm sm:text-base font-semibold truncate" style="color: ${cfg.price_color};">
                       ${displayPriceString}
                     </span>
                     ${(step2HasDiscount && displayStrikePriceString) ? `
@@ -13671,11 +14112,11 @@ const ProductForm = (() => {
                       </span>
                     ` : ''}
                   </div>
-                  <span class="text-[11px] text-slate-500 font-normal whitespace-nowrap shrink-0">${formatSalesCount(salesCount, false)}</span>
+                  <span class="mini-pdp-sales text-[11px] font-normal whitespace-nowrap shrink-0" style="color: ${salesTextColor};">${formatSalesCount(salesCount, false)}</span>
                 </div>
 
                 <!-- URUTAN 2: Judul / Nama Produk -->
-                <h3 class="${miniPdpTitleFontSizeClass} font-normal text-slate-800 line-clamp-2 leading-snug">
+                <h3 class="mini-pdp-title ${miniPdpTitleFontSizeClass} font-normal line-clamp-2 leading-snug" style="color: ${cfg.title_color};">
                   ${escapeHtml(name)}
                 </h3>
 
@@ -13838,21 +14279,21 @@ const ProductForm = (() => {
             <!-- Sisi Kiri (Area 2 Ikon di Atas Latar Putih — lebar 42%) -->
             <div class="w-[42%] flex items-center bg-white h-full shrink-0">
               <!-- Tombol 1: Chat WhatsApp -->
-              <button type="button" class="btn-preview-chat-wa flex-1 h-full flex items-center justify-center cursor-pointer transition hover:bg-slate-50 border-0 outline-none ${!isTestMode ? 'pointer-events-none select-none' : ''}" style="color: var(--color-primary);" title="Chat WhatsApp ke Penjual">
+              <button type="button" class="btn-preview-chat-wa flex-1 h-full flex items-center justify-center cursor-pointer transition hover:bg-slate-50 border-0 outline-none ${!isTestMode ? 'pointer-events-none select-none' : ''}" style="color: ${accentColor};" title="Chat WhatsApp ke Penjual">
                 <i class="bi bi-whatsapp text-lg"></i>
               </button>
 
               <!-- Garis Pemisah Tengah Vertikal -->
-              <div class="w-[1px] h-5 shrink-0" style="background-color: var(--color-primary); opacity: 0.65;"></div>
+              <div class="mini-pdp-bottom-divider w-[1px] h-5 shrink-0" style="background-color: ${accentColor}; opacity: 0.65;"></div>
 
               <!-- Tombol 2: Tambah ke Keranjang (+ Cart) -->
-              <button type="button" class="btn-preview-add-cart flex-1 h-full flex items-center justify-center cursor-pointer transition hover:bg-slate-50 border-0 outline-none ${!isTestMode ? 'pointer-events-none select-none' : ''}" style="color: var(--color-primary);" title="Tambah ke Keranjang (+ Cart)">
+              <button type="button" class="btn-preview-add-cart flex-1 h-full flex items-center justify-center cursor-pointer transition hover:bg-slate-50 border-0 outline-none ${!isTestMode ? 'pointer-events-none select-none' : ''}" style="color: ${accentColor};" title="Tambah ke Keranjang (+ Cart)">
                 <i class="bi bi-cart-plus text-lg"></i>
               </button>
             </div>
 
             <!-- Sisi Kanan (Tombol Utama Beli Sekarang Full-Height & Edge-to-Edge — lebar 58%) -->
-            <button type="button" class="btn-preview-buy-now w-[58%] h-full flex items-center justify-center font-bold text-white text-sm tracking-wide cursor-pointer transition rounded-none border-0 outline-none active:opacity-90 ${!isTestMode ? 'pointer-events-none select-none' : ''}" style="background-color: var(--color-primary);" onmouseover="this.style.backgroundColor='var(--color-primary-hover)'" onmouseout="this.style.backgroundColor='var(--color-primary)'">
+            <button type="button" class="btn-preview-buy-now w-[58%] h-full flex items-center justify-center font-bold text-white text-sm tracking-wide cursor-pointer transition hover:opacity-95 rounded-none border-0 outline-none active:opacity-90 ${!isTestMode ? 'pointer-events-none select-none' : ''}" style="background-color: ${accentColor};">
               <span>Beli Sekarang</span>
             </button>
           </div>
@@ -18451,7 +18892,7 @@ const ProductForm = (() => {
                   <input
                     type="text"
                     id="input-stock-qty"
-                    list="datalist-stock-unlimited"
+                    data-datalist-id="datalist-stock-unlimited"
                     class="w-full h-9 px-3 rounded-md border border-slate-300 text-xs font-bold outline-none bg-white text-slate-800 focus:border-[var(--color-primary)]"
                     placeholder="Ketik angka atau pilih"
                     value="${primaryState.is_unlimited_stock ? 'Unlimited' : (primaryState.stock !== null && primaryState.stock !== undefined ? primaryState.stock : '')}"
@@ -19530,7 +19971,7 @@ const ProductForm = (() => {
                   <input
                     type="text"
                     id="input-product-brand"
-                    list="datalist-product-brands"
+                    data-datalist-id="datalist-product-brands"
                     autocomplete="off"
                     value="${escapeHtml(primaryState.brand || '')}"
                     placeholder="Tanpa Merek / Masukkan merek..."
@@ -19543,7 +19984,7 @@ const ProductForm = (() => {
                   <input
                     type="text"
                     id="input-product-origin"
-                    list="datalist-product-origins"
+                    data-datalist-id="datalist-product-origins"
                     autocomplete="off"
                     value="${escapeHtml(primaryState.product_origin || '')}"
                     placeholder="Contoh: Indonesia, Lokal, Impor..."
@@ -19706,7 +20147,7 @@ const ProductForm = (() => {
                 <div class="space-y-1.5">
                   <span class="text-xs font-bold text-slate-800 block">Footer 1 (Strip Atas):</span>
                   <div class="relative w-full clean-datalist-wrapper">
-                    <input type="text" id="input-card-footer-text" list="footer-texts-history-list" data-datalist-id="footer-texts-history-list" autocomplete="off" maxlength="32" placeholder="Tersedia berbagai Variasi" value="${escapeHtml(primaryState.card_footer_text || '')}" class="clean-datalist-input w-full px-3 pr-8 py-1.5 text-xs rounded-lg border border-slate-300 focus:border-[var(--color-primary)] outline-none" />
+                    <input type="text" id="input-card-footer-text" data-datalist-id="footer-texts-history-list" autocomplete="off" maxlength="32" placeholder="Tersedia berbagai Variasi" value="${escapeHtml(primaryState.card_footer_text || '')}" class="clean-datalist-input w-full px-3 pr-8 py-1.5 text-xs rounded-lg border border-slate-300 focus:border-[var(--color-primary)] outline-none" />
                   </div>
                   <div id="error-step2-card-footer-text" class="hidden text-[10px] text-red-600 font-normal flex items-center gap-1"><i class="bi bi-exclamation-circle text-[10px]"></i><span class="error-msg"></span></div>
                   <select id="select-card-footer-icon" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 focus:border-[var(--color-primary)] outline-none">
@@ -19716,7 +20157,7 @@ const ProductForm = (() => {
                 <div class="space-y-1.5">
                   <span class="text-xs font-bold text-slate-800 block">Footer 2 (Strip Bawah, Opsional):</span>
                   <div class="relative w-full clean-datalist-wrapper">
-                    <input type="text" id="input-card-footer-2-text" list="footer-texts-history-list" data-datalist-id="footer-texts-history-list" autocomplete="off" maxlength="32" placeholder="Pengiriman Cepat (opsional)" value="${escapeHtml(primaryState.card_footer_2_text || '')}" class="clean-datalist-input w-full px-3 pr-8 py-1.5 text-xs rounded-lg border border-slate-300 focus:border-[var(--color-primary)] outline-none">
+                    <input type="text" id="input-card-footer-2-text" data-datalist-id="footer-texts-history-list" autocomplete="off" maxlength="32" placeholder="Pengiriman Cepat (opsional)" value="${escapeHtml(primaryState.card_footer_2_text || '')}" class="clean-datalist-input w-full px-3 pr-8 py-1.5 text-xs rounded-lg border border-slate-300 focus:border-[var(--color-primary)] outline-none">
                   </div>
                   <div id="error-step2-card-footer-2-text" class="hidden text-[10px] text-red-600 font-normal flex items-center gap-1"><i class="bi bi-exclamation-circle text-[10px]"></i><span class="error-msg"></span></div>
                   <select id="select-card-footer-2-icon" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 focus:border-[var(--color-primary)] outline-none">
@@ -22604,7 +23045,6 @@ const ProductForm = (() => {
                 data-tier="custom_dimension"
                 value="${escapeHtml(labelVal)}"
                 placeholder="Cth. Masukkan Ukuran, Ukuran Spanduk, Ukuran Kain"
-                list="datalist-dimension-labels"
                 data-datalist-id="datalist-dimension-labels"
                 autocomplete="off"
                 class="input-variation-label w-full px-3 py-2 rounded-md border border-slate-400 text-xs font-medium bg-white outline-none focus:border-[var(--color-primary)] shadow-2xs"
@@ -22888,7 +23328,7 @@ const ProductForm = (() => {
                     data-label-key="${labelKey}"
                     value="${escapeHtml(labelVal)}"
                     placeholder="${placeholderLabel}"
-                    list="datalist-variation-labels"
+                    data-datalist-id="datalist-variation-labels"
                     autocomplete="off"
                     class="input-variation-label w-full px-3 py-2 rounded-md border border-slate-400 text-xs font-medium bg-white outline-none focus:border-[var(--color-primary)] shadow-2xs"
                   />
@@ -22982,7 +23422,7 @@ const ProductForm = (() => {
                     data-label-key="label_extra_3"
                     value="${escapeHtml(labelVal)}"
                     placeholder="Cth. Langsung Proses, Dll"
-                    list="datalist-extra-service-labels"
+                    data-datalist-id="datalist-extra-service-labels"
                     autocomplete="off"
                     class="input-variation-label w-full px-3 py-2 rounded-md border border-slate-400 text-xs font-medium bg-white outline-none focus:border-[var(--color-primary)] shadow-2xs"
                   />
@@ -25422,7 +25862,7 @@ const ProductForm = (() => {
               data-mat-id="${mat.id}"
               value="${multipleVal}"
               placeholder="Input/Pilih"
-              list="datalist-order-multiple-options"
+              data-datalist-id="datalist-order-multiple-options"
               autocomplete="off"
             />
             <p class="combo-multiple-error text-[10px] text-red-600 font-semibold mt-0.5 ${isInvalidNumber ? 'block' : 'hidden'}" data-mat-id="${mat.id}">Minimal Kelipatan 2</p>
@@ -27570,11 +28010,15 @@ Hadirkan solusi terbaik untuk kebutuhan Anda dengan ${name}. Dikerjakan dengan t
         if (primaryState.is_active && primaryState.card_variant !== 'B' && primaryState.show_badge === true) {
           const input1 = document.getElementById('input-custom-label-1');
           const input2 = document.getElementById('input-custom-label-2');
+          const input3 = document.getElementById('input-custom-label-3');
           const wrapper2 = document.getElementById('wrapper-custom-label-2');
+          const wrapper3 = document.getElementById('wrapper-custom-label-3');
           const isLabel2Visible = wrapper2 ? !wrapper2.classList.contains('hidden') : false;
+          const isLabel3Visible = wrapper3 ? !wrapper3.classList.contains('hidden') : false;
 
           const l1 = (input1?.value || primaryState.custom_labels?.[0] || '').trim();
           const l2 = (isLabel2Visible && input2 ? input2.value : (isLabel2Visible ? (primaryState.custom_labels?.[1] || '') : '')).trim();
+          const l3 = (isLabel3Visible && input3 ? input3.value : (isLabel3Visible ? (primaryState.custom_labels?.[2] || '') : '')).trim();
 
           if (!l1) {
             addS1Error('Label 1 wajib diisi jika Tambahkan Label Khusus diaktifkan.', input1);
@@ -27582,6 +28026,9 @@ Hadirkan solusi terbaik untuk kebutuhan Anda dengan ${name}. Dikerjakan dengan t
 
           if (l1 && l2 && l1.toLowerCase() === l2.toLowerCase()) {
             addS1Error('Label tidak boleh sama.', input2);
+          }
+          if (l3 && ((l1 && l3.toLowerCase() === l1.toLowerCase()) || (l2 && l3.toLowerCase() === l2.toLowerCase()))) {
+            addS1Error('Label 3 tidak boleh sama dengan Label 1 atau Label 2.', input3);
           }
         }
 
@@ -27761,11 +28208,15 @@ Hadirkan solusi terbaik untuk kebutuhan Anda dengan ${name}. Dikerjakan dengan t
         // Pastikan input label menampilkan kembali data yang tersimpan
         const inp1 = document.getElementById('input-custom-label-1');
         const inp2 = document.getElementById('input-custom-label-2');
+        const inp3 = document.getElementById('input-custom-label-3');
         if (inp1 && primaryState.custom_labels && primaryState.custom_labels[0]) {
           if (!inp1.value) inp1.value = primaryState.custom_labels[0];
         }
         if (inp2 && primaryState.custom_labels && primaryState.custom_labels[1]) {
           if (!inp2.value) inp2.value = primaryState.custom_labels[1];
+        }
+        if (inp3 && primaryState.custom_labels && primaryState.custom_labels[2]) {
+          if (!inp3.value) inp3.value = primaryState.custom_labels[2];
         }
 
         // Aturan Task 7D:
@@ -27821,13 +28272,66 @@ Hadirkan solusi terbaik untuk kebutuhan Anda dengan ${name}. Dikerjakan dengan t
     }
 
     // GATING BERTAHAP DI STEP 1 (CLEAN SHOPEE-STYLE TANPA GEMBOK)
+    function syncCard2LockedStateDOM(hasType, isStoreOn, hasVariant) {
+      const card2Info = document.getElementById('card-step1-card-info');
+      const card2Locked = document.getElementById('card2-locked-placeholder');
+      const card2UnlockedWrap = document.getElementById('card2-unlocked-wrapper');
+      const card2NoticeOff = document.getElementById('card2-etalase-off-notice');
+      const card2ActiveContent = document.getElementById('card2-active-content');
+
+      if (card2Info) {
+        card2Info.classList.remove('hidden');
+        card2Info.classList.add('block');
+      }
+
+      const isCard2Locked = !hasType || (isStoreOn && !hasVariant);
+
+      if (isCard2Locked) {
+        if (card2Locked) {
+          card2Locked.classList.remove('hidden');
+          card2Locked.classList.add('block');
+        }
+        if (card2UnlockedWrap) {
+          card2UnlockedWrap.classList.add('hidden');
+          card2UnlockedWrap.classList.remove('space-y-5', 'sm:space-y-6');
+        }
+        if (card2NoticeOff) {
+          card2NoticeOff.classList.add('hidden');
+          card2NoticeOff.classList.remove('block');
+        }
+        if (card2ActiveContent) {
+          card2ActiveContent.classList.add('hidden');
+          card2ActiveContent.classList.remove('space-y-5', 'sm:space-y-6');
+        }
+        return;
+      }
+
+      if (card2Locked) {
+        card2Locked.classList.add('hidden');
+        card2Locked.classList.remove('block');
+      }
+      if (card2UnlockedWrap) {
+        card2UnlockedWrap.classList.remove('hidden');
+        card2UnlockedWrap.classList.add('space-y-5', 'sm:space-y-6');
+      }
+
+      if (card2NoticeOff) {
+        card2NoticeOff.classList.toggle('hidden', isStoreOn);
+        card2NoticeOff.classList.toggle('block', !isStoreOn);
+      }
+      if (card2ActiveContent) {
+        card2ActiveContent.classList.toggle('hidden', !isStoreOn);
+        card2ActiveContent.classList.toggle('space-y-5', isStoreOn);
+        card2ActiveContent.classList.toggle('sm:space-y-6', isStoreOn);
+      }
+    }
+
     function updateStep1SequentialGatingDOM() {
       const p1Placeholder = document.getElementById('step1-gated-placeholder');
       const p1Unlocked = document.getElementById('step1-unlocked-fields');
       const sec3 = document.getElementById('section-step1-input3-cardmodel');
       const cardModelPlaceholder = document.getElementById('step1-cardmodel-gated-placeholder');
       const cardModelUnlocked = document.getElementById('step1-cardmodel-unlocked-fields');
-      const card2Info = document.getElementById('card-step1-card-info');
       const fabMob = document.getElementById('btn-fab-live-preview');
 
       updateStep1DynamicDescriptions();
@@ -27836,11 +28340,12 @@ Hadirkan solusi terbaik untuk kebutuhan Anda dengan ${name}. Dikerjakan dengan t
       const isStoreOn = Boolean(primaryState.is_active);
       const hasVariant = Boolean(primaryState.card_variant);
 
+      syncCard2LockedStateDOM(hasType, isStoreOn, hasVariant);
+
       // 1. Gating Level 1: Jenis Produk
       if (!hasType) {
         if (p1Placeholder) p1Placeholder.classList.remove('hidden');
         if (p1Unlocked) p1Unlocked.classList.add('hidden');
-        if (card2Info) card2Info.classList.add('hidden');
         if (fabMob) fabMob.classList.add('hidden');
         setSidebarState(false);
         return;
@@ -27856,7 +28361,6 @@ Hadirkan solusi terbaik untuk kebutuhan Anda dengan ${name}. Dikerjakan dengan t
         if (sec3) sec3.classList.add('hidden');
         if (cardModelPlaceholder) cardModelPlaceholder.classList.add('hidden');
         if (cardModelUnlocked) cardModelUnlocked.classList.remove('hidden');
-        if (card2Info) card2Info.classList.remove('hidden');
 
         // Sembunyikan Input Foto khusus etalase
         const sec4Photo = document.getElementById('section-step1-input4-photo');
@@ -27876,34 +28380,12 @@ Hadirkan solusi terbaik untuk kebutuhan Anda dengan ${name}. Dikerjakan dengan t
         if (!hasVariant) {
           if (cardModelPlaceholder) cardModelPlaceholder.classList.remove('hidden');
           if (cardModelUnlocked) cardModelUnlocked.classList.add('hidden');
-          if (card2Info) card2Info.classList.add('hidden');
           setSidebarState(false);
         } else {
           if (cardModelPlaceholder) cardModelPlaceholder.classList.add('hidden');
           if (cardModelUnlocked) cardModelUnlocked.classList.remove('hidden');
-          if (card2Info) card2Info.classList.remove('hidden');
           // Jika Jenis Produk, Etalase ON, dan Model Kartu sudah dipilih -> Otomatis Buka Sidebar Live Preview
           setSidebarState(true);
-        }
-      }
-
-      // SINKRONISASI KETERSEDIAAN KOMPONEN CARD 2 (Task 2.10C-6D)
-      const card2NoticeOff = document.getElementById('card2-etalase-off-notice');
-      const card2ActiveContent = document.getElementById('card2-active-content');
-      if (card2NoticeOff) {
-        if (!isStoreOn) {
-          card2NoticeOff.classList.remove('hidden');
-          card2NoticeOff.classList.add('block');
-        } else {
-          card2NoticeOff.classList.add('hidden');
-          card2NoticeOff.classList.remove('block');
-        }
-      }
-      if (card2ActiveContent) {
-        if (!isStoreOn) {
-          card2ActiveContent.classList.add('hidden');
-        } else {
-          card2ActiveContent.classList.remove('hidden');
         }
       }
 
@@ -33887,7 +34369,7 @@ Hadirkan solusi terbaik untuk kebutuhan Anda dengan ${name}. Dikerjakan dengan t
     }
 
     // -------------------------------------------------------------
-    // LOGIKA OTOMASI PENGUNCIAN & VALIDASI PANJANG LABEL KHUSUS (MAKSIMAL 2 LABEL)
+    // LOGIKA OTOMASI PENGUNCIAN & VALIDASI PANJANG LABEL KHUSUS (MAKSIMAL 3 LABEL / 1 BARIS)
     // -------------------------------------------------------------
     function updateQuickLabelChipsLockState() {
       // Tombol chip preset (#custom-labels-preset-group) telah dihapus karena digantikan oleh accordion Desain Kartu & datalist combobox
@@ -33898,8 +34380,11 @@ Hadirkan solusi terbaik untuk kebutuhan Anda dengan ${name}. Dikerjakan dengan t
       const container = document.getElementById('container-custom-labels-inputs');
       const input1 = document.getElementById('input-custom-label-1');
       const input2 = document.getElementById('input-custom-label-2');
+      const input3 = document.getElementById('input-custom-label-3');
       const wrapper2 = document.getElementById('wrapper-custom-label-2');
+      const wrapper3 = document.getElementById('wrapper-custom-label-3');
       const charCount1 = document.getElementById('char-count-label-1');
+      const charCount3 = document.getElementById('char-count-label-3');
       const warn2 = document.getElementById('warn-label-2');
 
       if (primaryState.card_variant === 'B') {
@@ -33931,9 +34416,11 @@ Hadirkan solusi terbaik untuk kebutuhan Anda dengan ${name}. Dikerjakan dengan t
       }
 
       const val2 = (input2 ? input2.value || '' : '').trim();
+      const len2 = val2.length;
 
       // 1. Kondisi Label 1 & Label 2
-      if (len1 === 0 || len1 > 15) {
+      const canShowLabel2 = len1 > 0 && len1 <= 15;
+      if (!canShowLabel2) {
         if (wrapper2) wrapper2.classList.add('hidden');
         if (input2) {
           input2.value = '';
@@ -33951,58 +34438,85 @@ Hadirkan solusi terbaik untuk kebutuhan Anda dengan ${name}. Dikerjakan dengan t
         if (warn2) warn2.classList.add('hidden');
       }
 
+      // 2. Kondisi Label 3 (HANYA tampil jika Label 1 & Label 2 terisi singkat 1..5 karakter & sisa ruang 1 baris > 0)
+      const MAX_ONE_LINE_CHARS = 18;
+      const maxLabel3Chars = Math.max(0, MAX_ONE_LINE_CHARS - (len1 + len2));
+      const canShowLabel3 = canShowLabel2 && len1 >= 1 && len1 <= 5 && len2 >= 1 && len2 <= 5 && maxLabel3Chars > 0;
+
+      if (!canShowLabel3) {
+        if (wrapper3) wrapper3.classList.add('hidden');
+        if (input3) {
+          input3.value = '';
+          input3.disabled = true;
+          input3.setAttribute('maxlength', '0');
+          input3.className = 'input-custom-label-slot w-full pl-3 pr-8 py-2 text-xs rounded-md border border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed font-medium';
+        }
+        if (charCount3) {
+          charCount3.textContent = '0/0';
+          charCount3.className = 'text-[10px] font-mono text-slate-400';
+        }
+      } else {
+        if (wrapper3) wrapper3.classList.remove('hidden');
+        if (input3) {
+          input3.disabled = false;
+          input3.setAttribute('maxlength', String(maxLabel3Chars));
+          input3.placeholder = `Slot 3 singkat (maks. ${maxLabel3Chars} karakter)`;
+          input3.className = 'input-custom-label-slot clean-datalist-input w-full pl-3 pr-8 py-2 text-xs rounded-md border border-slate-300 focus:border-[var(--color-primary)] outline-none bg-white font-medium';
+          if ((input3.value || '').length > maxLabel3Chars) {
+            input3.value = input3.value.slice(0, maxLabel3Chars);
+          }
+        }
+        const len3 = (input3 ? (input3.value || '').trim().length : 0);
+        if (charCount3) {
+          charCount3.textContent = `${len3}/${maxLabel3Chars}`;
+          charCount3.className = 'text-[10px] font-mono text-slate-400';
+        }
+      }
+
       // Toggle tombol silang (clear X) & panah (▼) di masing-masing input slot
-      const clearBtn1 = document.querySelector('.btn-clear-custom-label[data-target="input-custom-label-1"]') || input1?.parentElement?.querySelector('.btn-clear-datalist');
-      const clearBtn2 = document.querySelector('.btn-clear-custom-label[data-target="input-custom-label-2"]') || input2?.parentElement?.querySelector('.btn-clear-datalist');
-      const arrow1 = input1?.parentElement?.querySelector('.clean-datalist-arrow');
-      const arrow2 = input2?.parentElement?.querySelector('.clean-datalist-arrow');
+      [
+        { inp: input1, id: 'input-custom-label-1', visible: true },
+        { inp: input2, id: 'input-custom-label-2', visible: Boolean(wrapper2 && !wrapper2.classList.contains('hidden')) },
+        { inp: input3, id: 'input-custom-label-3', visible: Boolean(wrapper3 && !wrapper3.classList.contains('hidden')) }
+      ].forEach(({ inp, id, visible }) => {
+        if (!inp) return;
+        const clearBtn = document.querySelector(`.btn-clear-custom-label[data-target="${id}"]`) || inp.parentElement?.querySelector('.btn-clear-datalist');
+        const arrowEl = inp.parentElement?.querySelector('.clean-datalist-arrow');
+        const hasText = (inp.value || '').trim().length > 0;
 
-      if (clearBtn1) {
-        if ((input1?.value || '').trim().length > 0) {
-          clearBtn1.classList.remove('hidden');
-          clearBtn1.classList.add('flex');
-        } else {
-          clearBtn1.classList.add('hidden');
-          clearBtn1.classList.remove('flex', 'inline-flex');
+        if (clearBtn) {
+          if (hasText && visible) {
+            clearBtn.classList.remove('hidden');
+            clearBtn.classList.add('flex');
+          } else {
+            clearBtn.classList.add('hidden');
+            clearBtn.classList.remove('flex', 'inline-flex');
+          }
         }
-      }
-      if (arrow1) {
-        if ((input1?.value || '').trim().length > 0) {
-          arrow1.classList.add('hidden');
-          arrow1.classList.remove('flex', 'inline-flex');
-        } else {
-          arrow1.classList.remove('hidden');
-          arrow1.classList.add('flex');
+        if (arrowEl) {
+          if (hasText) {
+            arrowEl.classList.add('hidden');
+            arrowEl.classList.remove('flex', 'inline-flex');
+          } else {
+            arrowEl.classList.remove('hidden');
+            arrowEl.classList.add('flex');
+          }
         }
-      }
-
-      if (clearBtn2) {
-        if ((input2?.value || '').trim().length > 0 && wrapper2 && !wrapper2.classList.contains('hidden')) {
-          clearBtn2.classList.remove('hidden');
-          clearBtn2.classList.add('flex');
-        } else {
-          clearBtn2.classList.add('hidden');
-          clearBtn2.classList.remove('flex', 'inline-flex');
+        if (typeof inp._syncDatalistControls === 'function') {
+          inp._syncDatalistControls();
         }
-      }
-      if (arrow2) {
-        if ((input2?.value || '').trim().length > 0) {
-          arrow2.classList.add('hidden');
-          arrow2.classList.remove('flex', 'inline-flex');
-        } else {
-          arrow2.classList.remove('hidden');
-          arrow2.classList.add('flex');
-        }
-      }
+      });
 
       // Validasi Keunikan Label Khusus (tidak boleh sama)
       const err1 = document.getElementById('error-custom-label-1');
       const err2 = document.getElementById('error-custom-label-2');
+      const err3 = document.getElementById('error-custom-label-3');
+      const val3 = (canShowLabel3 && input3) ? (input3.value || '').trim() : '';
 
-      [err1, err2].forEach(el => {
+      [err1, err2, err3].forEach(el => {
         if (el) { el.textContent = ''; el.classList.add('hidden'); }
       });
-      [input1, input2].forEach(inp => {
+      [input1, input2, input3].forEach(inp => {
         if (inp && !inp.disabled) {
           inp.classList.remove('border-red-500');
           if (!inp.classList.contains('border-slate-300')) inp.classList.add('border-slate-300');
@@ -34019,14 +34533,25 @@ Hadirkan solusi terbaik untuk kebutuhan Anda dengan ${name}. Dikerjakan dengan t
           input2.classList.add('border-red-500');
         }
       }
+      if (val3 && ((val1 && val3.toLowerCase() === val1.toLowerCase()) || (val2 && val3.toLowerCase() === val2.toLowerCase()))) {
+        if (err3) {
+          err3.textContent = 'Label tidak boleh sama';
+          err3.classList.remove('hidden');
+        }
+        if (input3) {
+          input3.classList.remove('border-slate-300');
+          input3.classList.add('border-red-500');
+        }
+      }
 
-      // Kunci atau buka kunci chip rekomendasi aksi cepat jika sudah 2 label terisi
+      // Kunci atau buka kunci chip rekomendasi aksi cepat
       updateQuickLabelChipsLockState();
 
-      // Update primaryState.custom_labels (maksimal 2 label)
+      // Update primaryState.custom_labels (maksimal 3 label dalam 1 baris)
       const effectiveL1 = (input1?.value || '').trim();
       const effectiveL2 = (wrapper2 && !wrapper2.classList.contains('hidden') && input2 && !input2.disabled) ? (input2.value || '').trim() : '';
-      const validLabels = [effectiveL1, effectiveL2].filter(Boolean);
+      const effectiveL3 = (wrapper3 && !wrapper3.classList.contains('hidden') && input3 && !input3.disabled) ? (input3.value || '').trim() : '';
+      const validLabels = [effectiveL1, effectiveL2, effectiveL3].filter(Boolean);
       primaryState.custom_labels = validLabels;
 
       const capInfoEl = document.getElementById('custom-labels-capacity-info');
@@ -34059,7 +34584,7 @@ Hadirkan solusi terbaik untuk kebutuhan Anda dengan ${name}. Dikerjakan dengan t
     }
 
     // Step 1 Custom Label Slots Input Listeners
-    ['input-custom-label-1', 'input-custom-label-2'].forEach(id => {
+    ['input-custom-label-1', 'input-custom-label-2', 'input-custom-label-3'].forEach(id => {
       const inp = document.getElementById(id);
       if (inp) {
         const handleCustomLabelChange = () => {
@@ -34850,14 +35375,20 @@ Hadirkan solusi terbaik untuk kebutuhan Anda dengan ${name}. Dikerjakan dengan t
       }
       if (typeof sourceEl._syncDatalistControls === 'function') sourceEl._syncDatalistControls();
       const metrics = getPreviewMetricsConfig();
-      if (raw.trim() === '') {
-        metrics.rating.manual_value = null;
+      const trimmed = raw.trim();
+      const norm = trimmed.replace(',', '.');
+      const num = parseFloat(norm);
+      const isValidFormat = trimmed !== '' && /^\d+([.,]\d+)?$/.test(trimmed) && !isNaN(num) && isFinite(num) && num >= 0 && num <= 5;
+      if (isValidFormat) {
+        metrics.rating.manual_value = parseFloat(num.toFixed(1));
+        [sourceEl, otherEl].forEach(inp => {
+          if (inp) {
+            inp.classList.remove('border-red-500', 'focus:border-red-500', 'ring-1', 'ring-red-500');
+            if (!inp.classList.contains('border-slate-300')) inp.classList.add('border-slate-300');
+          }
+        });
       } else {
-        const norm = raw.replace(',', '.').trim();
-        const num = parseFloat(norm);
-        if (!isNaN(num) && isFinite(num) && num >= 0 && num <= 5) {
-          metrics.rating.manual_value = parseFloat(num.toFixed(1));
-        }
+        metrics.rating.manual_value = null;
       }
       ['cfg-rating-manual-hint', 'cfg-rating-manual-hint-mob'].forEach(id => {
         const el = document.getElementById(id);
@@ -34872,29 +35403,36 @@ Hadirkan solusi terbaik untuk kebutuhan Anda dengan ${name}. Dikerjakan dengan t
     const validateRatingManualInput = (el, otherId) => {
       const raw = el.value.trim();
       const metrics = getPreviewMetricsConfig();
+      const otherEl = document.getElementById(otherId);
       if (raw === '') {
         metrics.rating.manual_value = null;
         el.value = '';
-        const otherEl = document.getElementById(otherId);
         if (otherEl) {
           otherEl.value = '';
           if (typeof otherEl._syncDatalistControls === 'function') otherEl._syncDatalistControls();
         }
       } else {
         const norm = raw.replace(',', '.').trim();
-        let num = parseFloat(norm);
-        if (isNaN(num) || !isFinite(num) || num < 0) {
-          num = 0;
-        } else if (num > 5) {
-          num = 5;
-        }
-        num = parseFloat(num.toFixed(1));
-        metrics.rating.manual_value = num;
-        el.value = num;
-        const otherEl = document.getElementById(otherId);
-        if (otherEl) {
-          otherEl.value = num;
-          if (typeof otherEl._syncDatalistControls === 'function') otherEl._syncDatalistControls();
+        const num = parseFloat(norm);
+        const isValid = /^\d+([.,]\d+)?$/.test(raw) && !isNaN(num) && isFinite(num) && num >= 0 && num <= 5;
+        if (isValid) {
+          const rounded = parseFloat(num.toFixed(1));
+          metrics.rating.manual_value = rounded;
+          el.value = rounded;
+          [el, otherEl].forEach(inp => {
+            if (inp) {
+              inp.classList.remove('border-red-500', 'focus:border-red-500', 'ring-1', 'ring-red-500');
+              if (!inp.classList.contains('border-slate-300')) inp.classList.add('border-slate-300');
+            }
+          });
+          if (otherEl) {
+            otherEl.value = rounded;
+            if (typeof otherEl._syncDatalistControls === 'function') otherEl._syncDatalistControls();
+          }
+        } else {
+          // Jangan menimpa/clamp nilai out-of-range menjadi valid secara diam-diam agar validasi Step 1 menolak nilainya
+          metrics.rating.manual_value = null;
+          el.classList.add('border-red-500', 'focus:border-red-500');
         }
       }
       if (typeof el._syncDatalistControls === 'function') el._syncDatalistControls();
@@ -34925,14 +35463,20 @@ Hadirkan solusi terbaik untuk kebutuhan Anda dengan ${name}. Dikerjakan dengan t
       }
       if (typeof sourceEl._syncDatalistControls === 'function') sourceEl._syncDatalistControls();
       const metrics = getPreviewMetricsConfig();
-      if (raw.trim() === '') {
-        metrics.sales.manual_value = null;
+      const trimmed = raw.trim();
+      const cleanDigits = trimmed.replace(/[.]/g, '');
+      const isSalesInt = trimmed !== '' && (/^\d+$/.test(trimmed) || /^\d{1,3}(\.\d{3})+$/.test(trimmed));
+      const num = Number(cleanDigits);
+      if (isSalesInt && !isNaN(num) && isFinite(num) && Number.isInteger(num) && num >= 0) {
+        metrics.sales.manual_value = num;
+        [sourceEl, otherEl].forEach(inp => {
+          if (inp) {
+            inp.classList.remove('border-red-500', 'focus:border-red-500', 'ring-1', 'ring-red-500');
+            if (!inp.classList.contains('border-slate-300')) inp.classList.add('border-slate-300');
+          }
+        });
       } else {
-        const cleanDigits = raw.replace(/[.,]/g, '').trim();
-        const num = parseInt(cleanDigits, 10);
-        if (!isNaN(num) && isFinite(num) && num >= 0) {
-          metrics.sales.manual_value = num;
-        }
+        metrics.sales.manual_value = null;
       }
       ['cfg-sales-manual-hint', 'cfg-sales-manual-hint-mob'].forEach(id => {
         const el = document.getElementById(id);
@@ -34947,26 +35491,35 @@ Hadirkan solusi terbaik untuk kebutuhan Anda dengan ${name}. Dikerjakan dengan t
     const validateSalesManualInput = (el, otherId) => {
       const raw = el.value.trim();
       const metrics = getPreviewMetricsConfig();
+      const otherEl = document.getElementById(otherId);
       if (raw === '') {
         metrics.sales.manual_value = null;
         el.value = '';
-        const otherEl = document.getElementById(otherId);
         if (otherEl) {
           otherEl.value = '';
           if (typeof otherEl._syncDatalistControls === 'function') otherEl._syncDatalistControls();
         }
       } else {
-        const cleanDigits = raw.replace(/[.,]/g, '').trim();
-        let num = parseInt(cleanDigits, 10);
-        if (isNaN(num) || !isFinite(num) || num < 0) {
-          num = 0;
-        }
-        metrics.sales.manual_value = num;
-        el.value = num;
-        const otherEl = document.getElementById(otherId);
-        if (otherEl) {
-          otherEl.value = num;
-          if (typeof otherEl._syncDatalistControls === 'function') otherEl._syncDatalistControls();
+        const cleanDigits = raw.replace(/[.]/g, '').trim();
+        const isSalesInt = (/^\d+$/.test(raw) || /^\d{1,3}(\.\d{3})+$/.test(raw));
+        const num = Number(cleanDigits);
+        if (isSalesInt && !isNaN(num) && isFinite(num) && Number.isInteger(num) && num >= 0) {
+          metrics.sales.manual_value = num;
+          el.value = num;
+          [el, otherEl].forEach(inp => {
+            if (inp) {
+              inp.classList.remove('border-red-500', 'focus:border-red-500', 'ring-1', 'ring-red-500');
+              if (!inp.classList.contains('border-slate-300')) inp.classList.add('border-slate-300');
+            }
+          });
+          if (otherEl) {
+            otherEl.value = num;
+            if (typeof otherEl._syncDatalistControls === 'function') otherEl._syncDatalistControls();
+          }
+        } else {
+          // Jangan menimpa nilai invalid/negatif menjadi 0 secara diam-diam agar validasi Step 1 menolak nilainya
+          metrics.sales.manual_value = null;
+          el.classList.add('border-red-500', 'focus:border-red-500');
         }
       }
       if (typeof el._syncDatalistControls === 'function') el._syncDatalistControls();
@@ -35253,6 +35806,33 @@ Hadirkan solusi terbaik untuk kebutuhan Anda dengan ${name}. Dikerjakan dengan t
     if (btnApplyDefDesk) btnApplyDefDesk.addEventListener('click', handleApplyDefaultCardDesign);
     if (btnApplyDefMob) btnApplyDefMob.addEventListener('click', handleApplyDefaultCardDesign);
 
+    // Countdown Style Mode Segmented Controls (Desktop & Mobile Sync)
+    document.querySelectorAll('.btn-countdown-style').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        if (primaryState.card_variant === 'C') return;
+        const mode = btn.dataset.style;
+        setCountdownStyleMode(mode);
+        markCardDesignAsCustom();
+      });
+    });
+
+    // Ticket Background Toggle (Desktop & Mobile Sync, Model A)
+    const ticketBgDesk = document.getElementById('cfg-ticket-has-bg');
+    const ticketBgMob = document.getElementById('cfg-ticket-has-bg-mob');
+    if (ticketBgDesk) {
+      ticketBgDesk.addEventListener('change', (e) => {
+        if (ticketBgMob) ticketBgMob.checked = e.target.checked;
+        markCardDesignAsCustom();
+      });
+    }
+    if (ticketBgMob) {
+      ticketBgMob.addEventListener('change', (e) => {
+        if (ticketBgDesk) ticketBgDesk.checked = e.target.checked;
+        markCardDesignAsCustom();
+      });
+    }
+
     // Countdown Inputs (Desktop & Mobile Sync)
     const cdEnable = document.getElementById('cfg-enable-countdown');
     const cdEnableMob = document.getElementById('cfg-enable-countdown-mob');
@@ -35277,6 +35857,14 @@ Hadirkan solusi terbaik untuk kebutuhan Anda dengan ${name}. Dikerjakan dengan t
       const el = document.getElementById(id);
       const elMob = document.getElementById(`${id}-mob`);
 
+      const syncModelATextToIcon = (val) => {
+        if (!id.startsWith('cfg-countdown-text-') || primaryState.card_variant !== 'A') return;
+        ['cfg-countdown-icon-color', 'cfg-countdown-icon-hex', 'cfg-countdown-icon-color-mob', 'cfg-countdown-icon-hex-mob'].forEach(tid => {
+          const tEl = document.getElementById(tid);
+          if (tEl) tEl.value = val;
+        });
+      };
+
       if (el) {
         el.addEventListener('input', (e) => {
           if (id.endsWith('-color')) {
@@ -35296,6 +35884,7 @@ Hadirkan solusi terbaik untuk kebutuhan Anda dengan ${name}. Dikerjakan dengan t
             const mobColor = document.getElementById(`${colorId}-mob`);
             if (mobColor) mobColor.value = e.target.value;
           }
+          syncModelATextToIcon(e.target.value);
           markCardDesignAsCustom();
         });
       }
@@ -35319,6 +35908,7 @@ Hadirkan solusi terbaik untuk kebutuhan Anda dengan ${name}. Dikerjakan dengan t
             const deskColor = document.getElementById(colorId);
             if (deskColor) deskColor.value = e.target.value;
           }
+          syncModelATextToIcon(e.target.value);
           markCardDesignAsCustom();
         });
       }
@@ -35334,14 +35924,12 @@ Hadirkan solusi terbaik untuk kebutuhan Anda dengan ${name}. Dikerjakan dengan t
       saveDefToggle.addEventListener('change', () => {
         captureCardDesignSnapshot();
         if (saveDefToggleMob) saveDefToggleMob.checked = saveDefToggle.checked;
-        saveCardConfigInputs();
       });
     }
     if (saveDefToggleMob) {
       saveDefToggleMob.addEventListener('change', () => {
         captureCardDesignSnapshot();
         if (saveDefToggle) saveDefToggle.checked = saveDefToggleMob.checked;
-        saveCardConfigInputs();
       });
     }
 
@@ -35379,10 +35967,14 @@ Hadirkan solusi terbaik untuk kebutuhan Anda dengan ${name}. Dikerjakan dengan t
 
         const inp1 = document.getElementById('input-custom-label-1');
         const inp2 = document.getElementById('input-custom-label-2');
+        const inp3 = document.getElementById('input-custom-label-3');
         if (inp1 && !inp1.value.trim()) {
           inp1.value = labelText;
         } else if (inp2 && !inp2.disabled && !inp2.value.trim()) {
           inp2.value = labelText;
+        } else if (inp3 && !inp3.disabled && !inp3.value.trim()) {
+          const maxL3 = parseInt(inp3.getAttribute('maxlength'), 10);
+          inp3.value = (!isNaN(maxL3) && maxL3 >= 0) ? String(labelText || '').slice(0, maxL3) : labelText;
         } else if (inp1) {
           inp1.value = labelText;
         }
@@ -37389,14 +37981,18 @@ Hadirkan solusi terbaik untuk kebutuhan Anda dengan ${name}. Dikerjakan dengan t
       }
       const input1 = document.getElementById('input-custom-label-1');
       const input2 = document.getElementById('input-custom-label-2');
+      const input3 = document.getElementById('input-custom-label-3');
       const wrapper2 = document.getElementById('wrapper-custom-label-2');
+      const wrapper3 = document.getElementById('wrapper-custom-label-3');
       const isL2Visible = wrapper2 ? !wrapper2.classList.contains('hidden') : false;
+      const isL3Visible = wrapper3 ? !wrapper3.classList.contains('hidden') : false;
 
       // HANYA perbarui custom_labels dari DOM jika input1 benar-benar ada di DOM!
       if (input1) {
         const l1 = (input1.value || '').trim();
         const l2 = (isL2Visible && input2) ? (input2.value || '').trim() : '';
-        primaryState.custom_labels = [l1, l2].filter(Boolean);
+        const l3 = (isL3Visible && input3) ? (input3.value || '').trim() : '';
+        primaryState.custom_labels = [l1, l2, l3].filter(Boolean);
       }
     }
 
@@ -37508,11 +38104,15 @@ Hadirkan solusi terbaik untuk kebutuhan Anda dengan ${name}. Dikerjakan dengan t
     if (primaryState.card_variant !== 'B' && primaryState.show_badge === true) {
       const input1 = document.getElementById('input-custom-label-1');
       const input2 = document.getElementById('input-custom-label-2');
+      const input3 = document.getElementById('input-custom-label-3');
       const wrapper2 = document.getElementById('wrapper-custom-label-2');
+      const wrapper3 = document.getElementById('wrapper-custom-label-3');
       const isLabel2Visible = wrapper2 ? !wrapper2.classList.contains('hidden') : false;
+      const isLabel3Visible = wrapper3 ? !wrapper3.classList.contains('hidden') : false;
 
       const l1Val = (input1?.value || primaryState.custom_labels?.[0] || '').trim();
       const l2Val = (isLabel2Visible && input2 ? input2.value : (isLabel2Visible ? (primaryState.custom_labels?.[1] || '') : '')).trim();
+      const l3Val = (isLabel3Visible && input3 ? input3.value : (isLabel3Visible ? (primaryState.custom_labels?.[2] || '') : '')).trim();
 
       if (!l1Val) {
         addError('Label 1 wajib diisi jika Tambahkan Label Khusus diaktifkan.', input1);
@@ -37520,6 +38120,9 @@ Hadirkan solusi terbaik untuk kebutuhan Anda dengan ${name}. Dikerjakan dengan t
 
       if (l1Val && l2Val && l1Val.toLowerCase() === l2Val.toLowerCase()) {
         addError('Label tidak boleh sama.', input2);
+      }
+      if (l3Val && ((l1Val && l3Val.toLowerCase() === l1Val.toLowerCase()) || (l2Val && l3Val.toLowerCase() === l2Val.toLowerCase()))) {
+        addError('Label 3 tidak boleh sama dengan Label 1 atau Label 2.', input3);
       }
     }
 

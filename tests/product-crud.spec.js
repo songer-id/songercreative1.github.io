@@ -17,21 +17,13 @@ test.describe('POS Songer Creative - Tahap 5: E2E Product Create, Save & Edit', 
   // ===========================================================================
   // SKENARIO 1: TAMBAH PRODUK TUNGGAL (SINGLE PRODUCT)
   // ===========================================================================
-  test('1. Tambah Produk Tunggal: Login, navigasi form, input lengkap, simpan, dan temukan di DB', async ({ page }) => {
-    // 1. Injeksi storage awal (unauthenticated untuk menguji alur login riil)
+  test('1. Tambah Produk Tunggal: Auto-login admin, navigasi form, input lengkap, simpan, dan temukan di DB', async ({ page }) => {
+    // 1. Injeksi storage awal (akses langsung panel Admin tanpa memblokir layar login)
     await injectDeterministicStorage(page, { authenticated: false });
     await page.goto('/admin.html');
 
-    // 2. Login dengan akun demo/uji
+    // 2. Pastikan overlay login disembunyikan dan panel Admin langsung terbuka
     const loginScreen = page.locator('#admin-login-screen');
-    await expect(loginScreen).toBeVisible();
-
-    await page.locator('#login-store-id').fill(TEST_TENANT.store_slug);
-    await page.locator('#login-username').fill('admin');
-    await page.locator('#login-password').fill('admin123');
-    await page.locator('#btn-submit-login').click();
-
-    // Verifikasi login berhasil
     await expect(loginScreen).toBeHidden();
     await page.waitForSelector('#admin-main-viewport');
 

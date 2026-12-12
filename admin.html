@@ -55,18 +55,18 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
 
   <!-- Custom Stylesheet (Dedicated Admin & POS Stylesheet) -->
-  <link rel="stylesheet" href="css/admin.css?v=202610311903">
-  <link rel="stylesheet" href="css/theme-editor.css?v=202610311903">
+  <link rel="stylesheet" href="css/admin.css?v=202612110457">
+  <link rel="stylesheet" href="css/theme-editor.css?v=202612110457">
 </head>
 
 <body class="bg-slate-50 text-slate-800 font-sans antialiased h-screen overflow-hidden">
 
   <!-- ========================================================================
-       1. LOGIN OVERLAY (TERLINDUNGI FORM LOGIN ADMIN)
+       1. LOGIN OVERLAY (DINONAKTIFKAN SEMENTARA - AUTO LOGIN)
        ID Toko, Username/Email, Password
        ======================================================================== -->
   <div id="admin-login-screen"
-    class="fixed inset-0 bg-slate-900/90 backdrop-blur-md z-50 flex items-center justify-center p-4">
+    class="fixed inset-0 bg-slate-900/90 backdrop-blur-md z-50 flex items-center justify-center p-4 hidden">
     <div
       class="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full p-6 sm:p-8 space-y-6 animate-scale-up">
 
@@ -150,10 +150,10 @@
 
     <!-- 1. SIDEBAR PUTIH BERSIH DOKANI-STYLE (FULL HEIGHT) -->
     <aside id="admin-main-sidebar"
-      class="admin-sidebar-hover-expand h-screen shrink-0 bg-white border-r border-slate-200/90 flex flex-col justify-between z-[70] transition-all duration-300 fixed inset-y-0 left-0 transform -translate-x-full lg:static lg:translate-x-0 lg:relative shadow-2xl lg:shadow-none select-none">
+      class="admin-sidebar-hover-expand h-screen shrink-0 bg-white border-r border-slate-200/90 flex flex-col justify-between z-[70] fixed inset-y-0 left-0 transform -translate-x-full lg:static lg:translate-x-0 lg:relative shadow-2xl lg:shadow-none select-none overflow-x-hidden">
 
       <!-- Expanded Sidebar Header (Logo Songer Creative + Close X Button) -->
-      <div class="sidebar-header-expanded h-16 p-3.5 border-b border-slate-200/90 flex items-center justify-between">
+      <div class="sidebar-header-expanded h-16 shrink-0 p-3.5 border-b border-slate-200 flex items-center justify-between">
         <div id="sidebar-brand-container" class="flex items-center gap-2.5 min-w-0 flex-1 overflow-hidden">
           <div id="sidebar-logo-box"
             class="w-9 h-9 rounded-lg bg-slate-100 border border-slate-200/80 flex items-center justify-center p-1.5 shadow-2xs shrink-0 transition-all">
@@ -178,7 +178,7 @@
       </div>
 
       <!-- Collapsed Sidebar Header: HANYA TOMBOL HAMBURGER [=] DI TENGAH, TANPA LOGO -->
-      <div class="sidebar-header-collapsed h-16 flex items-center justify-center border-b border-slate-200/90">
+      <div class="sidebar-header-collapsed h-16 shrink-0 flex items-center justify-center border-b border-slate-200">
         <button type="button" id="btn-sidebar-hamburger"
           class="w-10 h-10 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-transparent flex items-center justify-center transition cursor-pointer select-none"
           title="Buka Sidebar">
@@ -374,8 +374,8 @@
     <div class="flex-1 flex flex-col h-screen min-w-0 overflow-hidden">
       <!-- TOPBAR HEADER -->
       <header id="admin-main-topbar"
-        class="h-16 shrink-0 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between z-40 shadow-xs">
-        <div class="px-0 h-16 flex items-center justify-between gap-3 sm:gap-4 w-full">
+        class="h-16 shrink-0 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between z-40">
+        <div class="px-0 h-full flex items-center justify-between gap-3 sm:gap-4 w-full">
 
           <!-- Left: Nama Toko Selalu Ada & Terlihat (Tanpa tombol hamburger desktop) -->
           <div class="flex items-center gap-2.5 sm:gap-3 shrink-0">
@@ -475,14 +475,40 @@
       <!-- RIGHT CONTENT VIEWPORT (HANYA INI YANG OVERFLOW SCROLL) -->
       <main id="admin-main-viewport" class="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 bg-[#f8fafc]">
 
-        <!-- VIEW 0: DASHBOARD MULTI-FUNGSI UTAMA (DEFAULT ACTIVE) -->
+        <!-- VIEW 0: DASHBOARD MULTI-FUNGSI UTAMA (PLACEHOLDER PENYESUAIAN) -->
         <section id="view-dashboard" class="space-y-6">
-          <div id="dashboard-view-container"></div>
+          <div id="dashboard-view-container">
+            <div class="max-w-2xl mx-auto py-8 sm:py-12">
+              <div class="bg-white rounded-lg border border-slate-200 shadow-xs p-6 sm:p-8 text-center space-y-5">
+                <div class="w-12 h-12 mx-auto rounded-lg bg-[var(--color-primary-subtle,#ecfdf5)] text-[var(--color-primary,#33b589)] border border-slate-200/80 flex items-center justify-center">
+                  <i class="bi bi-speedometer2 text-xl"></i>
+                </div>
+                <div class="space-y-2">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">Sedang Disesuaikan</span>
+                  <h2 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">Dashboard Toko</h2>
+                  <p class="text-xs sm:text-sm text-slate-500 leading-relaxed max-w-lg mx-auto">Modul Dashboard sedang dalam tahap penyesuaian agar selaras dengan struktur data produk baru. Data toko Anda tetap aman tersimpan.</p>
+                </div>
+              </div>
+            </div>
+          </div>
         </section>
 
-        <!-- VIEW 1: RIWAYAT TRANSAKSI & PESANAN MASUK LENGKAP -->
+        <!-- VIEW 1: RIWAYAT TRANSAKSI & PESANAN MASUK LENGKAP (PLACEHOLDER PENYESUAIAN) -->
         <section id="view-orders" class="space-y-6 hidden">
-          <div id="orders-view-container"></div>
+          <div id="orders-view-container">
+            <div class="max-w-2xl mx-auto py-8 sm:py-12">
+              <div class="bg-white rounded-lg border border-slate-200 shadow-xs p-6 sm:p-8 text-center space-y-5">
+                <div class="w-12 h-12 mx-auto rounded-lg bg-[var(--color-primary-subtle,#ecfdf5)] text-[var(--color-primary,#33b589)] border border-slate-200/80 flex items-center justify-center">
+                  <i class="bi bi-cash-stack text-xl"></i>
+                </div>
+                <div class="space-y-2">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">Sedang Disesuaikan</span>
+                  <h2 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">Transaksi &amp; Pesanan</h2>
+                  <p class="text-xs sm:text-sm text-slate-500 leading-relaxed max-w-lg mx-auto">Modul Transaksi sedang dalam tahap penyesuaian agar selaras dengan struktur data produk baru. Data pesanan lokal Anda tetap aman tersimpan.</p>
+                </div>
+              </div>
+            </div>
+          </div>
         </section>
 
         <!-- VIEW 2: DAFTAR PRODUK (TERTATA RAPI) -->
@@ -490,14 +516,40 @@
           <div id="list-container"></div>
         </section>
 
-        <!-- VIEW 3: POS KASIR OFFLINE & MESIN TRANSAKSI CETAK STRUK -->
+        <!-- VIEW 3: POS KASIR OFFLINE & MESIN TRANSAKSI CETAK STRUK (PLACEHOLDER PENYESUAIAN) -->
         <section id="view-pos-cashier" class="space-y-6 hidden">
-          <div id="pos-cashier-container"></div>
+          <div id="pos-cashier-container">
+            <div class="max-w-2xl mx-auto py-8 sm:py-12">
+              <div class="bg-white rounded-lg border border-slate-200 shadow-xs p-6 sm:p-8 text-center space-y-5">
+                <div class="w-12 h-12 mx-auto rounded-lg bg-[var(--color-primary-subtle,#ecfdf5)] text-[var(--color-primary,#33b589)] border border-slate-200/80 flex items-center justify-center">
+                  <i class="bi bi-calculator-fill text-xl"></i>
+                </div>
+                <div class="space-y-2">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">Sedang Disesuaikan</span>
+                  <h2 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">Kasir POS</h2>
+                  <p class="text-xs sm:text-sm text-slate-500 leading-relaxed max-w-lg mx-auto">Modul Kasir POS sedang dalam tahap penyesuaian agar selaras dengan struktur data produk baru. Data produk dan transaksi Anda tetap aman tersimpan.</p>
+                </div>
+              </div>
+            </div>
+          </div>
         </section>
 
-        <!-- VIEW: MODUL CRM & PELANGGAN TOKO -->
+        <!-- VIEW: MODUL CRM & PELANGGAN TOKO (PLACEHOLDER PENYESUAIAN) -->
         <section id="view-customers" class="space-y-6 hidden">
-          <div id="customer-manager-container"></div>
+          <div id="customer-manager-container">
+            <div class="max-w-2xl mx-auto py-8 sm:py-12">
+              <div class="bg-white rounded-lg border border-slate-200 shadow-xs p-6 sm:p-8 text-center space-y-5">
+                <div class="w-12 h-12 mx-auto rounded-lg bg-[var(--color-primary-subtle,#ecfdf5)] text-[var(--color-primary,#33b589)] border border-slate-200/80 flex items-center justify-center">
+                  <i class="bi bi-people-fill text-xl"></i>
+                </div>
+                <div class="space-y-2">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">Sedang Disesuaikan</span>
+                  <h2 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">Pelanggan</h2>
+                  <p class="text-xs sm:text-sm text-slate-500 leading-relaxed max-w-lg mx-auto">Modul Pelanggan sedang dalam tahap penyesuaian agar selaras dengan struktur data produk baru. Data pelanggan lokal Anda tetap aman tersimpan.</p>
+                </div>
+              </div>
+            </div>
+          </div>
         </section>
 
         <!-- VIEW 4: FORM TAMBAH / EDIT PRODUK -->
@@ -754,18 +806,18 @@
   <!-- ========================================================================
        APPLICATION SCRIPTS (IN STRICT ORDER)
        ======================================================================== -->
-  <script src="js/utils.js?v=202610311903"></script>
-  <script src="src/lib/invoice/invoice-generator.js?v=202610311903"></script>
-  <script src="js/db.js?v=202610311903"></script>
-  <script src="js/pricing-calculator.js?v=202610311903"></script>
-  <script src="js/category-manager.js?v=202610311903"></script>
-  <script src="js/promo-manager.js?v=202610311903"></script>
-  <script src="js/review-manager.js?v=202610311903"></script>
-  <script src="js/variation-engine.js?v=202610311903"></script>
-  <script src="js/product-form.js?v=202610311903"></script>
-  <script src="js/product-list.js?v=202610311903"></script>
-  <script src="js/customer-manager.js?v=202610311903"></script>
-  <script src="js/admin-app.js?v=202610311903"></script>
+  <script src="js/utils.js?v=202612110457"></script>
+  <script src="src/lib/invoice/invoice-generator.js?v=202612110457"></script>
+  <script src="js/db.js?v=202612110457"></script>
+  <script src="js/pricing-calculator.js?v=202612110457"></script>
+  <script src="js/category-manager.js?v=202612110457"></script>
+  <script src="js/promo-manager.js?v=202612110457"></script>
+  <script src="js/review-manager.js?v=202612110457"></script>
+  <script src="js/variation-engine.js?v=202612110457"></script>
+  <script src="js/product-form.js?v=202612110457"></script>
+  <script src="js/product-list.js?v=202612110457"></script>
+  <script src="js/customer-manager.js?v=202612110457"></script>
+  <script src="js/admin-app.js?v=202612110457"></script>
 
 </body>
 

@@ -123,267 +123,56 @@ const CustomerManager = (() => {
   }
 
   // ----------------------------------------------------------------------------
-  // 2. MAIN CRM INTERFACE RENDERER
+  // 2. MAIN CRM INTERFACE RENDERER (PLACEHOLDER PENYESUAIAN)
   // ----------------------------------------------------------------------------
   function render(container) {
     if (!container) container = document.getElementById('customer-manager-container');
     if (!container) return;
 
-    const allCustomers = getEnrichedCustomers();
-
-    // Kalkulasi KPI
-    const totalCount = allCustomers.length;
-    const repeatBuyersCount = allCustomers.filter(c => c.total_orders >= 2).length;
-    const totalSpentSum = allCustomers.reduce((acc, c) => acc + c.total_spent, 0);
-    const totalOrdersSum = allCustomers.reduce((acc, c) => acc + c.total_orders, 0);
-    const aov = totalOrdersSum > 0 ? Math.round(totalSpentSum / totalOrdersSum) : 0;
-
-    // Filter berdasarkan Segmen & Search Query
-    const filtered = allCustomers.filter(c => {
-      if (activeSegment !== 'all' && c.segment !== activeSegment) return false;
-      if (searchQuery) {
-        const q = searchQuery.toLowerCase();
-        const matchName = c.name && c.name.toLowerCase().includes(q);
-        const matchPhone = c.phone && c.phone.includes(q);
-        const matchEmail = c.email && c.email.toLowerCase().includes(q);
-        if (!matchName && !matchPhone && !matchEmail) return false;
-      }
-      return true;
-    });
+    if (window.AdminApp && typeof window.AdminApp.renderModulePlaceholder === 'function') {
+      window.AdminApp.renderModulePlaceholder(container, {
+        title: 'Pelanggan',
+        description: 'Modul Pelanggan sedang dalam tahap penyesuaian agar selaras dengan struktur data produk baru. Seluruh data pelanggan dan riwayat transaksi lokal Anda tetap aman tersimpan.',
+        iconClass: 'bi-people-fill'
+      });
+      return;
+    }
 
     container.innerHTML = `
-      <div class="space-y-6">
-        
-        <!-- Header & Action Bar -->
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div class="flex items-center gap-2.5">
-              <div class="w-9 h-9 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100 shadow-2xs">
-                <i class="bi bi-people-fill text-lg"></i>
-              </div>
-              <h2 class="text-lg sm:text-xl font-black text-slate-900 tracking-tight">Manajemen Pelanggan (CRM)</h2>
-            </div>
-            <p class="text-xs text-slate-500 mt-1">Direktori pelanggan terpusat, histori omzet transaksi kasir &amp; online, serta sapa cepat WhatsApp.</p>
+      <div class="max-w-2xl mx-auto py-8 sm:py-12">
+        <div class="bg-white rounded-lg border border-slate-200 shadow-xs p-6 sm:p-8 text-center space-y-5">
+          <div class="w-12 h-12 mx-auto rounded-lg bg-[var(--color-primary-subtle,#ecfdf5)] text-[var(--color-primary,#33b589)] border border-slate-200/80 flex items-center justify-center">
+            <i class="bi bi-people-fill text-xl"></i>
           </div>
-          <div class="flex items-center gap-2">
-            <button type="button" id="btn-add-customer-modal" class="px-4 py-2.5 rounded-xl btn-primary-brand text-white text-xs font-bold transition flex items-center gap-2 shadow-sm cursor-pointer">
-              <i data-lucide="user-plus" class="w-4 h-4"></i>
-              <span>Tambah Pelanggan Baru</span>
+          <div class="space-y-2">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+              Sedang Disesuaikan
+            </span>
+            <h2 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">Pelanggan</h2>
+            <p class="text-xs sm:text-sm text-slate-500 leading-relaxed max-w-lg mx-auto">Modul Pelanggan sedang dalam tahap penyesuaian agar selaras dengan struktur data produk baru. Seluruh data pelanggan lokal Anda tetap aman tersimpan.</p>
+          </div>
+          <div class="pt-2 flex flex-col sm:flex-row items-center justify-center gap-2.5">
+            <button type="button" data-placeholder-nav="create-product" class="btn-placeholder-nav btn-primary-brand w-full sm:w-auto px-4 py-2.5 rounded-md text-xs font-semibold text-white shadow-xs flex items-center justify-center gap-2 cursor-pointer transition">
+              <i class="bi bi-plus-lg"></i>
+              <span>Tambah Produk Baru</span>
             </button>
-          </div>
-        </div>
-
-        <!-- KPI Summary Metric Cards -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <!-- KPI 1: Total Pelanggan -->
-          <div class="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-2">
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Pelanggan</span>
-              <div class="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-                <i class="bi bi-person-badge text-base"></i>
-              </div>
-            </div>
-            <div class="flex items-baseline gap-2">
-              <span class="text-2xl font-black text-slate-900">${totalCount.toLocaleString('id-ID')}</span>
-              <span class="text-[11px] font-semibold text-slate-500">Orang</span>
-            </div>
-            <p class="text-[10px] text-slate-400">Terdaftar dari Web WA &amp; POS Kasir</p>
-          </div>
-
-          <!-- KPI 2: Pelanggan Setia (Repeat Orders) -->
-          <div class="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-2">
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Repeat Buyers</span>
-              <div class="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                <i class="bi bi-arrow-repeat text-base"></i>
-              </div>
-            </div>
-            <div class="flex items-baseline gap-2">
-              <span class="text-2xl font-black text-emerald-600">${repeatBuyersCount.toLocaleString('id-ID')}</span>
-              <span class="text-[11px] font-semibold text-emerald-700">Pelanggan</span>
-            </div>
-            <p class="text-[10px] text-slate-400">Pernah belanja &ge; 2 kali transaksi</p>
-          </div>
-
-          <!-- KPI 3: Total Omzet dari Pelanggan -->
-          <div class="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-2">
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Omzet Member</span>
-              <div class="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
-                <i class="bi bi-wallet2 text-base"></i>
-              </div>
-            </div>
-            <div class="flex items-baseline gap-1">
-              <span class="text-xl sm:text-2xl font-black text-slate-900">${formatIDR(totalSpentSum)}</span>
-            </div>
-            <p class="text-[10px] text-slate-400">Akumulasi dari ${totalOrdersSum} transaksi</p>
-          </div>
-
-          <!-- KPI 4: Rata-rata Belanja (AOV) -->
-          <div class="p-4 sm:p-5 rounded-2xl bg-white border border-slate-200/90 shadow-2xs space-y-2">
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Rata-rata Belanja</span>
-              <div class="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-                <i class="bi bi-graph-up-arrow text-base"></i>
-              </div>
-            </div>
-            <div class="flex items-baseline gap-1">
-              <span class="text-xl sm:text-2xl font-black text-amber-700">${formatIDR(aov)}</span>
-            </div>
-            <p class="text-[10px] text-slate-400">Rerata nilai keranjang belanja (AOV)</p>
-          </div>
-        </div>
-
-        <!-- Filter & Search Controls -->
-        <div class="bg-white p-4 rounded-2xl border border-slate-200/90 shadow-2xs space-y-3">
-          <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
-            
-            <!-- Segment Tabs Filter -->
-            <div class="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0 scrollbar-none">
-              <button type="button" class="btn-crm-segment px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${activeSegment === 'all' ? 'bg-slate-900 text-white shadow-xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}" data-segment="all">
-                Semua (${totalCount})
-              </button>
-              <button type="button" class="btn-crm-segment px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${activeSegment === 'retail' ? 'bg-slate-900 text-white shadow-xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}" data-segment="retail">
-                Retail / Umum
-              </button>
-              <button type="button" class="btn-crm-segment px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${activeSegment === 'member' ? 'bg-emerald-600 text-white shadow-xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}" data-segment="member">
-                Member Aktif
-              </button>
-              <button type="button" class="btn-crm-segment px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${activeSegment === 'vip' ? 'bg-amber-600 text-white shadow-xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}" data-segment="vip">
-                VIP / Prioritas
-              </button>
-              <button type="button" class="btn-crm-segment px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${activeSegment === 'grosir' ? 'bg-indigo-600 text-white shadow-xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}" data-segment="grosir">
-                Grosir / Reseller
-              </button>
-            </div>
-
-            <!-- Search Bar -->
-            <div class="relative w-full md:w-72">
-              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
-              <input type="text" id="crm-search-input" value="${escapeHtml(searchQuery)}" placeholder="Cari nama, WhatsApp, email..." class="w-full pl-9 pr-3.5 py-2 rounded-xl border border-slate-300 text-xs font-medium outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-200 transition" />
-            </div>
-
-          </div>
-        </div>
-
-        <!-- Customer Table -->
-        <div class="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
-          <div class="overflow-x-auto">
-            <table class="w-full text-left text-xs">
-              <thead class="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-bold uppercase tracking-wider text-[11px]">
-                <tr>
-                  <th class="p-3.5 pl-4">Pelanggan</th>
-                  <th class="p-3.5">Segmen</th>
-                  <th class="p-3.5">Kontak WhatsApp &amp; Email</th>
-                  <th class="p-3.5 text-center">Transaksi</th>
-                  <th class="p-3.5 text-right">Total Belanja</th>
-                  <th class="p-3.5">Terakhir Belanja</th>
-                  <th class="p-3.5 pr-4 text-center">Aksi Cepat</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-slate-100 text-slate-700">
-                ${filtered.length === 0 ? `
-                  <tr>
-                    <td colspan="7" class="p-12 text-center text-slate-400 space-y-2">
-                      <div class="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center mx-auto text-slate-400 text-xl">
-                        <i class="bi bi-people"></i>
-                      </div>
-                      <p class="font-bold text-xs text-slate-600">Tidak ada pelanggan yang ditemukan.</p>
-                      <p class="text-[11px] text-slate-400">Ubah kata kunci pencarian atau tambahkan pelanggan baru.</p>
-                    </td>
-                  </tr>
-                ` : filtered.map(c => renderCustomerRow(c)).join('')}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-      </div>
-
-      <!-- Modal Edit / Tambah Pelanggan -->
-      <div id="modal-crm-customer-form" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
-        <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden border border-slate-100 animate-scale-up">
-          <div class="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
-            <div class="flex items-center gap-2">
-              <div class="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold">
-                <i class="bi bi-person-gear text-base"></i>
-              </div>
-              <h3 id="modal-crm-title" class="font-black text-sm text-slate-900">Tambah Pelanggan Baru</h3>
-            </div>
-            <button type="button" id="btn-close-crm-modal" class="p-1 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-200/60 transition cursor-pointer">
-              <i data-lucide="x" class="w-5 h-5"></i>
+            <button type="button" data-placeholder-nav="products" class="btn-placeholder-nav w-full sm:w-auto px-4 py-2.5 rounded-md bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition">
+              <i class="bi bi-box-seam"></i>
+              <span>Daftar Produk</span>
             </button>
-          </div>
-          <form id="form-crm-customer" class="p-4 sm:p-6 space-y-3.5">
-            <input type="hidden" id="crm-form-id" value="" />
-            <div>
-              <label class="block text-[11px] font-bold text-slate-700 mb-1">Nama Lengkap *</label>
-              <input type="text" id="crm-form-name" required placeholder="Contoh: Budi Santoso" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100" />
-            </div>
-            <div>
-              <label class="block text-[11px] font-bold text-slate-700 mb-1">Nomor WhatsApp Aktif *</label>
-              <input type="tel" id="crm-form-phone" required placeholder="Contoh: 08123456789 atau 628..." class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 font-mono" />
-              <span class="text-[10px] text-slate-400 mt-0.5 block">Digunakan untuk kirim sapaan WhatsApp otomatis.</span>
-            </div>
-            <div class="grid grid-cols-2 gap-3">
-              <div>
-                <label class="block text-[11px] font-bold text-slate-700 mb-1">Segmen Pelanggan</label>
-                <select id="crm-form-segment" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold outline-none focus:border-emerald-500 bg-white">
-                  <option value="retail">Umum / Retail</option>
-                  <option value="member">Member Aktif</option>
-                  <option value="vip">VIP / Prioritas</option>
-                  <option value="grosir">Grosir / B2B</option>
-                </select>
-              </div>
-              <div>
-                <label class="block text-[11px] font-bold text-slate-700 mb-1">Email <span class="font-normal text-slate-400">(Opsional)</span></label>
-                <input type="email" id="crm-form-email" placeholder="budi@example.com" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs outline-none focus:border-emerald-500" />
-              </div>
-            </div>
-            <div>
-              <label class="block text-[11px] font-bold text-slate-700 mb-1">Alamat Pengiriman <span class="font-normal text-slate-400">(Opsional)</span></label>
-              <textarea id="crm-form-address" rows="2" placeholder="Nama jalan, perumahan, kelurahan, kota..." class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs outline-none focus:border-emerald-500 resize-none"></textarea>
-            </div>
-            <div>
-              <label class="block text-[11px] font-bold text-slate-700 mb-1">Catatan Khusus Pelanggan <span class="font-normal text-slate-400">(Opsional)</span></label>
-              <input type="text" id="crm-form-notes" placeholder="Contoh: Suka finishing doff, bayar selalu cash tempo 3 hari" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs outline-none focus:border-emerald-500" />
-            </div>
-            <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
-              <button type="button" id="btn-cancel-crm-modal" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-bold transition cursor-pointer">
-                Batal
-              </button>
-              <button type="submit" class="px-4 py-2 rounded-xl btn-primary-brand text-white text-xs font-bold transition shadow-sm cursor-pointer">
-                Simpan Pelanggan
-              </button>
-            </div>
-          </form>
-        </div>
-      </div>
-
-      <!-- Modal Riwayat Transaksi Pelanggan -->
-      <div id="modal-crm-customer-orders" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden flex items-center justify-center p-4">
-        <div class="bg-white w-full max-w-2xl rounded-3xl shadow-2xl overflow-hidden border border-slate-100 animate-scale-up flex flex-col max-h-[85vh]">
-          <div class="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50 shrink-0">
-            <div>
-              <h3 id="modal-orders-cust-name" class="font-black text-sm text-slate-900">Riwayat Pesanan Pelanggan</h3>
-              <p id="modal-orders-cust-phone" class="text-[11px] text-slate-500 font-mono mt-0.5">-</p>
-            </div>
-            <button type="button" id="btn-close-crm-orders" class="p-1 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-200/60 transition cursor-pointer">
-              <i data-lucide="x" class="w-5 h-5"></i>
-            </button>
-          </div>
-          <div id="modal-orders-list-body" class="p-4 sm:p-6 overflow-y-auto space-y-3">
-            <!-- Rendered by openCustomerOrdersModal -->
           </div>
         </div>
       </div>
     `;
 
-    bindEvents(container, allCustomers);
-
-    if (window.lucide && typeof lucide.createIcons === 'function') {
-      lucide.createIcons();
-    }
+    container.querySelectorAll('.btn-placeholder-nav').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.getAttribute('data-placeholder-nav');
+        if (target && window.AdminApp && typeof window.AdminApp.navigate === 'function') {
+          window.AdminApp.navigate(target);
+        }
+      });
+    });
   }
 
   function renderCustomerRow(cust) {

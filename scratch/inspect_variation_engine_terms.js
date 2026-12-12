@@ -9,4 +9,4 @@ console.log('=== Checking wholesale/multiple/max_order in VariationEngine ===');
   });
   console.log(`Term "${term}": ${matches.length} matches`);
   matches.forEach(m => console.log('  ' + m));
-});
+});  

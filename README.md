@@ -21,9 +21,9 @@
 ```text
 D:\pos-songer-creative\
 ├── .env.example                      # Template konfigurasi environment (PostgreSQL, Port, WA, JWT)
-├── package.json                      # Konfigurasi dependensi dan skrip Prisma ORM
+├── package.json                      # Konfigurasi dependensi, skrip Playwright E2E, bump-assets, dan Prisma ORM
+├── playwright.config.js              # Konfigurasi pengujian E2E Playwright (Chromium headless)
 ├── README.md                         # Dokumentasi arsitektur dan panduan proyek
-├── bump-version.js                   # Script otomatisasi global cache busting aset HTML (timestamp WIB)
 ├── Buka-Aplikasi.bat                 # Peluncur 1-klik aplikasi langsung ke browser
 ├── Buka-Preview-HP.bat               # Launcher preview lokal jaringan Wi-Fi
 ├── serve.ps1                         # Server HTTP PowerShell ringan untuk pengujian mobile
@@ -52,6 +52,7 @@ D:\pos-songer-creative\
 │   ├── admin-app.js                  # Controller utama Admin SPA, POS kasir, pesanan, dashboard, CRM
 │   ├── buyer-store.js                # Etalase pembeli: 3 card variants, kalkulator PxL, review & keranjang
 │   ├── category-manager.js           # Seller Center: Kategori & Sub-Kategori CRUD + konfigurasi invoice
+│   ├── variation-engine.js           # Engine variasi bertingkat, matriks kombinasi & kalkulasi varian
 │   ├── product-form.js               # Engine form produk 2-step, live preview, kompresi foto WebP
 │   ├── product-list.js               # Seller Center: Tabel manajemen produk Shopee style
 │   ├── promo-manager.js              # Pengelolaan banner promo, kupon diskon, voucher
@@ -64,23 +65,25 @@ D:\pos-songer-creative\
 ├── prisma/
 │   ├── schema.prisma                 # Skema Multi-Tenant Prisma ORM (PostgreSQL & Supabase ready)
 │   └── seed.js                       # Skrip inisialisasi awal Tenant Songer Creative & data default
+├── scripts/
+│   └── bump-version.js               # Script otomatisasi global cache busting aset HTML (timestamp WIB)
 ├── src/
-│   ├── lib/
-│   │   ├── db-local/
-│   │   │   └── offline-db.js         # Engine IndexedDB Offline-First Kasir + Antrean Sync Queue
-│   │   ├── invoice/
-│   │   │   └── invoice-generator.js  # Generator Nomor Faktur Shared Counter [A/B]-[Prefix]-[00001]-[MMYY]
-│   │   └── prisma/
-│   │       └── client.js             # Singleton Prisma Client Instance
-│   ├── controllers/                  # API Controllers
-│   ├── routes/                       # Express / API Endpoints
-│   ├── services/                     # Business Logic (Kalkulator PxL, WA Gateway, Thermal Print)
-│   ├── models/                       # Data Validation
-│   └── database/                     # Migrations & Database Pool
-└── docs/                             # Spesifikasi sistem & API contract
+│   └── lib/
+│       ├── db-local/
+│       │   └── offline-db.js         # Engine IndexedDB Offline-First Kasir (modul persiapan, belum dimuat di HTML)
+│       ├── invoice/
+│       │   └── invoice-generator.js  # Generator Nomor Faktur Shared Counter [A/B]-[Prefix]-[00001]-[MMYY]
+│       └── prisma/
+│           └── client.js             # Singleton Prisma Client Instance
+├── tests/
+│   ├── fixtures/                     # Server HTTP lokal uji & injeksi data uji deterministik
+│   └── *.spec.js                     # Suite pengujian otomatis E2E Playwright
+└── docs/                             # Spesifikasi sistem, audit QA & API contract
     ├── PRD_MASTER.md                 # Single Source of Truth (SSOT) & Technical Compass Proyek
+    ├── PRD_PRODUCT_MASTER.md         # Master PRD & dokumentasi teknis modul produk terpadu (+ lampiran)
     ├── PRODUCT_FORM_ARCHITECTURE.md  # Arsitektur teknis formulir produk Shopee-style
-    └── ROADMAP.md                    # Roadmap pengembangan Laravel 12 & React 18 / Inertia v2
+    ├── ROADMAP.md                    # Roadmap pengembangan Laravel 12 & React 18 / Inertia v2
+    └── qa/                           # Laporan inventarisasi proyek & hasil pengujian QA
 ```
 
 ---
@@ -112,7 +115,9 @@ Skema Prisma mendukung arsitektur multi-tenant dengan isolasi `tenant_id` pada s
 
 ## 📶 2. Arsitektur IndexedDB Kasir Offline (`src/lib/db-local/offline-db.js`)
 
-Kasir POS dapat beroperasi penuh tanpa koneksi internet (Offline-First):
+> **Status Modul:** Masih berstatus **modul persiapan (scaffolding)** dan belum dimuat di berkas HTML aktif (`admin.html` masih memakai `js/db.js` berbasis `localStorage`).
+
+Kasir POS dirancang untuk dapat beroperasi penuh tanpa koneksi internet (Offline-First):
 - **Object Stores**:
   - `orders`: Menyimpan pesanan kasir lokal.
   - `order_items`: Menyimpan rincian item, bahan, finishing, dan dimensi PxL.
@@ -200,7 +205,7 @@ Aplikasi akan langsung terbuka di browser dengan navigasi lengkap (Mode Pembeli,
 - **Pengaturan Dinamis:** Tersedia 2 Color Picker native dan 6 kombinasi preset warna di Modal Pengaturan Toko. Variabel CSS otomatis disuntikkan ke `:root`:
   `--color-primary`, `--color-primary-hover`, `--color-secondary`, `--color-secondary-hover`.
 
-### B. Core Pricing Engine (`src/lib/pricing-calculator.js` & `js/pricing-calculator.js`)
+### B. Core Pricing Engine (`js/pricing-calculator.js`)
 Mendukung 6 tipe rumus aktif, diskon bulanan, diskon bertingkat kuantitas, dan kalkulasi HPP / profit margin:
 - **B1 (Meter):** Luas $(P \times L) / 10000$ (Minimal $1.0\text{ m}^2$) $\times$ Harga Bahan $+$ Total Finishing.
 - **B2 (KombF):** Harga Bahan $+$ Total Finishing.
@@ -261,7 +266,7 @@ Cakupan utama Roadmap:
 
 ---
 
-## ⚡ 8. Sistem Otomatisasi Cache Busting Global (`bump-version.js`) & Anti-Stale HTML Cache
+## ⚡ 8. Sistem Otomatisasi Cache Busting Global (`scripts/bump-version.js`) & Anti-Stale HTML Cache
 
 ### A. Masalah Cara Lama (Versi Manual & Versi Aset Belang-Belang)
 Sebelum adanya sistem otomatisasi ini, setiap kali developer melakukan perubahan pada berkas JavaScript atau CSS, versi cache query string (`?v=...`) harus diedit satu per satu secara manual di dalam berkas HTML:
@@ -271,12 +276,12 @@ Sebelum adanya sistem otomatisasi ini, setiap kali developer melakukan perubahan
 
 ---
 
-### B. Solusi & Cara Kerja Engine `bump-version.js`
-Skrip [bump-version.js](bump-version.js) adalah automator berbasis Node.js yang menyeragamkan seluruh referensi aset statis lokal di seluruh file HTML proyek secara instan hanya dalam satu perintah:
+### B. Solusi & Cara Kerja Engine `scripts/bump-version.js`
+Skrip [scripts/bump-version.js](scripts/bump-version.js) (dijalankan via `npm run bump-assets`) adalah automator berbasis Node.js yang menyeragamkan seluruh referensi aset statis lokal di seluruh file HTML proyek secara instan hanya dalam satu perintah:
 
 1. **Perhitungan Waktu Lokal Indonesia (WIB - UTC+7):**
-   - Secara otomatis menghitung timestamp aktual zona waktu WIB dalam format ringkas `YYYYMMDDHHmm` (contoh: `202610280024`).
-   - Fleksibel: Juga mendukung penentuan versi manual jika diberikan argumen CLI (contoh: `node bump-version.js 8.2`).
+   - Secara otomatis menghitung timestamp aktual zona waktu WIB dalam format ringkas `YYYYMMDDHHmm` (contoh: `202612091918`).
+   - Fleksibel: Juga mendukung penentuan versi manual jika diberikan argumen CLI (contoh: `node scripts/bump-version.js 8.2`).
 2. **Penelusuran Seluruh File HTML Aktif:**
    - Secara otomatis mendeteksi seluruh file HTML di root proyek (`admin.html`, `index.html`, `product.html`, `settings.html`, `theme-editor.html`) serta subdirektori aktif (`superadmin/superadmin.html`).
 3. **Penggantian Serempak via Regular Expression Handal:**
@@ -295,42 +300,45 @@ Skrip [bump-version.js](bump-version.js) adalah automator berbasis Node.js yang 
 Cukup jalankan satu perintah berikut di terminal sebelum melakukan `git add .`:
 ```bash
 # Otomatis menggunakan timestamp WIB (YYYYMMDDHHmm):
-node bump-version.js
+npm run bump-assets
+
+# Atau langsung via Node.js:
+node scripts/bump-version.js
 
 # Atau menggunakan versi kustom jika diperlukan:
-node bump-version.js 8.2
+node scripts/bump-version.js 8.2
 ```
 
 Contoh output eksekusi:
 ```text
 ==================================================================
  🚀 BUMP-VERSION: Global Cache Busting Automator (Songer Creative)
- 🏷️  Target Versi : ?v=202610280024
+ 🏷️  Target Versi : ?v=202612091918
 ==================================================================
- [✓] admin.html                   : 13 aset diseragamkan -> ?v=202610280024
- [✓] index.html                   :  6 aset diseragamkan -> ?v=202610280024
- [✓] product.html                 :  5 aset diseragamkan -> ?v=202610280024
- [✓] settings.html                :  3 aset diseragamkan -> ?v=202610280024
- [✓] theme-editor.html            :  5 aset diseragamkan -> ?v=202610280024
- [✓] superadmin\superadmin.html   :  3 aset diseragamkan -> ?v=202610280024
+ [✓] admin.html                   : 14 aset diseragamkan -> ?v=202612091918
+ [✓] index.html                   :  6 aset diseragamkan -> ?v=202612091918
+ [✓] product.html                 :  6 aset diseragamkan -> ?v=202612091918
+ [✓] settings.html                :  4 aset diseragamkan -> ?v=202612091918
+ [✓] theme-editor.html            :  5 aset diseragamkan -> ?v=202612091918
+ [✓] superadmin\superadmin.html   :  3 aset diseragamkan -> ?v=202612091918
 ==================================================================
- ✨ Selesai! 6 file HTML diperbarui (35 aset seragam ke v=202610280024).
+ ✨ Selesai! 6 file HTML diperbarui (38 aset seragam ke v=202612091918).
 ==================================================================
 ```
 
 ---
 
-### D. Cakupan 6 File HTML & 35 Aset yang Otomatis Tersinkronisasi
+### D. Cakupan 6 File HTML & 38 Aset yang Otomatis Tersinkronisasi
 
 | File HTML Induk | Jumlah Aset | Daftar Aset yang Disinkronkan |
 | :--- | :---: | :--- |
-| `admin.html` | 13 Aset | `admin.css`, `theme-editor.css`, `utils.js`, `invoice-generator.js`, `db.js`, `pricing-calculator.js`, `category-manager.js`, `promo-manager.js`, `review-manager.js`, `product-form.js`, `product-list.js`, `customer-manager.js`, `admin-app.js` |
-| `index.html` | 6 Aset | `storefront.css`, `style.css`, `utils.js`, `db.js`, `pricing-calculator.js`, `buyer-store.js` |
-| `product.html` | 5 Aset | `style.css`, `utils.js`, `db.js`, `pricing-calculator.js`, `pdp.js` |
-| `settings.html` | 3 Aset | `utils.js`, `db.js`, `settings.js` |
+| `admin.html` | 14 Aset | `admin.css`, `theme-editor.css`, `utils.js`, `invoice-generator.js`, `db.js`, `pricing-calculator.js`, `category-manager.js`, `promo-manager.js`, `review-manager.js`, `variation-engine.js`, `product-form.js`, `product-list.js`, `customer-manager.js`, `admin-app.js` |
+| `index.html` | 6 Aset | `style.css`, `storefront.css`, `utils.js`, `db.js`, `pricing-calculator.js`, `buyer-store.js` |
+| `product.html` | 6 Aset | `style.css`, `utils.js`, `db.js`, `pricing-calculator.js`, `variation-engine.js`, `pdp.js` |
+| `settings.html` | 4 Aset | `style.css`, `utils.js`, `db.js`, `settings.js` |
 | `theme-editor.html` | 5 Aset | `style.css`, `theme-editor.css`, `utils.js`, `db.js`, `theme-editor.js` |
 | `superadmin/superadmin.html` | 3 Aset | `superadmin.css`, `../js/db.js`, `superadmin.js` |
-| **TOTAL** | **35 Aset** | **100% Seragam & Terkunci ke Versi Terbaru** |
+| **TOTAL** | **38 Aset** | **100% Seragam & Terkunci ke Versi Terbaru** |
 
 ---
 

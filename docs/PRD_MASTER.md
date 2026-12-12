@@ -16,7 +16,7 @@
 > 5. **OTOMATISASI WARNA DINAMIS**: Semua komponen interaktif (tombol CTA, badge aktif, focus ring, radio/checkbox tercentang, subnavbar aktif) **WAJIB** terikat pada CSS Variables (`--color-primary`, `--color-primary-hover`, `--color-primary-subtle`, `--color-secondary`). Dilarang memakai class Tailwind warna statis seperti `emerald-*` mentah pada elemen interaktif brand.
 > 6. **ANTI-DUPLIKASI**: Dilarang membuat fungsi, state, atau event listener ganda; satukan dan manfaatkan modul inti yang telah terpasang.
 > 7. **STANDAR BAHASA INDONESIA BAKU & RAMAH PENGGUNA AWAM (SAAS UX WRITING)**: Seluruh teks antarmuka (label input, judul menu, tombol, placeholder, tooltip, pesan error, hingga notifikasi toast) **WAJIB** menggunakan Bahasa Indonesia yang baku, jelas, sopan, dan langsung mudah dipahami oleh pengguna awam (pemilik toko UMKM, kasir, maupun pembeli baru). Dilarang keras menampilkan jargon koding/teknis asing yang membingungkan (*payload, callback, slug, threshold, tier, mutasi state*) pada antarmuka pengguna; gunakan padanan praktis (contoh: *"Batas Minimal Pesanan"*, *"Tautan Singkat Toko"*, *"Uang Muka (DP)"*, *"Simpan Pengaturan"*).
-> 8. **OTOMATISASI CACHE BUSTING GLOBAL (`node bump-version.js`)**: DILARANG mengedit angka query string `?v=...` secara manual satu per satu di dalam file `.html`. Setiap kali selesai memodifikasi file `.js` atau `.css`, developer/agent **WAJIB** menjalankan perintah `node bump-version.js` sebelum `git add .` agar seluruh 35+ aset di 6 file HTML (`admin.html`, `index.html`, `product.html`, `settings.html`, `theme-editor.html`, `superadmin/superadmin.html`) otomatis diperbarui serentak ke versi timestamp WIB terbaru.
+> 8. **OTOMATISASI CACHE BUSTING GLOBAL (`npm run bump-assets`)**: DILARANG mengedit angka query string `?v=...` secara manual satu per satu di dalam file `.html`. Setiap kali selesai memodifikasi file `.js` atau `.css`, developer/agent **WAJIB** menjalankan perintah `npm run bump-assets` (atau `node scripts/bump-version.js`) sebelum `git add .` agar seluruh 38 aset di 6 file HTML (`admin.html`, `index.html`, `product.html`, `settings.html`, `theme-editor.html`, `superadmin/superadmin.html`) otomatis diperbarui serentak ke versi timestamp WIB terbaru.
 
 ---
 
@@ -46,6 +46,7 @@ D:\pos-songer-creative\
 ├── admin.html                   # Shell SPA Seller Center & POS Kasir (Router Hash)
 ├── settings.html                # Form identitas toko, tema 2 warna, logo/favicon, printer thermal
 ├── theme-editor.html            # Wadah kustomizer tema Shopify-style (dimuat via iframe)
+├── playwright.config.js         # Konfigurasi pengujian E2E Playwright (Chromium headless)
 ├── superadmin/
 │   ├── superadmin.html          # Panel Superadmin Multi-Tenant SaaS independen
 │   ├── superadmin.js            # Logika CRUD Tenant, paket langganan, feature matrix
@@ -55,6 +56,7 @@ D:\pos-songer-creative\
 │   ├── db.js                    # Database lokal client-side (100% localStorage terenkapsulasi)
 │   ├── admin-app.js             # Controller utama Admin SPA, POS kasir, pesanan, dashboard, CRM
 │   ├── buyer-store.js           # Controller Storefront (pencarian autocomplete, render kartu A/B/C)
+│   ├── variation-engine.js      # Engine variasi bertingkat, matriks kombinasi & kalkulasi varian
 │   ├── product-form.js          # Engine form produk 2-step, live preview, kompresi foto WebP
 │   ├── category-manager.js      # CRUD Kategori utama & Sub-Kategori etalase
 │   ├── product-list.js          # Tabel katalog admin, search, filter status, aksi edit/hapus
@@ -68,21 +70,26 @@ D:\pos-songer-creative\
 ├── css/
 │   ├── admin.css                # CSS utama Admin, sticky subnav, radius tegas, mobile layout
 │   ├── storefront.css           # Styling pendukung katalog etalase toko
-│   └── style.css                # Bridge variabel warna dual-color branding
+│   ├── style.css                # Bridge variabel warna dual-color branding
 │   └── theme-editor.css         # Styling antarmuka kustomizer tema
 ├── src/
 │   └── lib/
 │       ├── invoice/
 │       │   └── invoice-generator.js # Standarisasi nomor faktur [A/B]-[Prefix]-[00001]-[MMYY]
 │       ├── db-local/
-│       │   └── offline-db.js        # Modul IndexedDB lokal (disiapkan untuk transaksi offline POS)
+│       │   └── offline-db.js        # Modul IndexedDB lokal (modul persiapan untuk transaksi offline POS, belum dimuat di HTML)
 │       └── prisma/
 │           └── client.js            # Singleton client Prisma (disiapkan untuk Node backend)
 ├── prisma/
 │   ├── schema.prisma            # 16 Model tabel PostgreSQL Multi-Tenant
-│   └── seed.js                  # Data seeder awal tenant Songer Creative
+│   └── seed.js                  # Skrip data seeder awal tenant Songer Creative
+├── scripts/
+│   └── bump-version.js          # Script otomatisasi global cache busting aset HTML (timestamp WIB)
+├── tests/
+│   ├── fixtures/                # Server statis uji lokal & injeksi data deterministik
+│   └── *.spec.js                # Suite pengujian E2E Playwright
+├── docs/                        # Dokumentasi arsitektur, PRD, roadmap & laporan QA
 ├── schema.sql                   # Skrip DDL PostgreSQL awal
-├── bump-version.js              # Script otomatisasi global cache busting aset HTML (timestamp WIB)
 ├── Buka-Aplikasi.bat            # Launcher instan Windows (index.html / admin.html)
 ├── Buka-Preview-HP.bat          # Launcher preview lokal jaringan Wi-Fi
 └── serve.ps1                    # Server HTTP PowerShell ringan untuk pengujian mobile
@@ -576,8 +583,8 @@ Menambahkan antarmuka formulir pengaturan terstruktur:
         - Menambahkan type cast `/** @type {HTMLInputElement | null} */` pada pemanggilan `document.getElementById('toggle-enable-custom-labels')`.
       - Menjalankan pemeriksaan kompilator TypeScript IDE Antigravity: Diagnostik pada `tests/variation-config.spec.js` tuntas 100% (0 error).
     - *Catatan Verifikasi*: Logika ketersediaan matriks diverifikasi lulus 7/7 skenario unit test berbasis Node.js CLI tanpa kegagalan. Seluruh file lulus verifikasi sintaks `node --check`.
-  - [x] **Otomatisasi Global Cache Busting & Meta Tag No-Cache di Seluruh File HTML (`bump-version.js`, `admin.html`, `index.html`, `product.html`, `settings.html`, `theme-editor.html`, `superadmin/superadmin.html`, `docs/PRD_MASTER.md`)**:
-    - **Script Automator `bump-version.js` di Root Proyek**:
+  - [x] **Otomatisasi Global Cache Busting & Meta Tag No-Cache di Seluruh File HTML (`scripts/bump-version.js`, `admin.html`, `index.html`, `product.html`, `settings.html`, `theme-editor.html`, `superadmin/superadmin.html`, `docs/PRD_MASTER.md`)**:
+    - **Script Automator `scripts/bump-version.js` (dijalankan via `npm run bump-assets`)**:
       - Mengambil waktu lokal WIB (UTC+7) dengan format timestamp ringkas `YYYYMMDDHHmm` (atau argumen versi custom).
       - Menelusuri seluruh file HTML (`admin.html`, `index.html`, `product.html`, `settings.html`, `theme-editor.html`, `superadmin/superadmin.html`).
       - Mengganti seluruh referensi query string `.css?v=...` dan `.js?v=...` (termasuk folder `css/`, `js/`, dan `src/lib/...`) secara serentak menggunakan regex `/(\.(?:css|js)\?v=)[0-9a-zA-Z._-]+/g` menjadi `$1${version}` sehingga tidak ada lagi versi tertinggal atau belang-belang.
