@@ -223,17 +223,38 @@
     return `#${((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)}`;
   }
 
-  /**
-   * Format hirarki lokasi otomatis Seller vs Buyer untuk spesifikasi produk & pratinjau PDP
-   * @param {Object} sellerLocation - Data lokasi toko seller { country, province, city, district, village, show_location }
-   * @param {Object|null} buyerLocation - Data lokasi pembeli (jika tersedia / terdeteksi)
-   * @returns {string} String representasi lokasi terformat
-   */
-  function formatDynamicSellerLocation(sellerLocation, buyerLocation) {
-    if (!sellerLocation || typeof sellerLocation !== 'object') {
-      return 'Indonesia';
-    }
+  function cleanVillagePrefix(val) {
+    return String(val || '').trim().replace(/^(desa|kelurahan|kel\.?)\s+/i, '').trim();
+  }
 
+  function cleanDistrictPrefix(val) {
+    return String(val || '').trim().replace(/^(kecamatan|kec\.?)\s+/i, '').trim();
+  }
+
+  function normLocationToken(val) {
+    return String(val || '').trim().toLowerCase().replace(/\s+/g, ' ');
+  }
+
+  function isSameCityName(cityA, cityB) {
+    const aRaw = normLocationToken(cityA).replace(/^kabupaten\s+/i, 'kab. ').replace(/^kab\s+/i, 'kab. ');
+    const bRaw = normLocationToken(cityB).replace(/^kabupaten\s+/i, 'kab. ').replace(/^kab\s+/i, 'kab. ');
+    if (!aRaw || !bRaw) return false;
+    if (aRaw === bRaw) return true;
+    const prefixRe = /^(kab\.|kota)\s+/i;
+    const aHasPrefix = prefixRe.test(aRaw);
+    const bHasPrefix = prefixRe.test(bRaw);
+    if (aHasPrefix && bHasPrefix) return false;
+    return aRaw.replace(prefixRe, '').trim() === bRaw.replace(prefixRe, '').trim();
+  }
+
+  /**
+   * Menentukan label ("Dikirim Dari" / "Dikirim Ke") dan nilai wilayah pengiriman
+   * berdasarkan lokasi toko dan status login/lokasi pembeli (6 kondisi hierarki).
+   * @param {Object} sellerLocation - Data lokasi toko seller
+   * @param {Object|null} buyerLocation - Data lokasi pembeli (null jika belum login / kosong)
+   * @returns {{ label: string, value: string, condition: string }}
+   */
+  function getShippingLocationRow(sellerLocation, buyerLocation) {
     const getVal = (obj, ...keys) => {
       if (!obj || typeof obj !== 'object') return '';
       for (const k of keys) {
@@ -244,62 +265,99 @@
       return '';
     };
 
-    const sCountry = getVal(sellerLocation, 'country', 'store_country') || 'Indonesia';
-    const sProvince = getVal(sellerLocation, 'province', 'store_province');
-    const sCity = getVal(sellerLocation, 'city', 'store_city', 'address_city');
-    const sDistrict = getVal(sellerLocation, 'district', 'store_district', 'subdistrict');
-    const sVillage = getVal(sellerLocation, 'village', 'store_village', 'kelurahan', 'desa');
+    const sCountry = getVal(sellerLocation, 'store_country', 'country') || 'Indonesia';
+    const sProvince = getVal(sellerLocation, 'store_province', 'province');
+    const sCity = getVal(sellerLocation, 'store_city', 'city', 'address_city');
+    const sDistrict = getVal(sellerLocation, 'store_district', 'district', 'subdistrict');
+    const sVillage = getVal(sellerLocation, 'store_village', 'village', 'kelurahan', 'desa');
+
+    const bCountryRaw = getVal(buyerLocation, 'country', 'buyer_country', 'negara');
+    const bProvince = getVal(buyerLocation, 'province', 'provinsi', 'state');
+    const bCity = getVal(buyerLocation, 'city', 'regency', 'kota', 'kabupaten', 'region', 'territory');
+    const bDistrict = getVal(buyerLocation, 'district', 'subdistrict', 'kecamatan');
+    const bVillage = getVal(buyerLocation, 'village', 'kelurahan', 'desa');
 
     const hasBuyerLocation = Boolean(
-      buyerLocation && 
-      typeof buyerLocation === 'object' && 
-      (buyerLocation.country || buyerLocation.province || buyerLocation.city || buyerLocation.district || buyerLocation.village)
+      buyerLocation &&
+      typeof buyerLocation === 'object' &&
+      (bVillage || bDistrict || bCity || bProvince || bCountryRaw)
     );
 
-    if (hasBuyerLocation) {
-      const bCountry = getVal(buyerLocation, 'country') || 'Indonesia';
-      const bProvince = getVal(buyerLocation, 'province');
-      const bCity = getVal(buyerLocation, 'city');
-      const bDistrict = getVal(buyerLocation, 'district', 'subdistrict');
-
-      const norm = (str) => str.toLowerCase().replace(/^(kab\.?|kabupaten|kota|kec\.?|kecamatan|desa|kel\.?|kelurahan)\s+/i, '').trim();
-
-      // 1. Luar Negara Seller -> Tampilkan Negara
-      if (bCountry && sCountry && norm(bCountry) !== norm(sCountry)) {
-        return sCountry;
-      }
-
-      // 2. Satu Negara, Luar Provinsi Seller -> Tampilkan Provinsi
-      if (bProvince && sProvince && norm(bProvince) !== norm(sProvince)) {
-        return sProvince;
-      }
-
-      // 3. Satu Provinsi, Beda Kota/Kabupaten -> Tampilkan Kota/Kabupaten
-      if (bCity && sCity && norm(bCity) !== norm(sCity)) {
-        return sCity;
-      }
-
-      // 4. Satu Kota/Kabupaten, Beda Kecamatan -> Tampilkan Kecamatan
-      if (bDistrict && sDistrict && norm(bDistrict) !== norm(sDistrict)) {
-        return sDistrict.startsWith('Kec.') ? sDistrict : `Kec. ${sDistrict}`;
-      }
-
-      // 5. Satu Kecamatan dengan Seller -> Tampilkan Desa/Kelurahan
-      if (bDistrict && sDistrict && norm(bDistrict) === norm(sDistrict)) {
-        if (sVillage) {
-          return (sVillage.startsWith('Desa ') || sVillage.startsWith('Kel. ')) ? sVillage : `Desa ${sVillage}`;
-        }
-        return sDistrict.startsWith('Kec.') ? sDistrict : `Kec. ${sDistrict}`;
-      }
+    if (!hasBuyerLocation) {
+      return {
+        label: 'Dikirim Dari',
+        value: sCity || 'Lokasi Belum Diatur',
+        condition: 'not_logged_in'
+      };
     }
 
-    // 6. Fallback Default (buyer location belum diketahui / mode pratinjau umum)
-    if (sCity && sProvince) {
-      return `${sCity}, ${sProvince}`;
+    const bCountry = bCountryRaw || 'Indonesia';
+    const bVillageClean = cleanVillagePrefix(bVillage);
+    const sVillageClean = cleanVillagePrefix(sVillage);
+    const bDistrictClean = cleanDistrictPrefix(bDistrict);
+    const sDistrictClean = cleanDistrictPrefix(sDistrict);
+
+    // 6. Beda Negara
+    if (bCountry && sCountry && normLocationToken(bCountry) !== normLocationToken(sCountry)) {
+      return {
+        label: 'Dikirim Ke',
+        value: bCity || bProvince || bCountry,
+        condition: 'different_country'
+      };
     }
-    if (sCity) return sCity;
-    if (sProvince) return sProvince;
-    return sCountry || 'Indonesia';
+
+    // 5. Beda Provinsi (Negara sama)
+    if (bProvince && (!sProvince || normLocationToken(bProvince) !== normLocationToken(sProvince))) {
+      return {
+        label: 'Dikirim Ke',
+        value: bCity || bProvince,
+        condition: 'different_province'
+      };
+    }
+
+    // 4. Beda Kabupaten / Kota (Provinsi & Negara sama)
+    if (bCity && (!sCity || !isSameCityName(sCity, bCity))) {
+      return {
+        label: 'Dikirim Ke',
+        value: bCity,
+        condition: 'different_city'
+      };
+    }
+
+    // 3. Beda Kecamatan (Kab/Kota, Provinsi, Negara sama)
+    if (bDistrictClean && (!sDistrictClean || normLocationToken(sDistrictClean) !== normLocationToken(bDistrictClean))) {
+      return {
+        label: 'Dikirim Ke',
+        value: bDistrictClean,
+        condition: 'different_district'
+      };
+    }
+
+    // 2. Beda Desa / Kelurahan (Kecamatan, Kab/Kota, Provinsi, Negara sama)
+    if (bVillageClean && normLocationToken(sVillageClean) !== normLocationToken(bVillageClean)) {
+      return {
+        label: 'Dikirim Ke',
+        value: bVillageClean,
+        condition: 'different_village'
+      };
+    }
+
+    // 1. Sama persis hingga Desa / Kelurahan (atau fallback kecamatan/kota pembeli bila desa kosong)
+    return {
+      label: 'Dikirim Ke',
+      value: bVillageClean || bDistrictClean || bCity || bProvince || bCountry,
+      condition: 'same_village'
+    };
+  }
+
+  /**
+   * Format hirarki lokasi otomatis Seller vs Buyer untuk spesifikasi produk & pratinjau PDP
+   * @param {Object} sellerLocation - Data lokasi toko seller
+   * @param {Object|null} buyerLocation - Data lokasi pembeli (jika tersedia / terdeteksi)
+   * @returns {string} String representasi lokasi terformat
+   */
+  function formatDynamicSellerLocation(sellerLocation, buyerLocation) {
+    return getShippingLocationRow(sellerLocation, buyerLocation).value;
   }
 
   /**
@@ -438,6 +496,621 @@
     return safe;
   }
 
+  function normalizeIndonesianCityName(rawCity, sourceHint = '', countryName = 'Indonesia') {
+    const text = String(rawCity || '').trim().replace(/\s+/g, ' ');
+    if (!text) return '';
+    const isIndonesia = !countryName || /indonesia/i.test(String(countryName));
+    if (!isIndonesia) return text;
+
+    if (/^kabupaten\s+/i.test(text)) {
+      return 'Kab. ' + text.replace(/^kabupaten\s+/i, '').trim();
+    }
+    if (/^kab\.?\s+/i.test(text)) {
+      return 'Kab. ' + text.replace(/^kab\.?\s+/i, '').trim();
+    }
+    if (/^kota\s+/i.test(text)) {
+      return 'Kota ' + text.replace(/^kota\s+/i, '').trim();
+    }
+    if (/^city of\s+/i.test(text)) {
+      return 'Kota ' + text.replace(/^city of\s+/i, '').trim();
+    }
+    if (/\s+regency$/i.test(text)) {
+      return 'Kab. ' + text.replace(/\s+regency$/i, '').trim();
+    }
+    if (/\s+city$/i.test(text)) {
+      return 'Kota ' + text.replace(/\s+city$/i, '').trim();
+    }
+    if (sourceHint === 'county' || sourceHint === 'regency') {
+      return 'Kab. ' + text;
+    }
+    if (sourceHint === 'city' || sourceHint === 'municipality') {
+      return 'Kota ' + text;
+    }
+    return text;
+  }
+
+  function cleanAdminRegionName(rawVal, type) {
+    let val = String(rawVal || '').trim().replace(/\s+/g, ' ');
+    if (!val) return '';
+    if (type === 'district') {
+      while (/^(kecamatan|kec\.?)\s+/i.test(val)) {
+        val = val.replace(/^(kecamatan|kec\.?)\s+/i, '').trim();
+      }
+      return val;
+    }
+    if (type === 'village') {
+      while (/^(desa|kelurahan|kel\.?)\s+/i.test(val)) {
+        val = val.replace(/^(desa|kelurahan|kel\.?)\s+/i, '').trim();
+      }
+      return val;
+    }
+    return val;
+  }
+
+  function mapNominatimResponse(data, lat, lon) {
+    if (!data || typeof data !== 'object' || !data.address) return null;
+    const addr = data.address;
+    const country = String(addr.country || 'Indonesia').trim();
+    const province = String(addr.state || addr.region || '').trim();
+
+    let rawCity = '';
+    let cityHint = '';
+    if (addr.city) {
+      rawCity = addr.city;
+      cityHint = 'city';
+    } else if (addr.county) {
+      rawCity = addr.county;
+      cityHint = 'county';
+    } else if (addr.regency) {
+      rawCity = addr.regency;
+      cityHint = 'regency';
+    } else if (addr.municipality) {
+      rawCity = addr.municipality;
+      cityHint = 'municipality';
+    } else if (addr.town) {
+      rawCity = addr.town;
+    }
+    const city = normalizeIndonesianCityName(rawCity, cityHint, country);
+
+    const rawDistrict = addr.city_district || addr.district || addr.subdistrict || addr.suburb || '';
+    const district = cleanAdminRegionName(rawDistrict, 'district');
+
+    let village = cleanAdminRegionName(addr.village || '', 'village');
+    if (!village) {
+      const fallbackVillage = cleanAdminRegionName(addr.neighbourhood || addr.quarter || addr.hamlet || '', 'village');
+      if (fallbackVillage && (!district || fallbackVillage.toLowerCase() !== district.toLowerCase())) {
+        village = fallbackVillage;
+      }
+    }
+
+    const postalCode = String(addr.postcode || '').trim();
+    const roadParts = [addr.road, addr.house_number].filter(Boolean).map(s => String(s).trim());
+    let streetAddress = roadParts.join(' No. ').trim();
+    if (!streetAddress && data.display_name) {
+      streetAddress = String(data.display_name).split(',').slice(0, 3).map(s => s.trim()).filter(Boolean).join(', ');
+    }
+
+    return {
+      country,
+      province,
+      city,
+      district,
+      village,
+      postal_code: postalCode,
+      street_address: streetAddress,
+      latitude: lat,
+      longitude: lon
+    };
+  }
+
+  function mapBigDataCloudResponse(data, lat, lon) {
+    if (!data || typeof data !== 'object') return null;
+    const country = String(data.countryName || 'Indonesia').trim();
+    const province = String(data.principalSubdivision || '').trim();
+    const adminList = (data.localityInfo && Array.isArray(data.localityInfo.administrative)) ? data.localityInfo.administrative : [];
+
+    let rawCity = data.city || '';
+    let cityHint = 'city';
+    const regencyNode = adminList.find(a => /kabupaten|regency|kota/i.test(String(a?.description || a?.name || '')) && a?.adminLevel >= 5 && a?.adminLevel <= 6);
+    if (!rawCity && regencyNode && regencyNode.name) {
+      rawCity = regencyNode.name;
+      cityHint = /kota/i.test(rawCity) ? 'city' : 'county';
+    } else if (rawCity && regencyNode && regencyNode.name && /kabupaten/i.test(regencyNode.name)) {
+      rawCity = regencyNode.name;
+      cityHint = 'county';
+    }
+    const city = normalizeIndonesianCityName(rawCity, cityHint, country);
+
+    const districtNode = adminList.find(a => /kecamatan|district/i.test(String(a?.description || '')) || a?.adminLevel === 7);
+    const villageNode = adminList.find(a => /desa|kelurahan|village/i.test(String(a?.description || '')) || a?.adminLevel === 8);
+
+    const district = cleanAdminRegionName(districtNode?.name || '', 'district');
+    const village = cleanAdminRegionName(villageNode?.name || data.locality || '', 'village');
+    const postalCode = String(data.postcode || '').trim();
+    const streetAddress = [village ? `Desa/Kel. ${village}` : '', district ? `Kec. ${district}` : '', city, province].filter(Boolean).join(', ');
+
+    if (!province && !city && !district && !village) return null;
+
+    return {
+      country,
+      province,
+      city,
+      district,
+      village,
+      postal_code: postalCode,
+      street_address: streetAddress,
+      latitude: lat,
+      longitude: lon
+    };
+  }
+
+  /**
+   * Mendeteksi lokasi perangkat saat ini menggunakan Browser Geolocation API
+   * lalu melakukan reverse geocoding ke struktur wilayah standar.
+   * @param {Object} options - Opsi geolocation { enableHighAccuracy, timeout, maximumAge }
+   * @returns {Promise<{country:string, province:string, city:string, district:string, village:string, postal_code:string, street_address:string, latitude:number, longitude:number}>}
+   */
+  async function detectCurrentLocationFields(options = {}) {
+    if (typeof navigator === 'undefined' || !navigator.geolocation || typeof navigator.geolocation.getCurrentPosition !== 'function') {
+      throw new Error('Browser Anda tidak mendukung fitur deteksi lokasi otomatis (Geolocation).');
+    }
+
+    const pos = await new Promise((resolve, reject) => {
+      navigator.geolocation.getCurrentPosition(
+        resolve,
+        (err) => {
+          if (err && err.code === 1) {
+            reject(new Error('Izin akses lokasi ditolak oleh browser. Aktifkan izin lokasi di pengaturan browser atau isi alamat secara manual.'));
+          } else if (err && err.code === 2) {
+            reject(new Error('Posisi lokasi tidak tersedia saat ini. Pastikan GPS atau koneksi lokasi perangkat aktif.'));
+          } else if (err && err.code === 3) {
+            reject(new Error('Waktu deteksi lokasi habis (timeout). Silakan coba lagi atau isi alamat secara manual.'));
+          } else {
+            reject(new Error('Gagal mendapatkan koordinat lokasi dari perangkat.'));
+          }
+        },
+        {
+          enableHighAccuracy: options.enableHighAccuracy !== false,
+          timeout: typeof options.timeout === 'number' ? options.timeout : 12000,
+          maximumAge: typeof options.maximumAge === 'number' ? options.maximumAge : 60000
+        }
+      );
+    });
+
+    const lat = Number(pos.coords.latitude.toFixed(6));
+    const lon = Number(pos.coords.longitude.toFixed(6));
+
+    // Endpoint utama: OpenStreetMap Nominatim
+    try {
+      const nomUrl = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}&accept-language=id`;
+      const resp = await fetch(nomUrl, { headers: { Accept: 'application/json' } });
+      if (resp && resp.ok) {
+        const nomData = await resp.json();
+        const mapped = mapNominatimResponse(nomData, lat, lon);
+        if (mapped && (mapped.city || mapped.province || mapped.district || mapped.village)) {
+          return mapped;
+        }
+      }
+    } catch (_) { }
+
+    // Endpoint cadangan: BigDataCloud Reverse Geocode Client
+    try {
+      const bdcUrl = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&localityLanguage=id`;
+      const resp2 = await fetch(bdcUrl, { headers: { Accept: 'application/json' } });
+      if (resp2 && resp2.ok) {
+        const bdcData = await resp2.json();
+        const mapped2 = mapBigDataCloudResponse(bdcData, lat, lon);
+        if (mapped2) {
+          return mapped2;
+        }
+      }
+    } catch (_) { }
+
+    throw new Error('Koordinat ditemukan, tetapi gagal menerjemahkan nama wilayah. Periksa koneksi internet atau isi wilayah secara manual.');
+  }
+
+  function buildRajaOngkirRequestUrl(baseUrl, proxyUrl, pathAndQuery) {
+    const cleanBase = (baseUrl || 'https://rajaongkir.komerce.id/api/v1').trim().replace(/\/+$/, '');
+    const cleanPath = String(pathAndQuery || '').replace(/^\/+/, '');
+    const targetUrl = `${cleanBase}/${cleanPath}`;
+    const proxy = String(proxyUrl || '').trim();
+    if (!proxy) return targetUrl;
+    if (proxy.includes('{url}')) {
+      return proxy.replace('{url}', encodeURIComponent(targetUrl));
+    }
+    if (proxy.endsWith('=') || proxy.endsWith('?url') || proxy.includes('?url=')) {
+      return `${proxy}${encodeURIComponent(targetUrl)}`;
+    }
+    if (proxy.endsWith('/')) {
+      return `${proxy}${targetUrl}`;
+    }
+    return `${proxy}/${targetUrl}`;
+  }
+
+  function getCourierDisplayName(code) {
+    const map = {
+      jne: 'JNE',
+      jnt: 'J&T Express',
+      sicepat: 'SiCepat',
+      pos: 'POS Indonesia',
+      tiki: 'TIKI',
+      anteraja: 'AnterAja',
+      wahana: 'Wahana',
+      ninja: 'Ninja Xpress'
+    };
+    const key = String(code || '').trim().toLowerCase();
+    return map[key] || String(code || '').toUpperCase();
+  }
+
+  /**
+   * Menghitung berat total keranjang (memperhitungkan variasi & volumetrik),
+   * mengevaluasi opsi Ambil di Toko & Kurir Toko Lokal (Satu Desa / Satu Kecamatan),
+   * serta mengambil tarif ekspedisi RajaOngkir jika di luar area lokal.
+   *
+   * @param {Object} options - { items, buyerLocation, settings, destinationId }
+   * @returns {Promise<{ totalWeightGrams: number, isLocalArea: boolean, localAreaType: string, destinationId: string, options: Array, rajaongkirStatus: Object }>}
+   */
+  async function calculateCartShipping(options = {}) {
+    const items = Array.isArray(options.items) ? options.items : [];
+    const buyerLocation = (options.buyerLocation && typeof options.buyerLocation === 'object') ? options.buyerLocation : {};
+    const settings = (options.settings && typeof options.settings === 'object')
+      ? options.settings
+      : ((typeof DB !== 'undefined' && typeof DB.getSettings === 'function') ? (DB.getSettings() || {}) : {});
+    let destinationId = String(options.destinationId || '').trim();
+
+    let totalWeightGrams = 0;
+    let hasPhysicalItem = false;
+    let pickupAllowed = true;
+    let localStoreAllowed = true;
+    let expeditionAllowed = true;
+
+    const defLocal = (settings.default_local_shipping && typeof settings.default_local_shipping === 'object')
+      ? settings.default_local_shipping
+      : { local_village_free: true, local_village_fee: 0, local_district_free: false, local_district_fee: 0 };
+
+    let resolvedVillageFree = defLocal.local_village_free !== false;
+    let resolvedVillageFee = Math.max(0, parseInt(defLocal.local_village_fee, 10) || 0);
+    let resolvedDistrictFree = Boolean(defLocal.local_district_free);
+    let resolvedDistrictFee = Math.max(0, parseInt(defLocal.local_district_fee, 10) || 0);
+    let hasItemLocalRule = false;
+
+    items.forEach(item => {
+      if (!item || typeof item !== 'object') return;
+      const qty = Math.max(1, parseInt(item.qty, 10) || 1);
+      const prod = (item.product && typeof item.product === 'object')
+        ? item.product
+        : ((typeof DB !== 'undefined' && typeof DB.getProductById === 'function' && item.productId) ? DB.getProductById(item.productId) : null);
+
+      const pType = item.product_type || prod?.product_type || 'physical';
+      const sc = (item.shipping_config && typeof item.shipping_config === 'object')
+        ? item.shipping_config
+        : (prod?.shipping_config && typeof prod.shipping_config === 'object' ? prod.shipping_config : {});
+      const hasShipping = item.has_shipping !== undefined
+        ? Boolean(item.has_shipping)
+        : (prod?.has_shipping !== undefined ? Boolean(prod.has_shipping) : (pType !== 'non_physical'));
+
+      if (pType === 'non_physical' || !hasShipping) {
+        return;
+      }
+
+      hasPhysicalItem = true;
+
+      if (Array.isArray(sc.couriers) && sc.couriers.length > 0) {
+        if (!sc.couriers.includes('pickup')) pickupAllowed = false;
+        if (!sc.couriers.includes('local_store') && !sc.couriers.includes('instant')) localStoreAllowed = false;
+        if (!sc.couriers.includes('reguler') && !sc.couriers.includes('cargo')) expeditionAllowed = false;
+      }
+
+      if (sc.local_village_free !== undefined || sc.local_district_free !== undefined) {
+        const vFree = sc.local_village_free !== false;
+        const vFee = vFree ? 0 : Math.max(0, parseInt(sc.local_village_fee, 10) || 0);
+        const dFree = Boolean(sc.local_district_free);
+        const dFee = dFree ? 0 : Math.max(0, parseInt(sc.local_district_fee, 10) || 0);
+
+        if (!hasItemLocalRule) {
+          hasItemLocalRule = true;
+          resolvedVillageFree = vFree;
+          resolvedVillageFee = vFee;
+          resolvedDistrictFree = dFree;
+          resolvedDistrictFee = dFee;
+        } else {
+          if (!vFree) {
+            resolvedVillageFree = false;
+            resolvedVillageFee = Math.max(resolvedVillageFee, vFee);
+          }
+          if (!dFree) {
+            resolvedDistrictFree = false;
+            resolvedDistrictFee = Math.max(resolvedDistrictFee, dFee);
+          }
+        }
+      }
+
+      const hasVarDims = Boolean(item.has_variant_dimensions || prod?.has_variant_dimensions || sc.has_variant_dimensions);
+      let mat = null;
+      if (hasVarDims && prod && Array.isArray(prod.materials) && prod.materials.length > 0) {
+        if (item.selectedMaterialId) {
+          mat = prod.materials.find(m => String(m.id) === String(item.selectedMaterialId)) || null;
+        }
+        if (!mat && typeof item.selectedMaterialIndex === 'number' && prod.materials[item.selectedMaterialIndex]) {
+          mat = prod.materials[item.selectedMaterialIndex];
+        }
+        if (!mat && item.materialName) {
+          mat = prod.materials.find(m => String(m.name || '').trim() === String(item.materialName).trim()) || null;
+        }
+      }
+
+      const rawWeight = parseFloat(
+        (hasVarDims && mat && mat.weight !== undefined && mat.weight !== '')
+          ? mat.weight
+          : (item.weight !== undefined && item.weight !== '' ? item.weight : sc.weight)
+      );
+      const actualWeight = (!isNaN(rawWeight) && rawWeight > 0) ? rawWeight : 100;
+
+      const dimsObj = (item.dimensions && typeof item.dimensions === 'object') ? item.dimensions : {};
+      const rawL = parseFloat((hasVarDims && mat && mat.length) ? mat.length : (dimsObj.length || item.length || sc.length || sc.length_cm || ''));
+      const rawW = parseFloat((hasVarDims && mat && mat.width) ? mat.width : (dimsObj.width || item.width || sc.width || sc.width_cm || ''));
+      const rawH = parseFloat((hasVarDims && mat && mat.height) ? mat.height : (dimsObj.height || item.height || sc.height || sc.height_cm || ''));
+
+      let volumetricGrams = 0;
+      if (!isNaN(rawL) && rawL > 0 && !isNaN(rawW) && rawW > 0 && !isNaN(rawH) && rawH > 0) {
+        volumetricGrams = Math.round(((rawL * rawW * rawH) / 6000) * 1000);
+      }
+
+      const billableItemGrams = Math.max(actualWeight, volumetricGrams);
+      totalWeightGrams += Math.round(billableItemGrams * qty);
+    });
+
+    if (!hasPhysicalItem) {
+      return {
+        totalWeightGrams: 0,
+        isLocalArea: false,
+        localAreaType: 'non_physical',
+        destinationId: '',
+        options: [
+          {
+            code: 'digital',
+            courier: 'digital',
+            service: 'Tanpa Pengiriman',
+            label: 'Tanpa Ongkos Kirim (Produk Non-Fisik / Digital - Rp 0)',
+            cost: 0,
+            etd: '-',
+            type: 'non_physical'
+          }
+        ],
+        rajaongkirStatus: { status: 'not_applicable', message: 'Produk tidak memerlukan pengiriman fisik.' }
+      };
+    }
+
+    const shipOptions = [];
+    if (pickupAllowed) {
+      shipOptions.push({
+        code: 'pickup',
+        courier: 'pickup',
+        service: 'Ambil di Toko',
+        label: 'Ambil Sendiri di Toko / Workshop (Gratis - Rp 0)',
+        cost: 0,
+        etd: 'Langsung',
+        type: 'pickup'
+      });
+    }
+
+    // Evaluasi kesesuaian area lokal (Desa / Kecamatan)
+    const sCountry = String(settings.store_country || 'Indonesia').trim();
+    const sProvince = String(settings.store_province || '').trim();
+    const sCity = String(settings.store_city || settings.city || settings.address_city || '').trim();
+    const sDistrict = cleanDistrictPrefix(settings.store_district || settings.district || settings.subdistrict || '');
+    const sVillage = cleanVillagePrefix(settings.store_village || settings.village || settings.kelurahan || settings.desa || '');
+
+    const bCountry = String(buyerLocation.country || 'Indonesia').trim();
+    const bProvince = String(buyerLocation.province || '').trim();
+    const bCity = String(buyerLocation.city || '').trim();
+    const bDistrict = cleanDistrictPrefix(buyerLocation.district || buyerLocation.subdistrict || '');
+    const bVillage = cleanVillagePrefix(buyerLocation.village || buyerLocation.kelurahan || buyerLocation.desa || '');
+
+    const sameCountry = normLocationToken(sCountry) === normLocationToken(bCountry);
+    const sameProvince = Boolean(sameCountry && sProvince && bProvince && normLocationToken(sProvince) === normLocationToken(bProvince));
+    const sameCity = Boolean(sameProvince && sCity && bCity && isSameCityName(sCity, bCity));
+    const sameDistrict = Boolean(sameCity && sDistrict && bDistrict && normLocationToken(sDistrict) === normLocationToken(bDistrict));
+    const sameVillage = Boolean(sameDistrict && sVillage && bVillage && normLocationToken(sVillage) === normLocationToken(bVillage));
+
+    let localAreaType = 'outside';
+    if (sameVillage) {
+      localAreaType = 'village';
+      if (localStoreAllowed) {
+        const fee = resolvedVillageFree ? 0 : resolvedVillageFee;
+        shipOptions.push({
+          code: 'local_village',
+          courier: 'local_store',
+          service: 'Kurir Toko (Area Satu Desa)',
+          label: fee === 0
+            ? 'Kurir Toko (Area Satu Desa - Gratis Rp 0)'
+            : `Kurir Toko (Area Satu Desa - ${formatIDR(fee)})`,
+          cost: fee,
+          etd: 'Same Day',
+          type: 'local'
+        });
+      }
+    } else if (sameDistrict) {
+      localAreaType = 'district';
+      if (localStoreAllowed) {
+        const fee = resolvedDistrictFree ? 0 : resolvedDistrictFee;
+        shipOptions.push({
+          code: 'local_district',
+          courier: 'local_store',
+          service: 'Kurir Toko (Area Satu Kecamatan)',
+          label: fee === 0
+            ? 'Kurir Toko (Area Satu Kecamatan - Gratis Rp 0)'
+            : `Kurir Toko (Area Satu Kecamatan - ${formatIDR(fee)})`,
+          cost: fee,
+          etd: 'Same Day',
+          type: 'local'
+        });
+      }
+    }
+
+    const isLocalArea = sameVillage || sameDistrict;
+    let rajaongkirStatus = { status: 'skipped', message: '' };
+
+    const roApiKey = String(settings.rajaongkir_api_key || '').trim();
+    const roOriginId = String(settings.rajaongkir_origin_id || '').trim();
+    const roBaseUrl = String(settings.rajaongkir_base_url || 'https://rajaongkir.komerce.id/api/v1').trim();
+    const roProxyUrl = String(settings.rajaongkir_proxy_url || '').trim();
+    const roCouriers = Array.isArray(settings.rajaongkir_couriers) && settings.rajaongkir_couriers.length > 0
+      ? settings.rajaongkir_couriers
+      : ['jne', 'jnt', 'sicepat', 'pos'];
+
+    const hasBuyerSearchSeed = Boolean(
+      String(buyerLocation.postal_code || '').trim() || bDistrict || bCity
+    );
+
+    if (expeditionAllowed && !isLocalArea) {
+      if (!roApiKey || !roOriginId) {
+        rajaongkirStatus = {
+          status: 'missing_config',
+          message: 'Tarif ekspedisi otomatis belum aktif (API Key atau Origin RajaOngkir belum disinkronkan di Pengaturan Admin).'
+        };
+      } else if (!destinationId && !hasBuyerSearchSeed) {
+        rajaongkirStatus = {
+          status: 'need_destination',
+          message: 'Lengkapi Kabupaten/Kota, Kecamatan, atau Kode Pos tujuan untuk menghitung ongkir ekspedisi.'
+        };
+      } else {
+        try {
+          // 1. Cari ID destinasi jika belum diberikan
+          if (!destinationId) {
+            const qPostal = String(buyerLocation.postal_code || '').trim();
+            const qDistrictCity = [bDistrict, bCity.replace(/^(kab\.?|kabupaten|kota)\s+/i, '').trim()].filter(Boolean).join(' ');
+            const qCityOnly = bCity.replace(/^(kab\.?|kabupaten|kota)\s+/i, '').trim();
+            const searchQuery = qPostal || qDistrictCity || qCityOnly;
+
+            const destUrl = buildRajaOngkirRequestUrl(
+              roBaseUrl,
+              roProxyUrl,
+              `destination/domestic-destination?search=${encodeURIComponent(searchQuery)}&limit=5`
+            );
+            const destRes = await fetch(destUrl, { method: 'GET', headers: { key: roApiKey } });
+            if (!destRes.ok) {
+              throw new Error(`HTTP ${destRes.status} saat mencari wilayah tujuan`);
+            }
+            const destJson = await destRes.json().catch(() => ({}));
+            const destList = Array.isArray(destJson?.data) ? destJson.data : (Array.isArray(destJson) ? destJson : []);
+            if (destList.length > 0) {
+              const vLower = bVillage.toLowerCase();
+              const dLower = bDistrict.toLowerCase();
+              const matched = destList.find(d => {
+                const lbl = String(d?.label || '').toLowerCase();
+                const sub = String(d?.subdistrict_name || '').toLowerCase();
+                const dist = String(d?.district_name || '').toLowerCase();
+                return (vLower && (sub.includes(vLower) || lbl.includes(vLower))) || (dLower && (dist.includes(dLower) || lbl.includes(dLower)));
+              }) || destList[0];
+              destinationId = String(matched.id || matched.subdistrict_id || matched.city_id || '').trim();
+            }
+          }
+
+          if (!destinationId) {
+            rajaongkirStatus = {
+              status: 'no_destination',
+              message: 'Wilayah tujuan belum ditemukan di RajaOngkir. Periksa ejaan Kota/Kecamatan/Kode Pos atau konfirmasi via WhatsApp.'
+            };
+          } else {
+            // 2. Hitung tarif domestic-cost
+            const costUrl = buildRajaOngkirRequestUrl(roBaseUrl, roProxyUrl, 'calculate/domestic-cost');
+            const params = new URLSearchParams({
+              origin: roOriginId,
+              destination: destinationId,
+              weight: String(Math.max(100, totalWeightGrams)),
+              courier: roCouriers.join(':')
+            });
+            const costRes = await fetch(costUrl, {
+              method: 'POST',
+              headers: {
+                key: roApiKey,
+                'Content-Type': 'application/x-www-form-urlencoded'
+              },
+              body: params.toString()
+            });
+            const costJson = await costRes.json().catch(() => ({}));
+            if (!costRes.ok) {
+              const errMsg = costJson?.meta?.message || costJson?.message || `HTTP ${costRes.status}`;
+              throw new Error(errMsg);
+            }
+
+            let parsedCosts = [];
+            if (Array.isArray(costJson?.data)) {
+              parsedCosts = costJson.data.map(item => ({
+                courierCode: String(item.code || item.courier || '').trim().toLowerCase(),
+                courierName: String(item.name || '').trim() || getCourierDisplayName(item.code),
+                service: String(item.service || '').trim(),
+                description: String(item.description || '').trim(),
+                cost: Math.max(0, parseInt(item.cost, 10) || 0),
+                etd: String(item.etd || '').trim()
+              }));
+            } else if (costJson?.rajaongkir && Array.isArray(costJson.rajaongkir.results)) {
+              costJson.rajaongkir.results.forEach(cour => {
+                const cCode = String(cour.code || '').toLowerCase();
+                const cName = String(cour.name || '').trim() || getCourierDisplayName(cCode);
+                (cour.costs || []).forEach(cItem => {
+                  const firstCost = Array.isArray(cItem.cost) ? cItem.cost[0] : cItem.cost;
+                  parsedCosts.push({
+                    courierCode: cCode,
+                    courierName: cName,
+                    service: String(cItem.service || '').trim(),
+                    description: String(cItem.description || '').trim(),
+                    cost: Math.max(0, parseInt(firstCost?.value ?? firstCost, 10) || 0),
+                    etd: String(firstCost?.etd || '').trim()
+                  });
+                });
+              });
+            }
+
+            parsedCosts
+              .filter(c => c.service)
+              .sort((a, b) => a.cost - b.cost)
+              .forEach(c => {
+                const displayCourier = getCourierDisplayName(c.courierCode || c.courierName);
+                const etdText = c.etd ? (c.etd.toLowerCase().includes('hari') ? c.etd : `${c.etd} hari`) : '';
+                shipOptions.push({
+                  code: `ro_${c.courierCode}_${c.service}`,
+                  courier: c.courierCode,
+                  service: `${displayCourier} ${c.service}`.trim(),
+                  label: `${displayCourier} ${c.service}${etdText ? ` (${etdText})` : ''} - ${formatIDR(c.cost)}`,
+                  cost: c.cost,
+                  etd: etdText || '-',
+                  type: 'rajaongkir'
+                });
+              });
+
+            if (parsedCosts.length > 0) {
+              rajaongkirStatus = {
+                status: 'ok',
+                message: `Menampilkan ${parsedCosts.length} layanan ekspedisi RajaOngkir.`
+              };
+            } else {
+              rajaongkirStatus = {
+                status: 'empty',
+                message: 'Tidak ada layanan ekspedisi tersedia untuk rute ini.'
+              };
+            }
+          }
+        } catch (err) {
+          rajaongkirStatus = {
+            status: 'error',
+            message: `Gagal memuat ongkir otomatis (${err?.message || 'CORS / Koneksi Offline'}). Anda tetap dapat mengirim pesanan untuk konfirmasi ongkir via WhatsApp.`
+          };
+        }
+      }
+    }
+
+    return {
+      totalWeightGrams,
+      isLocalArea,
+      localAreaType,
+      destinationId,
+      options: shipOptions,
+      rajaongkirStatus
+    };
+  }
+
   return {
     formatIDR,
     formatCurrency,
@@ -448,12 +1121,18 @@
     generateSlug,
     formatDateID,
     adjustColorBrightness,
+    getShippingLocationRow,
     formatDynamicSellerLocation,
-    sanitizeProductDescriptionHtml
+    sanitizeProductDescriptionHtml,
+    detectCurrentLocationFields,
+    buildRajaOngkirRequestUrl,
+    calculateCartShipping
   };
 }));
 
 if (typeof window !== 'undefined') {
+  window.getShippingLocationRow = (typeof Utils !== 'undefined' && Utils.getShippingLocationRow) ? Utils.getShippingLocationRow : null;
   window.formatDynamicSellerLocation = (typeof Utils !== 'undefined' && Utils.formatDynamicSellerLocation) ? Utils.formatDynamicSellerLocation : null;
   window.sanitizeProductDescriptionHtml = (typeof Utils !== 'undefined' && Utils.sanitizeProductDescriptionHtml) ? Utils.sanitizeProductDescriptionHtml : null;
+  window.calculateCartShipping = (typeof Utils !== 'undefined' && Utils.calculateCartShipping) ? Utils.calculateCartShipping : null;
 }

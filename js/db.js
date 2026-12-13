@@ -667,6 +667,29 @@ const DB = (() => {
     store_name: 'Songer Creative',
     store_tagline: 'Digital Printing & Percetakan Terpadu',
     store_address: 'Jl. Raya Percetakan Kreatif No. 88, Kota Anda',
+    store_country: 'Indonesia',
+    store_province: '',
+    store_city: '',
+    store_district: '',
+    store_village: '',
+    store_postal_code: '',
+    store_latitude: null,
+    store_longitude: null,
+    rajaongkir_province_id: '',
+    rajaongkir_city_id: '',
+    rajaongkir_subdistrict_id: '',
+    rajaongkir_api_key: '',
+    rajaongkir_base_url: 'https://rajaongkir.komerce.id/api/v1',
+    rajaongkir_proxy_url: '',
+    rajaongkir_origin_id: '',
+    rajaongkir_origin_label: '',
+    rajaongkir_couriers: ['jne', 'jnt', 'sicepat', 'pos'],
+    default_local_shipping: {
+      local_village_free: true,
+      local_village_fee: '',
+      local_district_free: false,
+      local_district_fee: ''
+    },
     store_phone: '0888-5844-380',
     primary_color: '#33b589',
     primary_hover_color: '#28916d',
@@ -846,7 +869,10 @@ const DB = (() => {
       { id: 'sec_hero', type: 'hero', title: 'Hero Banner', is_core: true, enabled: true },
       { id: 'sec_cat', type: 'category', title: 'Navigasi Kategori', is_core: true, enabled: true },
       { id: 'sec_products', type: 'products_standard', title: 'Katalog Produk Utama', is_core: true, enabled: true }
-    ]
+    ],
+
+    // Integrasi Layanan AI & Eksternal
+    gemini_api_key: ''
   };
 
   const DEFAULT_PROMOS = {
@@ -2082,6 +2108,56 @@ const DB = (() => {
           shadow: s.hero_cta_shadow || 'md'
         };
       }
+      if (typeof s.gemini_api_key !== 'string') {
+        s.gemini_api_key = '';
+      }
+      if (typeof s.store_country !== 'string' || !s.store_country.trim()) {
+        s.store_country = 'Indonesia';
+      }
+      ['store_province', 'store_city', 'store_district', 'store_village', 'store_postal_code', 'rajaongkir_province_id', 'rajaongkir_city_id', 'rajaongkir_subdistrict_id', 'rajaongkir_api_key', 'rajaongkir_proxy_url', 'rajaongkir_origin_id', 'rajaongkir_origin_label'].forEach(k => {
+        if (typeof s[k] !== 'string') s[k] = s[k] ? String(s[k]).trim() : '';
+      });
+      if (typeof s.rajaongkir_base_url !== 'string' || !s.rajaongkir_base_url.trim()) {
+        s.rajaongkir_base_url = 'https://rajaongkir.komerce.id/api/v1';
+      } else {
+        s.rajaongkir_base_url = s.rajaongkir_base_url.trim();
+      }
+      if (!Array.isArray(s.rajaongkir_couriers)) {
+        s.rajaongkir_couriers = ['jne', 'jnt', 'sicepat', 'pos'];
+      } else {
+        s.rajaongkir_couriers = Array.from(new Set(s.rajaongkir_couriers.map(c => String(c || '').trim().toLowerCase()).filter(Boolean)));
+      }
+      ['store_latitude', 'store_longitude'].forEach(k => {
+        const v = s[k];
+        if (v === '' || v === null || v === undefined) {
+          s[k] = null;
+        } else {
+          const n = Number(v);
+          s[k] = Number.isFinite(n) ? n : null;
+        }
+      });
+      if (!s.default_local_shipping || typeof s.default_local_shipping !== 'object') {
+        let legacyLocal = null;
+        try {
+          if (typeof localStorage !== 'undefined') {
+            const rawLegacy = localStorage.getItem('store_default_local_shipping');
+            if (rawLegacy) legacyLocal = JSON.parse(rawLegacy);
+          }
+        } catch (_) { }
+        s.default_local_shipping = {
+          local_village_free: legacyLocal ? Boolean(legacyLocal.local_village_free) : true,
+          local_village_fee: legacyLocal ? (legacyLocal.local_village_fee ?? '') : '',
+          local_district_free: legacyLocal ? Boolean(legacyLocal.local_district_free) : false,
+          local_district_fee: legacyLocal ? (legacyLocal.local_district_fee ?? '') : ''
+        };
+      } else {
+        s.default_local_shipping = {
+          local_village_free: s.default_local_shipping.local_village_free !== false,
+          local_village_fee: s.default_local_shipping.local_village_fee ?? '',
+          local_district_free: Boolean(s.default_local_shipping.local_district_free),
+          local_district_fee: s.default_local_shipping.local_district_fee ?? ''
+        };
+      }
       return normalizeSettingsCardVariants(s);
     },
     saveSettings(newSettings) {
@@ -2130,6 +2206,52 @@ const DB = (() => {
         if (typeof Utils !== 'undefined' && Utils.adjustColorBrightness) {
           updated.secondary_hover_color = Utils.adjustColorBrightness(newSettings.secondary_color, -15);
         }
+      }
+      if (newSettings && Object.prototype.hasOwnProperty.call(newSettings, 'gemini_api_key')) {
+        updated.gemini_api_key = String(newSettings.gemini_api_key || '').trim();
+      } else if (typeof updated.gemini_api_key !== 'string') {
+        updated.gemini_api_key = '';
+      }
+      ['store_country', 'store_province', 'store_city', 'store_district', 'store_village', 'store_postal_code', 'rajaongkir_province_id', 'rajaongkir_city_id', 'rajaongkir_subdistrict_id', 'rajaongkir_api_key', 'rajaongkir_proxy_url', 'rajaongkir_origin_id', 'rajaongkir_origin_label'].forEach(k => {
+        if (newSettings && Object.prototype.hasOwnProperty.call(newSettings, k)) {
+          updated[k] = String(newSettings[k] || '').trim();
+        } else if (typeof updated[k] !== 'string') {
+          updated[k] = '';
+        }
+      });
+      if (newSettings && Object.prototype.hasOwnProperty.call(newSettings, 'rajaongkir_base_url')) {
+        updated.rajaongkir_base_url = String(newSettings.rajaongkir_base_url || '').trim() || 'https://rajaongkir.komerce.id/api/v1';
+      } else if (typeof updated.rajaongkir_base_url !== 'string' || !updated.rajaongkir_base_url.trim()) {
+        updated.rajaongkir_base_url = 'https://rajaongkir.komerce.id/api/v1';
+      }
+      if (newSettings && Object.prototype.hasOwnProperty.call(newSettings, 'rajaongkir_couriers')) {
+        updated.rajaongkir_couriers = Array.isArray(newSettings.rajaongkir_couriers)
+          ? Array.from(new Set(newSettings.rajaongkir_couriers.map(c => String(c || '').trim().toLowerCase()).filter(Boolean)))
+          : ['jne', 'jnt', 'sicepat', 'pos'];
+      } else if (!Array.isArray(updated.rajaongkir_couriers)) {
+        updated.rajaongkir_couriers = ['jne', 'jnt', 'sicepat', 'pos'];
+      }
+      if (!updated.store_country) updated.store_country = 'Indonesia';
+      ['store_latitude', 'store_longitude'].forEach(k => {
+        if (newSettings && Object.prototype.hasOwnProperty.call(newSettings, k)) {
+          const v = newSettings[k];
+          if (v === '' || v === null || v === undefined) {
+            updated[k] = null;
+          } else {
+            const n = Number(v);
+            updated[k] = Number.isFinite(n) ? n : null;
+          }
+        } else if (updated[k] === undefined || updated[k] === '') {
+          updated[k] = null;
+        }
+      });
+      if (newSettings && newSettings.default_local_shipping && typeof newSettings.default_local_shipping === 'object') {
+        updated.default_local_shipping = {
+          local_village_free: newSettings.default_local_shipping.local_village_free !== false,
+          local_village_fee: newSettings.default_local_shipping.local_village_fee ?? '',
+          local_district_free: Boolean(newSettings.default_local_shipping.local_district_free),
+          local_district_fee: newSettings.default_local_shipping.local_district_fee ?? ''
+        };
       }
       normalizeSettingsCardVariants(updated);
       setTable(STORAGE_KEYS.SETTINGS, updated);
@@ -2926,6 +3048,7 @@ const DB = (() => {
         },
         custom_specs: Array.isArray(productData.custom_specs) ? productData.custom_specs : [],
         size_guide: productData.size_guide || null,
+        condition: productData.condition ? String(productData.condition).trim() : '',
         brand: productData.brand ? productData.brand.trim() : '',
         sku: productData.sku ? String(productData.sku).trim() : '',
         barcode: productData.barcode ? String(productData.barcode).trim() : '',
@@ -3161,6 +3284,7 @@ const DB = (() => {
         }),
         custom_specs: Array.isArray(productData.custom_specs) ? productData.custom_specs : (products[index].custom_specs || []),
         size_guide: productData.size_guide !== undefined ? productData.size_guide : (products[index].size_guide || null),
+        condition: productData.condition !== undefined ? String(productData.condition).trim() : (products[index].condition || ''),
         brand: productData.brand !== undefined ? productData.brand.trim() : (products[index].brand || ''),
         sku: productData.sku !== undefined ? String(productData.sku).trim() : (products[index].sku || ''),
         barcode: productData.barcode !== undefined ? String(productData.barcode).trim() : (products[index].barcode || ''),

@@ -1270,11 +1270,21 @@ const BuyerStore = (() => {
     const phoneEl = document.getElementById('cart-cust-phone');
     const emailEl = document.getElementById('cart-cust-email');
     const addrEl = document.getElementById('cart-cust-address');
+    const provEl = document.getElementById('cart-buyer-province');
+    const cityEl = document.getElementById('cart-buyer-city');
+    const distEl = document.getElementById('cart-buyer-district');
+    const villEl = document.getElementById('cart-buyer-village');
+    const postEl = document.getElementById('cart-buyer-postal-code');
 
     if (nameEl && customer.name && !nameEl.value) nameEl.value = customer.name;
     if (phoneEl && customer.phone && !phoneEl.value) phoneEl.value = customer.phone;
     if (emailEl && customer.email && !emailEl.value) emailEl.value = customer.email;
     if (addrEl && customer.address && !addrEl.value) addrEl.value = customer.address;
+    if (provEl && customer.province && !provEl.value) provEl.value = customer.province;
+    if (cityEl && customer.city && !cityEl.value) cityEl.value = customer.city;
+    if (distEl && (customer.district || customer.subdistrict) && !distEl.value) distEl.value = customer.district || customer.subdistrict;
+    if (villEl && (customer.village || customer.kelurahan || customer.desa) && !villEl.value) villEl.value = customer.village || customer.kelurahan || customer.desa;
+    if (postEl && customer.postal_code && !postEl.value) postEl.value = customer.postal_code;
   }
 
   function initNavbarLogin() {
@@ -4745,12 +4755,24 @@ const BuyerStore = (() => {
     const finalPrice = effDiscount.has_discount ? effDiscount.discounted_price : startingPrice;
     const materialName = (prod.materials && prod.materials[0]) ? prod.materials[0].name : 'Standar';
 
+    const rawShipWeight = parseFloat(prod.shipping_config?.weight);
+    const itemWeight = (!isNaN(rawShipWeight) && rawShipWeight > 0) ? rawShipWeight : 100;
+
     const cartItem = {
       id: DB.generateUUID(),
       productId: prod.id,
       productName: prod.name,
       orderCategory: prod.order_category || 'Ctk',
       priceType: prod.price_type,
+      product_type: prod.product_type || 'physical',
+      has_shipping: prod.has_shipping !== undefined ? Boolean(prod.has_shipping) : (prod.product_type !== 'non_physical'),
+      weight: prod.product_type === 'non_physical' ? 0 : itemWeight,
+      dimensions: {
+        length: prod.shipping_config?.length || '',
+        width: prod.shipping_config?.width || '',
+        height: prod.shipping_config?.height || ''
+      },
+      shipping_config: prod.shipping_config ? JSON.parse(JSON.stringify(prod.shipping_config)) : null,
       unitPrice: finalPrice,
       qty: prod.min_order || 1,
       subtotal: finalPrice * (prod.min_order || 1),
@@ -4854,20 +4876,287 @@ const BuyerStore = (() => {
     if (oldFloating) oldFloating.remove();
   }
 
+  let cartShippingState = {
+    totalWeightGrams: 0,
+    isLocalArea: false,
+    localAreaType: 'outside',
+    destinationId: '',
+    options: [],
+    selectedCode: 'pickup',
+    selectedOption: null,
+    shippingCost: 0,
+    userSelectedCourier: false,
+    lastBuyerLocKey: ''
+  };
+  let cartShippingDebounceTimer = null;
+
+  function getCartBuyerLocationFromDOM() {
+    return {
+      country: 'Indonesia',
+      province: (document.getElementById('cart-buyer-province')?.value || '').trim(),
+      city: (document.getElementById('cart-buyer-city')?.value || '').trim(),
+      district: (document.getElementById('cart-buyer-district')?.value || '').trim(),
+      village: (document.getElementById('cart-buyer-village')?.value || '').trim(),
+      postal_code: (document.getElementById('cart-buyer-postal-code')?.value || '').trim(),
+      street_address: (document.getElementById('cart-cust-address')?.value || '').trim()
+    };
+  }
+
+  function updateCartTotalsSummary() {
+    const subtotalEl = document.getElementById('cart-drawer-subtotal');
+    const shipCostEl = document.getElementById('cart-drawer-shipping-cost');
+    const discountRow = document.getElementById('cart-drawer-discount-row');
+    const discountAmtEl = document.getElementById('cart-drawer-discount-amount');
+    const totalEl = document.getElementById('cart-drawer-grand-total');
+    const weightEl = document.getElementById('cart-drawer-total-weight');
+
+    const subtotal = cart.reduce((acc, it) => acc + (Number(it.subtotal) || 0), 0);
+    const discount = appliedVoucher ? (Number(appliedVoucher.discountAmount) || 0) : 0;
+    const shipCost = cart.length > 0 ? (Number(cartShippingState.shippingCost) || 0) : 0;
+    const grandTotal = Math.max(0, subtotal - discount) + shipCost;
+
+    if (subtotalEl) subtotalEl.textContent = formatIDR(subtotal);
+    if (shipCostEl) shipCostEl.textContent = formatIDR(shipCost);
+    if (discountRow && discountAmtEl) {
+      if (appliedVoucher && discount > 0) {
+        discountAmtEl.textContent = `-${formatIDR(discount)}`;
+        discountRow.classList.remove('hidden');
+      } else {
+        discountRow.classList.add('hidden');
+      }
+    }
+    if (weightEl) {
+      const w = Number(cartShippingState.totalWeightGrams) || 0;
+      weightEl.textContent = w >= 1000 ? `${(w / 1000).toFixed(2).replace(/\.00$/, '')} kg (${w} gr)` : `${w} gr`;
+    }
+    if (totalEl) totalEl.textContent = formatIDR(grandTotal);
+  }
+
+  async function refreshCartShippingCalculation() {
+    const courierSelect = document.getElementById('cart-shipping-courier');
+    const statusEl = document.getElementById('cart-shipping-calc-status');
+
+    if (cart.length === 0) {
+      cartShippingState = {
+        totalWeightGrams: 0,
+        isLocalArea: false,
+        localAreaType: 'outside',
+        destinationId: '',
+        options: [],
+        selectedCode: 'pickup',
+        selectedOption: null,
+        shippingCost: 0
+      };
+      if (courierSelect) {
+        courierSelect.innerHTML = '<option value="pickup" data-cost="0">Ambil Sendiri di Toko / Workshop (Gratis - Rp 0)</option>';
+      }
+      if (statusEl) statusEl.classList.add('hidden');
+      updateCartTotalsSummary();
+      return;
+    }
+
+    if (typeof Utils === 'undefined' || typeof Utils.calculateCartShipping !== 'function') {
+      updateCartTotalsSummary();
+      return;
+    }
+
+    const buyerLoc = getCartBuyerLocationFromDOM();
+    const curLocKey = JSON.stringify({
+      p: buyerLoc.province,
+      c: buyerLoc.city,
+      d: buyerLoc.district,
+      v: buyerLoc.village,
+      z: buyerLoc.postal_code
+    });
+    if (curLocKey !== cartShippingState.lastBuyerLocKey) {
+      cartShippingState.lastBuyerLocKey = curLocKey;
+    }
+    const settings = (typeof DB !== 'undefined' && DB.getSettings) ? DB.getSettings() : {};
+
+    if (statusEl) {
+      statusEl.className = 'text-[11px] rounded-xl p-2.5 border bg-slate-50 border-slate-200 text-slate-600 leading-relaxed';
+      statusEl.textContent = 'Menghitung berat & opsi pengiriman...';
+      statusEl.classList.remove('hidden');
+    }
+
+    try {
+      const res = await Utils.calculateCartShipping({
+        items: cart,
+        buyerLocation: buyerLoc,
+        settings,
+        destinationId: cartShippingState.destinationId
+      });
+
+      const opts = Array.isArray(res.options) ? res.options : [];
+      const prevCode = courierSelect ? courierSelect.value : cartShippingState.selectedCode;
+
+      let chosen = cartShippingState.userSelectedCourier ? opts.find(o => o.code === prevCode) : null;
+      if (!chosen) {
+        if (res.isLocalArea) {
+          chosen = opts.find(o => o.type === 'local') || opts[0];
+        } else {
+          chosen = opts.find(o => o.type === 'rajaongkir') || opts[0];
+        }
+      }
+
+      cartShippingState.totalWeightGrams = res.totalWeightGrams || 0;
+      cartShippingState.isLocalArea = Boolean(res.isLocalArea);
+      cartShippingState.localAreaType = res.localAreaType || 'outside';
+      cartShippingState.destinationId = res.destinationId || '';
+      cartShippingState.options = opts;
+      cartShippingState.selectedCode = chosen ? chosen.code : 'pickup';
+      cartShippingState.selectedOption = chosen || null;
+      cartShippingState.shippingCost = chosen ? (Number(chosen.cost) || 0) : 0;
+
+      if (courierSelect) {
+        courierSelect.innerHTML = opts.map(opt => `
+          <option value="${escapeHtml(opt.code)}" data-cost="${Number(opt.cost) || 0}" ${chosen && opt.code === chosen.code ? 'selected' : ''}>
+            ${escapeHtml(opt.label)}
+          </option>
+        `).join('');
+      }
+
+      if (statusEl) {
+        const roSt = res.rajaongkirStatus || {};
+        if (res.isLocalArea) {
+          statusEl.className = 'text-[11px] rounded-xl p-2.5 border bg-emerald-50 border-emerald-200 text-emerald-800 leading-relaxed';
+          statusEl.textContent = res.localAreaType === 'village'
+            ? 'Wilayah Anda berada dalam area Satu Desa dengan toko. Layanan Kurir Toko lokal tersedia.'
+            : 'Wilayah Anda berada dalam area Satu Kecamatan dengan toko. Layanan Kurir Toko lokal tersedia.';
+          statusEl.classList.remove('hidden');
+        } else if (roSt.status === 'ok') {
+          statusEl.className = 'text-[11px] rounded-xl p-2.5 border bg-emerald-50 border-emerald-200 text-emerald-800 leading-relaxed';
+          statusEl.textContent = roSt.message;
+          statusEl.classList.remove('hidden');
+        } else if (roSt.status === 'missing_config' || roSt.status === 'need_destination' || roSt.status === 'no_destination') {
+          statusEl.className = 'text-[11px] rounded-xl p-2.5 border bg-slate-50 border-slate-200 text-slate-600 leading-relaxed';
+          statusEl.textContent = roSt.message;
+          statusEl.classList.remove('hidden');
+        } else if (roSt.status === 'error') {
+          statusEl.className = 'text-[11px] rounded-xl p-2.5 border bg-amber-50 border-amber-200 text-amber-800 leading-relaxed';
+          statusEl.textContent = roSt.message;
+          statusEl.classList.remove('hidden');
+        } else {
+          statusEl.classList.add('hidden');
+        }
+      }
+    } catch (_) {
+      if (statusEl) statusEl.classList.add('hidden');
+    }
+
+    updateCartTotalsSummary();
+  }
+
+  function bindCartShippingEventsOnce() {
+    if (window._buyerCartShippingBound) return;
+    window._buyerCartShippingBound = true;
+
+    const btnDetect = document.getElementById('btn-detect-buyer-location');
+    const gpsNotice = document.getElementById('buyer-location-gps-notice');
+    const gpsError = document.getElementById('buyer-location-gps-error');
+
+    if (btnDetect) {
+      btnDetect.addEventListener('click', async () => {
+        if (typeof Utils === 'undefined' || typeof Utils.detectCurrentLocationFields !== 'function') {
+          return;
+        }
+        const origHtml = btnDetect.innerHTML;
+        btnDetect.disabled = true;
+        btnDetect.classList.add('opacity-60', 'cursor-wait');
+        btnDetect.innerHTML = '<i class="bi bi-arrow-repeat animate-spin text-xs"></i><span>Mendeteksi lokasi...</span>';
+        if (gpsNotice) gpsNotice.classList.add('hidden');
+        if (gpsError) gpsError.classList.add('hidden');
+
+        try {
+          const loc = await Utils.detectCurrentLocationFields();
+          const setVal = (id, val) => {
+            const el = document.getElementById(id);
+            if (el && val !== undefined && val !== null && String(val).trim() !== '') {
+              el.value = String(val).trim();
+            }
+          };
+          setVal('cart-buyer-province', loc.province);
+          setVal('cart-buyer-city', loc.city);
+          setVal('cart-buyer-district', loc.district);
+          setVal('cart-buyer-village', loc.village);
+          setVal('cart-buyer-postal-code', loc.postal_code);
+          if (loc.street_address) {
+            setVal('cart-cust-address', loc.street_address);
+          }
+          cartShippingState.destinationId = '';
+          cartShippingState.userSelectedCourier = false;
+          if (gpsNotice) gpsNotice.classList.remove('hidden');
+          await refreshCartShippingCalculation();
+        } catch (err) {
+          const errMsg = (err && err.message) ? err.message : 'Gagal mendeteksi lokasi perangkat.';
+          if (gpsError) {
+            gpsError.textContent = errMsg;
+            gpsError.classList.remove('hidden');
+          }
+        } finally {
+          btnDetect.disabled = false;
+          btnDetect.classList.remove('opacity-60', 'cursor-wait');
+          btnDetect.innerHTML = origHtml;
+        }
+      });
+    }
+
+    ['cart-buyer-province', 'cart-buyer-city', 'cart-buyer-district', 'cart-buyer-village', 'cart-buyer-postal-code'].forEach(id => {
+      const inp = document.getElementById(id);
+      if (!inp) return;
+      const triggerIfLocChanged = (immediate = false) => {
+        const cur = getCartBuyerLocationFromDOM();
+        const nextKey = JSON.stringify({ p: cur.province, c: cur.city, d: cur.district, v: cur.village, z: cur.postal_code });
+        if (nextKey === cartShippingState.lastBuyerLocKey) return;
+        cartShippingState.destinationId = '';
+        cartShippingState.userSelectedCourier = false;
+        if (cartShippingDebounceTimer) clearTimeout(cartShippingDebounceTimer);
+        if (immediate) {
+          refreshCartShippingCalculation();
+        } else {
+          cartShippingDebounceTimer = setTimeout(() => {
+            refreshCartShippingCalculation();
+          }, 350);
+        }
+      };
+      inp.addEventListener('input', () => triggerIfLocChanged(false));
+      inp.addEventListener('change', () => triggerIfLocChanged(true));
+    });
+
+    const courierSelect = document.getElementById('cart-shipping-courier');
+    if (courierSelect) {
+      courierSelect.addEventListener('change', () => {
+        const val = courierSelect.value;
+        const found = cartShippingState.options.find(o => o.code === val);
+        const selOpt = courierSelect.options[courierSelect.selectedIndex];
+        const fallbackCost = selOpt ? (parseInt(selOpt.getAttribute('data-cost'), 10) || 0) : 0;
+        cartShippingState.userSelectedCourier = true;
+        cartShippingState.selectedCode = val;
+        cartShippingState.selectedOption = found || {
+          code: val,
+          label: selOpt ? selOpt.textContent.trim() : val,
+          cost: fallbackCost
+        };
+        cartShippingState.shippingCost = found ? (Number(found.cost) || 0) : fallbackCost;
+        updateCartTotalsSummary();
+      });
+    }
+  }
+
   function openCartDrawer() {
     const drawer = document.getElementById('drawer-buyer-cart');
     if (drawer) {
+      bindCartShippingEventsOnce();
       drawer.classList.remove('hidden');
-      renderCartDrawerContent();
 
-      // Auto-fill nama dan nomor telepon pemesan jika sudah login akun Google
+      // Auto-fill data & wilayah pemesan jika sudah login akun pembeli
       const customer = DB.getActiveCustomer();
       if (customer) {
-        const custNameInput = document.getElementById('cart-cust-name');
-        const custPhoneInput = document.getElementById('cart-cust-phone');
-        if (custNameInput && !custNameInput.value) custNameInput.value = customer.name;
-        if (custPhoneInput && !custPhoneInput.value && customer.phone) custPhoneInput.value = customer.phone;
+        prefillCustomerIntoCart(customer);
       }
+
+      renderCartDrawerContent();
+      refreshCartShippingCalculation();
 
       if (window.lucide) window.lucide.createIcons();
     }
@@ -4947,11 +5236,8 @@ const BuyerStore = (() => {
       </div>
     `;
 
-    // Kalkulasi Grand Total dengan Diskon Voucher
-    const discount = appliedVoucher ? appliedVoucher.discountAmount : 0;
-    const grandTotal = Math.max(0, subtotal - discount);
-
-    if (totalEl) totalEl.textContent = formatIDR(grandTotal);
+    // Kalkulasi Grand Total dengan Diskon Voucher + Ongkos Kirim
+    updateCartTotalsSummary();
 
     // Bind remove item
     document.querySelectorAll('.btn-remove-cart-item').forEach(btn => {
@@ -4960,6 +5246,7 @@ const BuyerStore = (() => {
         cart = cart.filter(c => c.id !== id);
         saveCart();
         renderCartDrawerContent();
+        refreshCartShippingCalculation();
         updateCartBadge();
       });
     });
@@ -5007,6 +5294,15 @@ const BuyerStore = (() => {
 
     const custName = (document.getElementById('cart-cust-name')?.value || '').trim();
     const custPhone = (document.getElementById('cart-cust-phone')?.value || '').trim();
+    const buyerLoc = getCartBuyerLocationFromDOM();
+    const courierSelect = document.getElementById('cart-shipping-courier');
+    const selectedOptObj = cartShippingState.selectedOption || (courierSelect && courierSelect.selectedIndex >= 0
+      ? {
+          code: courierSelect.value,
+          label: courierSelect.options[courierSelect.selectedIndex].textContent.trim(),
+          cost: parseInt(courierSelect.options[courierSelect.selectedIndex].getAttribute('data-cost'), 10) || 0
+        }
+      : { code: 'pickup', label: 'Ambil Sendiri di Toko (Gratis - Rp 0)', cost: 0 });
 
     if (!custName) {
       alert('Mohon lengkapi Nama Lengkap Pemesan.');
@@ -5015,16 +5311,30 @@ const BuyerStore = (() => {
     }
 
     const settings = DB.getSettings();
-    const phone = '628885844380';
+    const rawWaPhone = String(settings.store_phone || '628885844380').replace(/\D/g, '');
+    const phone = rawWaPhone.startsWith('0') ? ('62' + rawWaPhone.slice(1)) : (rawWaPhone || '628885844380');
 
-    let subtotal = cart.reduce((acc, it) => acc + it.subtotal, 0);
-    let discount = appliedVoucher ? appliedVoucher.discountAmount : 0;
-    let grandTotal = Math.max(0, subtotal - discount);
+    const subtotal = cart.reduce((acc, it) => acc + it.subtotal, 0);
+    const discount = appliedVoucher ? appliedVoucher.discountAmount : 0;
+    const shippingCost = Number(selectedOptObj.cost) || 0;
+    const totalWeightGrams = Number(cartShippingState.totalWeightGrams) || 0;
+    const grandTotal = Math.max(0, subtotal - discount) + shippingCost;
+
+    const regionSummary = [
+      buyerLoc.village ? `Desa/Kel. ${buyerLoc.village}` : '',
+      buyerLoc.district ? `Kec. ${buyerLoc.district}` : '',
+      buyerLoc.city,
+      buyerLoc.province,
+      buyerLoc.postal_code
+    ].filter(Boolean).join(', ');
+    const fullAddressLine = [buyerLoc.street_address, regionSummary].filter(Boolean).join(' — ');
 
     let msg = `Halo *${settings.store_name}*, saya ingin konfirmasi pesanan dari Toko Online:\n\n`;
     msg += `*Data Pemesan:*\n`;
     msg += `• Nama: ${custName}\n`;
     if (custPhone) msg += `• WhatsApp: ${custPhone}\n`;
+    if (buyerLoc.street_address) msg += `• Alamat Lengkap: ${buyerLoc.street_address}\n`;
+    if (regionSummary) msg += `• Wilayah Tujuan: ${regionSummary}\n`;
     msg += `\n*Daftar Pesanan:*\n`;
 
     cart.forEach((item, idx) => {
@@ -5033,18 +5343,32 @@ const BuyerStore = (() => {
       msg += `   • Qty: ${item.qty} pcs x ${formatIDR(item.unitPrice)} = ${formatIDR(item.subtotal)}\n\n`;
     });
 
+    msg += `*Pengiriman:*\n`;
+    msg += `• Kurir / Layanan: ${selectedOptObj.label}\n`;
+    if (totalWeightGrams > 0) msg += `• Total Berat: ${totalWeightGrams} gr\n`;
+    msg += `• Ongkos Kirim: ${formatIDR(shippingCost)}\n\n`;
+
+    msg += `*Subtotal Produk:* ${formatIDR(subtotal)}\n`;
     if (appliedVoucher) {
-      msg += `*Subtotal:* ${formatIDR(subtotal)}\n`;
       msg += `*Voucher [${appliedVoucher.voucher.code}]:* -${formatIDR(discount)}\n`;
     }
-    msg += `*Total Tagihan:* ${formatIDR(grandTotal)}\n\n`;
+    msg += `*Total Bayar:* ${formatIDR(grandTotal)}\n\n`;
     msg += `Mohon segera diproses dan informasikan rekening pembayaran. Terima kasih!`;
 
-    // 1. Simpan nama pelanggan di local storage untuk fitur Personalized Greeting
+    // 1. Simpan nama & wilayah pelanggan di local storage
     localStorage.setItem('pos_last_customer_name', custName);
     try {
       const tenantId = DB.getCurrentTenant ? DB.getCurrentTenant().id : 'songer-creative-01';
-      localStorage.setItem(`pos_active_customer_${tenantId}`, JSON.stringify({ name: custName, phone: custPhone }));
+      localStorage.setItem(`pos_active_customer_${tenantId}`, JSON.stringify({
+        name: custName,
+        phone: custPhone,
+        address: buyerLoc.street_address || '',
+        province: buyerLoc.province || '',
+        city: buyerLoc.city || '',
+        district: buyerLoc.district || '',
+        village: buyerLoc.village || '',
+        postal_code: buyerLoc.postal_code || ''
+      }));
     } catch (e) { }
 
     // 2. Simpan order ke state Database lokal dengan kalkulasi HPP riil
@@ -5103,11 +5427,15 @@ const BuyerStore = (() => {
         invoice_number: invoiceNum, // Match DB expected field
         customer_name: custName,
         customer_phone: custPhone || '-',
+        customer_address: fullAddressLine || '-',
         channel: 'WEB_WA', // Matches ordersChannelFilter
         status: 'PENDING', // Standardized status
         payment_method: 'WhatsApp / Transfer',
         items: orderItems,
         subtotal: subtotal,
+        shipping_cost: shippingCost,
+        shipping_courier: selectedOptObj.label,
+        shipping_weight: totalWeightGrams,
         total_hpp: totalHpp,
         discount: discount,
         total: grandTotal,
@@ -5124,6 +5452,8 @@ const BuyerStore = (() => {
     if (drawer) drawer.classList.add('hidden');
 
     const waUrl = `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
+    window.__lastWhatsAppCheckoutMessage = msg;
+    window.__lastWhatsAppCheckoutUrl = waUrl;
     window.open(waUrl, '_blank');
   }
 
@@ -5305,6 +5635,7 @@ const BuyerStore = (() => {
     if (btnOpenCart) btnOpenCart.addEventListener('click', openCartDrawer);
     if (btnCloseCart) btnCloseCart.addEventListener('click', closeCartDrawer);
     if (btnCheckoutWaCart) btnCheckoutWaCart.addEventListener('click', checkoutWhatsAppCart);
+    bindCartShippingEventsOnce();
 
     // Smooth scroll for Hero CTA 1 (Katalog)
     document.addEventListener('click', (e) => {

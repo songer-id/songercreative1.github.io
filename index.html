@@ -86,8 +86,8 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
 
   <!-- Custom Stylesheet (Relative Path) -->
-  <link rel="stylesheet" href="css/style.css?v=202612110457">
-  <link rel="stylesheet" href="css/storefront.css?v=202612110457">
+  <link rel="stylesheet" href="css/style.css?v=202612131400">
+  <link rel="stylesheet" href="css/storefront.css?v=202612131400">
 </head>
 
 <body
@@ -322,59 +322,90 @@
        DRAWER: KERANJANG BELANJA PEMBELI (CART DRAWER)
        ======================================================================== -->
   <div id="drawer-buyer-cart" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden flex justify-end">
-    <div class="bg-white w-full max-w-md h-full shadow-2xl flex flex-col p-6 animate-slide-in justify-between">
+    <div class="bg-white w-full max-w-md h-full shadow-2xl flex flex-col animate-slide-in overflow-hidden">
 
-      <div>
-        <div class="flex items-center justify-between pb-4 border-b border-slate-200">
-          <div class="flex items-center gap-2">
-            <i data-lucide="shopping-cart" class="w-5 h-5 text-emerald-600"></i>
-            <h3 class="font-extrabold text-base text-slate-900">Keranjang Belanja</h3>
-          </div>
-          <button type="button" id="btn-close-cart-drawer"
-            class="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100 transition">
-            <i data-lucide="x" class="w-5 h-5"></i>
-          </button>
+      <div class="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between shrink-0 bg-white">
+        <div class="flex items-center gap-2">
+          <i data-lucide="shopping-cart" class="w-5 h-5 text-emerald-600"></i>
+          <h3 class="font-extrabold text-base text-slate-900">Keranjang Belanja</h3>
         </div>
-
-        <!-- Cart Items List -->
-        <div id="cart-drawer-body" class="space-y-3 py-4 max-h-[48vh] overflow-y-auto pr-1"></div>
+        <button type="button" id="btn-close-cart-drawer"
+          class="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100 transition cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
       </div>
 
-      <!-- Checkout Footer -->
-      <div class="pt-3 border-t border-slate-200 space-y-3">
-        <!-- Customer Details (Validated Guest / Account) -->
-        <div class="space-y-2">
-          <div class="flex items-center justify-between">
-            <label class="block text-xs font-bold text-slate-700">Data Pemesan:</label>
+      <!-- Scrollable Cart Items + Buyer Data & Shipping Location -->
+      <div id="cart-drawer-scrollable" class="flex-1 overflow-y-auto px-4 sm:px-5 py-3 space-y-4">
+        <!-- Cart Items List -->
+        <div id="cart-drawer-body" class="space-y-3"></div>
+
+        <!-- Customer Details & Shipping Address -->
+        <div class="pt-3 border-t border-slate-200 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <label class="block text-xs font-bold text-slate-800">Data Pemesan &amp; Tujuan Pengiriman:</label>
             <span
-              class="text-[10px] text-emerald-600 font-bold bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+              class="text-[10px] text-emerald-600 font-bold bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200 shrink-0">
               Guest Checkout Aktif
             </span>
           </div>
+
           <input type="text" id="cart-cust-name" placeholder="Nama Lengkap Pemesan *" required
-            class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:border-emerald-500 font-medium" />
-          <input type="tel" id="cart-cust-phone" placeholder="Nomor WhatsApp (Aktif) *" required
-            class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:border-emerald-500 font-medium" />
-          <div class="grid grid-cols-2 gap-2">
+            class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm outline-none focus:border-emerald-500 font-medium text-slate-900 bg-white" />
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input type="tel" id="cart-cust-phone" placeholder="Nomor WhatsApp (Aktif) *" required
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm outline-none focus:border-emerald-500 font-medium text-slate-900 bg-white" />
             <input type="email" id="cart-cust-email" placeholder="Email (Opsional)"
-              class="w-full px-3 py-1.5 rounded-xl border border-slate-300 text-xs outline-none focus:border-emerald-500 font-medium" />
-            <input type="text" id="cart-cust-address" placeholder="Kota / Alamat (Opsional)"
-              class="w-full px-3 py-1.5 rounded-xl border border-slate-300 text-xs outline-none focus:border-emerald-500 font-medium" />
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm outline-none focus:border-emerald-500 font-medium text-slate-900 bg-white" />
+          </div>
+
+          <!-- Wilayah Tujuan + Tombol Deteksi Lokasi GPS -->
+          <div class="pt-1 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-[11px] font-bold text-slate-700">Alamat &amp; Wilayah Tujuan:</span>
+              <button type="button" id="btn-detect-buyer-location"
+                class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-bold transition cursor-pointer">
+                <i class="bi bi-geo-alt-fill text-xs"></i>
+                <span>Gunakan Lokasi Saat Ini</span>
+              </button>
+            </div>
+
+            <div id="buyer-location-gps-notice" class="hidden p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-900 leading-relaxed">
+              Lokasi berhasil dideteksi. Harap periksa dan sesuaikan kembali detail Desa/Kelurahan, Kecamatan, atau Kode Pos sebelum checkout.
+            </div>
+            <div id="buyer-location-gps-error" class="hidden p-2.5 rounded-xl bg-red-50 border border-red-200 text-[11px] text-red-700 leading-relaxed"></div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <input type="text" id="cart-buyer-province" placeholder="Provinsi (mis. Jawa Timur)"
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:border-emerald-500 font-medium text-slate-900 bg-white" />
+              <input type="text" id="cart-buyer-city" placeholder="Kab/Kota (mis. Kab. Lamongan)"
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:border-emerald-500 font-medium text-slate-900 bg-white" />
+              <input type="text" id="cart-buyer-district" placeholder="Kecamatan (mis. Laren)"
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:border-emerald-500 font-medium text-slate-900 bg-white" />
+              <input type="text" id="cart-buyer-village" placeholder="Desa / Kelurahan"
+                class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:border-emerald-500 font-medium text-slate-900 bg-white" />
+            </div>
+
+            <div class="grid grid-cols-3 gap-2">
+              <input type="text" id="cart-buyer-postal-code" placeholder="Kode Pos" maxlength="10"
+                class="col-span-1 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:border-emerald-500 font-medium text-slate-900 bg-white" />
+              <input type="text" id="cart-cust-address" placeholder="Alamat Lengkap (Jalan / No. Rumah)"
+                class="col-span-2 w-full px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:border-emerald-500 font-medium text-slate-900 bg-white" />
+            </div>
           </div>
         </div>
 
         <!-- Pilihan Ekspedisi / Kurir Pengiriman -->
-        <div class="space-y-1">
-          <label class="block text-xs font-bold text-slate-700">Pilihan Pengiriman / Ekspedisi:</label>
+        <div class="pt-3 border-t border-slate-200 space-y-2">
+          <div class="flex items-center justify-between gap-2 text-xs">
+            <label for="cart-shipping-courier" class="font-bold text-slate-700">Pilihan Pengiriman / Ekspedisi:</label>
+            <span class="text-[11px] font-semibold text-slate-500">Berat Total: <strong id="cart-drawer-total-weight" class="text-slate-800">0 gr</strong></span>
+          </div>
           <select id="cart-shipping-courier"
             class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs outline-none focus:border-emerald-500 font-semibold bg-white text-slate-800">
             <option value="pickup" data-cost="0">Ambil Sendiri di Toko / Workshop (Gratis - Rp 0)</option>
-            <option value="instant" data-cost="15000">Kurir Instan Grab / Gojek Lokal (+Rp 15.000)</option>
-            <option value="jnt" data-cost="12000">J&amp;T Express Reguler (+Rp 12.000)</option>
-            <option value="jne" data-cost="14000">JNE Reguler (+Rp 14.000)</option>
-            <option value="sicepat" data-cost="13000">SiCepat Express (+Rp 13.000)</option>
-            <option value="pos" data-cost="10000">POS Indonesia (+Rp 10.000)</option>
           </select>
+          <div id="cart-shipping-calc-status" class="hidden text-[11px] rounded-xl p-2.5 border leading-relaxed"></div>
         </div>
 
         <!-- Pilihan Metode Pembayaran (WhatsApp vs Gateway) -->
@@ -393,9 +424,12 @@
             </label>
           </div>
         </div>
+      </div>
 
+      <!-- Checkout Footer Summary -->
+      <div class="p-4 sm:p-5 pt-3 border-t border-slate-200 space-y-2.5 bg-white shrink-0">
         <!-- Rincian Biaya & Grand Total -->
-        <div class="space-y-1 pt-2 border-t border-slate-200 text-xs">
+        <div class="space-y-1 text-xs">
           <div class="flex items-center justify-between text-slate-500">
             <span>Subtotal Produk:</span>
             <span id="cart-drawer-subtotal" class="font-bold text-slate-700">Rp 0</span>
@@ -416,7 +450,7 @@
 
         <!-- Checkout Action Button -->
         <button type="button" id="btn-checkout-cart-wa"
-          class="w-full py-3.5 rounded-xl btn-primary-brand text-white text-xs font-bold shadow-lg flex items-center justify-center gap-2 hover:shadow-emerald-200/50 transition">
+          class="w-full py-3 rounded-xl btn-primary-brand text-white text-xs font-bold shadow-lg flex items-center justify-center gap-2 hover:shadow-emerald-200/50 transition cursor-pointer">
           <i data-lucide="send" class="w-4 h-4"></i>
           <span id="btn-checkout-label">Kirim Pesanan ke WhatsApp</span>
         </button>
@@ -777,10 +811,10 @@
   </div>
 
   <!-- APPLICATION SCRIPTS (MURNI MODUL STOREFRONT PEMBELI) -->
-  <script src="js/utils.js?v=202612110457"></script>
-  <script src="js/db.js?v=202612110457"></script>
-  <script src="js/pricing-calculator.js?v=202612110457"></script>
-  <script src="js/buyer-store.js?v=202612110457"></script>
+  <script src="js/utils.js?v=202612131400"></script>
+  <script src="js/db.js?v=202612131400"></script>
+  <script src="js/pricing-calculator.js?v=202612131400"></script>
+  <script src="js/buyer-store.js?v=202612131400"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       BuyerStore.init();

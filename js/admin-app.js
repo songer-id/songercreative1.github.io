@@ -552,6 +552,7 @@ const AdminApp = (() => {
     const navAccount = document.getElementById('admin-nav-account');
     const navSettingsTheme = document.getElementById('admin-nav-settings-theme');
     const navSettingsPrint = document.getElementById('admin-nav-settings-print');
+    const navSettingsAi = document.getElementById('admin-nav-settings-ai');
 
     // Menu Tambahan Marketing & Ulasan
     const navPromos = document.getElementById('admin-nav-promos');
@@ -578,6 +579,7 @@ const AdminApp = (() => {
       closeMobileSidebar();
       openReceiptModal();
     });
+    if (navSettingsAi) navSettingsAi.addEventListener('click', () => handleNavClick('integrations-ai'));
 
     if (navPromos) navPromos.addEventListener('click', () => handleNavClick('promos'));
     if (navVouchers) navVouchers.addEventListener('click', () => handleNavClick('vouchers'));
@@ -686,6 +688,7 @@ const AdminApp = (() => {
       'theme-branding': document.getElementById('view-theme-branding') || document.getElementById('view-branding-hero'),
       'branding-hero': document.getElementById('view-theme-branding') || document.getElementById('view-branding-hero'),
       'settings': document.getElementById('view-theme-branding') || document.getElementById('view-settings'),
+      'integrations-ai': document.getElementById('view-integrations-ai'),
       'account': document.getElementById('view-account')
     };
 
@@ -792,6 +795,9 @@ const AdminApp = (() => {
     } else if (viewName === 'theme-branding' || viewName === 'branding-hero') {
       if (views['theme-branding']) views['theme-branding'].classList.remove('hidden');
       renderThemeBrandingView();
+    } else if (viewName === 'integrations-ai') {
+      if (views['integrations-ai']) views['integrations-ai'].classList.remove('hidden');
+      renderIntegrationsAiView();
     } else if (viewName === 'account') {
       if (views.account) views.account.classList.remove('hidden');
       renderAccountView();
@@ -818,17 +824,24 @@ const AdminApp = (() => {
     const storeSlug = tenant.store_slug || tenant.id || 'songer-creative-01';
     const email = settings.store_email || tenant.email || 'admin@songercreative.com';
     const phone = settings.store_phone || tenant.phone || '0812-3456-7890';
-    const address = settings.store_address || tenant.address || 'Jl. Raya Percetakan No. 1, Kota Surabaya';
+    const address = settings.store_address || tenant.address || 'Jl. Raya Percetakan Kreatif No. 88, Kota Anda';
+    const storeCountry = settings.store_country || 'Indonesia';
+    const storeProvince = settings.store_province || '';
+    const storeCity = settings.store_city || settings.city || settings.address_city || '';
+    const storeDistrict = settings.store_district || settings.district || '';
+    const storeVillage = settings.store_village || settings.village || '';
+    const storePostalCode = settings.store_postal_code || '';
+    const hasLocationConfigured = Boolean(storeCity.trim());
 
     container.innerHTML = `
       <div class="max-w-4xl mx-auto space-y-6">
-        <div class="flex items-center justify-between pb-4 border-b border-slate-200">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200">
           <div>
             <div class="flex items-center gap-2 text-xs text-slate-500 mb-0.5">
-              <span>Admin Center</span> <span>/</span> <span class="text-slate-800 font-bold">Profil Akun & Toko</span>
+              <span>Admin Center</span> <span>/</span> <span class="text-slate-800 font-bold">Profil Akun &amp; Toko</span>
             </div>
-            <h1 class="text-2xl font-black text-slate-900 tracking-tight">Akun Pengguna & Profil Toko</h1>
-            <p class="text-xs text-slate-500 mt-0.5">Informasi akun seller, hak akses tenant aktif, serta preferensi operasional toko Anda.</p>
+            <h1 class="text-2xl font-black text-slate-900 tracking-tight">Akun Pengguna &amp; Profil Toko</h1>
+            <p class="text-xs text-slate-500 mt-0.5">Informasi akun seller, hak akses tenant aktif, serta pengaturan alamat &amp; lokasi toko Anda.</p>
           </div>
           <button type="button" id="btn-account-logout" class="px-4 py-2.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 text-xs font-bold border border-red-200 transition flex items-center gap-2 cursor-pointer">
             <i data-lucide="log-out" class="w-4 h-4"></i>
@@ -851,7 +864,7 @@ const AdminApp = (() => {
             <div class="w-full pt-4 border-t border-slate-100 text-xs space-y-2 text-slate-600">
               <div class="flex justify-between py-1 border-b border-slate-50">
                 <span class="text-slate-400">Role:</span>
-                <span class="font-bold text-slate-800">Owner & Administrator</span>
+                <span class="font-bold text-slate-800">Owner &amp; Administrator</span>
               </div>
               <div class="flex justify-between py-1 border-b border-slate-50">
                 <span class="text-slate-400">Status Toko:</span>
@@ -890,9 +903,90 @@ const AdminApp = (() => {
                 </div>
                 <div class="sm:col-span-2 p-3.5 bg-slate-50 rounded-2xl border border-slate-100">
                   <span class="block text-slate-400 text-[11px] mb-1">Alamat Outlet / Workshop Percetakan:</span>
-                  <span class="font-semibold text-slate-800">${escapeHtml(address)}</span>
+                  <span id="account-store-address-display" class="font-semibold text-slate-800">${escapeHtml(address)}</span>
                 </div>
               </div>
+            </div>
+
+            <!-- Form Alamat & Lokasi Toko -->
+            <div id="account-location-card" class="bg-white p-5 sm:p-6 rounded-3xl border border-slate-200 shadow-xs space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                <div>
+                  <h3 class="font-extrabold text-sm text-slate-900 flex items-center gap-2">
+                    <i data-lucide="map-pin" class="w-4 h-4 text-emerald-600"></i>
+                    <span>Alamat &amp; Lokasi Toko</span>
+                  </h3>
+                  <p class="text-[11px] text-slate-500 mt-0.5">Digunakan sebagai lokasi asal pengiriman pada halaman produk, kurir toko lokal, dan kalkulasi ongkir.</p>
+                </div>
+                <span id="account-location-status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold ${hasLocationConfigured ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}">
+                  <span class="w-1.5 h-1.5 rounded-full ${hasLocationConfigured ? 'bg-emerald-500' : 'bg-amber-500'}"></span>
+                  <span>${hasLocationConfigured ? 'Lokasi Sudah Diatur' : 'Belum Diatur'}</span>
+                </span>
+              </div>
+
+              <form id="form-account-store-location" class="space-y-3.5" onsubmit="event.preventDefault();">
+                <div class="flex flex-wrap items-center justify-between gap-2 pb-1">
+                  <button type="button" id="btn-detect-store-location" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100/80 text-emerald-700 text-xs font-bold transition cursor-pointer">
+                    <i class="bi bi-geo-alt-fill text-xs"></i>
+                    <span>Gunakan Lokasi Saat Ini</span>
+                  </button>
+                  <span id="account-location-coords-info" class="text-[11px] font-mono text-slate-400 ${(settings.store_latitude !== null && settings.store_latitude !== undefined && settings.store_longitude !== null && settings.store_longitude !== undefined) ? '' : 'hidden'}">
+                    ${(settings.store_latitude !== null && settings.store_latitude !== undefined && settings.store_longitude !== null && settings.store_longitude !== undefined) ? `GPS: ${Number(settings.store_latitude).toFixed(5)}, ${Number(settings.store_longitude).toFixed(5)}` : ''}
+                  </span>
+                </div>
+
+                <div id="account-location-gps-notice" class="hidden p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 leading-relaxed flex items-start gap-2">
+                  <i class="bi bi-info-circle-fill text-emerald-600 mt-0.5 shrink-0"></i>
+                  <span>Lokasi berhasil dideteksi dari perangkat Anda. Harap periksa dan sesuaikan kembali detail Desa/Kelurahan, Kecamatan, atau Kode Pos jika perlu, lalu klik <strong>Simpan Lokasi Toko</strong> untuk mengonfirmasi.</span>
+                </div>
+
+                <div id="account-location-gps-error" class="hidden p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 leading-relaxed flex items-start gap-2">
+                  <i class="bi bi-exclamation-triangle-fill text-red-500 mt-0.5 shrink-0"></i>
+                  <span id="account-location-gps-error-text"></span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label for="account-store-country" class="block text-xs font-bold text-slate-700 mb-1">Negara</label>
+                    <input type="text" id="account-store-country" value="${escapeHtml(storeCountry)}" placeholder="Indonesia" class="w-full h-9 px-3 rounded-xl border border-slate-300 text-sm text-slate-900 font-normal outline-none focus:border-emerald-500 bg-white" />
+                  </div>
+                  <div>
+                    <label for="account-store-province" class="block text-xs font-bold text-slate-700 mb-1">Provinsi</label>
+                    <input type="text" id="account-store-province" value="${escapeHtml(storeProvince)}" placeholder="Contoh: Jawa Timur" class="w-full h-9 px-3 rounded-xl border border-slate-300 text-sm text-slate-900 font-normal outline-none focus:border-emerald-500 bg-white" />
+                  </div>
+                  <div>
+                    <label for="account-store-city" class="block text-xs font-bold text-slate-700 mb-1">Kabupaten / Kota <span class="text-red-500">*</span></label>
+                    <input type="text" id="account-store-city" value="${escapeHtml(storeCity)}" placeholder="Contoh: Kab. Lamongan atau Kota Surabaya" class="w-full h-9 px-3 rounded-xl border border-slate-300 text-sm text-slate-900 font-normal outline-none focus:border-emerald-500 bg-white" />
+                  </div>
+                  <div>
+                    <label for="account-store-district" class="block text-xs font-bold text-slate-700 mb-1">Kecamatan</label>
+                    <input type="text" id="account-store-district" value="${escapeHtml(storeDistrict)}" placeholder="Contoh: Kec. Laren atau Laren" class="w-full h-9 px-3 rounded-xl border border-slate-300 text-sm text-slate-900 font-normal outline-none focus:border-emerald-500 bg-white" />
+                  </div>
+                  <div>
+                    <label for="account-store-village" class="block text-xs font-bold text-slate-700 mb-1">Desa / Kelurahan</label>
+                    <input type="text" id="account-store-village" value="${escapeHtml(storeVillage)}" placeholder="Contoh: Desa Laren atau Laren" class="w-full h-9 px-3 rounded-xl border border-slate-300 text-sm text-slate-900 font-normal outline-none focus:border-emerald-500 bg-white" />
+                  </div>
+                  <div>
+                    <label for="account-store-postal-code" class="block text-xs font-bold text-slate-700 mb-1">Kode Pos</label>
+                    <input type="text" id="account-store-postal-code" value="${escapeHtml(storePostalCode)}" placeholder="Contoh: 62262" maxlength="10" class="w-full h-9 px-3 rounded-xl border border-slate-300 text-sm text-slate-900 font-normal outline-none focus:border-emerald-500 bg-white" />
+                  </div>
+                </div>
+
+                <div>
+                  <label for="account-store-address" class="block text-xs font-bold text-slate-700 mb-1">Alamat Lengkap (Jalan / Nomor / Patokan)</label>
+                  <textarea id="account-store-address" rows="2" placeholder="Jl. Raya Percetakan No. 88..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm text-slate-900 font-normal outline-none focus:border-emerald-500 bg-white leading-relaxed">${escapeHtml(address)}</textarea>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+                  <span id="account-location-preview-chip" class="text-[11px] text-slate-500">
+                    Label Dikirim Dari: <strong class="text-slate-800">${escapeHtml(storeCity || 'Lokasi Belum Diatur')}</strong>
+                  </span>
+                  <button type="submit" id="btn-save-account-location" class="btn-primary-brand px-4 py-2 rounded-xl text-white text-xs font-bold shadow-sm hover:opacity-95 transition flex items-center gap-1.5 cursor-pointer">
+                    <i data-lucide="save" class="w-3.5 h-3.5"></i>
+                    <span>Simpan Lokasi Toko</span>
+                  </button>
+                </div>
+              </form>
             </div>
 
             <!-- Hak Akses Fitur Seller (SaaS Feature Flags) -->
@@ -933,6 +1027,138 @@ const AdminApp = (() => {
       </div>
     `;
 
+    const locForm = document.getElementById('form-account-store-location');
+    if (locForm) {
+      let pendingStoreCoords = {
+        latitude: (settings.store_latitude !== null && settings.store_latitude !== undefined) ? Number(settings.store_latitude) : null,
+        longitude: (settings.store_longitude !== null && settings.store_longitude !== undefined) ? Number(settings.store_longitude) : null
+      };
+
+      const btnDetectLoc = document.getElementById('btn-detect-store-location');
+      const gpsNotice = document.getElementById('account-location-gps-notice');
+      const gpsError = document.getElementById('account-location-gps-error');
+      const gpsErrorText = document.getElementById('account-location-gps-error-text');
+      const coordsInfo = document.getElementById('account-location-coords-info');
+
+      if (btnDetectLoc) {
+        btnDetectLoc.addEventListener('click', async () => {
+          if (typeof Utils === 'undefined' || typeof Utils.detectCurrentLocationFields !== 'function') {
+            showToast('Helper deteksi lokasi belum tersedia.', 'error');
+            return;
+          }
+
+          const origHtml = btnDetectLoc.innerHTML;
+          btnDetectLoc.disabled = true;
+          btnDetectLoc.classList.add('opacity-60', 'cursor-wait');
+          btnDetectLoc.innerHTML = '<i class="bi bi-arrow-repeat animate-spin text-xs"></i><span>Mendeteksi koordinat &amp; wilayah...</span>';
+
+          if (gpsNotice) gpsNotice.classList.add('hidden');
+          if (gpsError) gpsError.classList.add('hidden');
+
+          try {
+            const loc = await Utils.detectCurrentLocationFields();
+            const setField = (id, val) => {
+              const el = document.getElementById(id);
+              if (el && val !== undefined && val !== null && String(val).trim() !== '') {
+                el.value = String(val).trim();
+              }
+            };
+            setField('account-store-country', loc.country || 'Indonesia');
+            setField('account-store-province', loc.province);
+            setField('account-store-city', loc.city);
+            setField('account-store-district', loc.district);
+            setField('account-store-village', loc.village);
+            setField('account-store-postal-code', loc.postal_code);
+            if (loc.street_address) {
+              setField('account-store-address', loc.street_address);
+            }
+
+            pendingStoreCoords = {
+              latitude: Number.isFinite(Number(loc.latitude)) ? Number(loc.latitude) : null,
+              longitude: Number.isFinite(Number(loc.longitude)) ? Number(loc.longitude) : null
+            };
+
+            if (coordsInfo && pendingStoreCoords.latitude !== null && pendingStoreCoords.longitude !== null) {
+              coordsInfo.textContent = `GPS (belum disimpan): ${pendingStoreCoords.latitude.toFixed(5)}, ${pendingStoreCoords.longitude.toFixed(5)}`;
+              coordsInfo.classList.remove('hidden');
+            }
+            if (gpsNotice) gpsNotice.classList.remove('hidden');
+          } catch (err) {
+            const errMsg = (err && err.message) ? err.message : 'Gagal mendeteksi lokasi dari perangkat Anda.';
+            if (gpsErrorText) gpsErrorText.textContent = errMsg;
+            if (gpsError) gpsError.classList.remove('hidden');
+            showToast(errMsg, 'error');
+          } finally {
+            btnDetectLoc.disabled = false;
+            btnDetectLoc.classList.remove('opacity-60', 'cursor-wait');
+            btnDetectLoc.innerHTML = origHtml;
+          }
+        });
+      }
+
+      locForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const country = (document.getElementById('account-store-country')?.value || '').trim() || 'Indonesia';
+        const province = (document.getElementById('account-store-province')?.value || '').trim();
+        const city = (document.getElementById('account-store-city')?.value || '').trim();
+        const district = (document.getElementById('account-store-district')?.value || '').trim();
+        const village = (document.getElementById('account-store-village')?.value || '').trim();
+        const postalCode = (document.getElementById('account-store-postal-code')?.value || '').trim();
+        const fullAddress = (document.getElementById('account-store-address')?.value || '').trim();
+
+        const cityInp = document.getElementById('account-store-city');
+        if (!city) {
+          if (cityInp) {
+            cityInp.classList.add('border-red-500');
+            cityInp.focus();
+          }
+          showToast('Kabupaten / Kota toko wajib diisi.', 'error');
+          return;
+        }
+        if (cityInp) cityInp.classList.remove('border-red-500');
+
+        DB.updateSettings({
+          store_country: country,
+          store_province: province,
+          store_city: city,
+          store_district: district,
+          store_village: village,
+          store_postal_code: postalCode,
+          store_address: fullAddress,
+          store_latitude: pendingStoreCoords.latitude,
+          store_longitude: pendingStoreCoords.longitude
+        });
+
+        if (gpsNotice) gpsNotice.classList.add('hidden');
+        if (gpsError) gpsError.classList.add('hidden');
+        if (coordsInfo && pendingStoreCoords.latitude !== null && pendingStoreCoords.longitude !== null) {
+          coordsInfo.textContent = `GPS: ${pendingStoreCoords.latitude.toFixed(5)}, ${pendingStoreCoords.longitude.toFixed(5)}`;
+          coordsInfo.classList.remove('hidden');
+        }
+
+        const addrDisp = document.getElementById('account-store-address-display');
+        if (addrDisp) addrDisp.textContent = fullAddress || '-';
+
+        const badge = document.getElementById('account-location-status-badge');
+        if (badge) {
+          badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200';
+          badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span><span>Lokasi Sudah Diatur</span>';
+        }
+
+        const previewChip = document.getElementById('account-location-preview-chip');
+        if (previewChip) {
+          previewChip.innerHTML = `Label Dikirim Dari: <strong class="text-slate-800">${escapeHtml(city)}</strong>`;
+        }
+
+        const shippingNoticeWrap = document.getElementById('step2-shipping-location-notice');
+        if (shippingNoticeWrap && typeof window.ProductForm !== 'undefined' && typeof window.ProductForm.refreshShippingLocationNotice === 'function') {
+          window.ProductForm.refreshShippingLocationNotice();
+        }
+
+        showToast('Alamat & lokasi toko berhasil disimpan!', 'success');
+      });
+    }
+
     const btnLogout = document.getElementById('btn-account-logout');
     if (btnLogout) {
       btnLogout.addEventListener('click', handleLogout);
@@ -956,6 +1182,7 @@ const AdminApp = (() => {
     const navAccount = document.getElementById('admin-nav-account');
     const navSettingsTheme = document.getElementById('admin-nav-settings-theme');
     const navSettingsPrint = document.getElementById('admin-nav-settings-print');
+    const navSettingsAi = document.getElementById('admin-nav-settings-ai');
 
     const navPromos = document.getElementById('admin-nav-promos');
     const navVouchers = document.getElementById('admin-nav-vouchers');
@@ -976,6 +1203,7 @@ const AdminApp = (() => {
       { key: 'customers', el: navCustomers },
       { key: 'account', el: navAccount },
       { key: 'settings', el: navSettingsTheme },
+      { key: 'integrations-ai', el: navSettingsAi },
       { key: 'promos', el: navPromos },
       { key: 'vouchers', el: navVouchers },
       { key: 'sponsors', el: navSponsors },
@@ -1056,7 +1284,7 @@ const AdminApp = (() => {
 
     // SINKRONISASI INDUK SUBMENU: Menu Induk ("Toko", "Pengaturan" dan "Marketing & Promosi") WAJIB ikut menyala saat submenunya aktif
     const isTokoActive = ['products', 'list', 'create-product', 'create', 'categories', 'reviews', 'edit'].includes(viewName);
-    const isSettingsActive = ['settings'].includes(viewName);
+    const isSettingsActive = ['settings', 'integrations-ai'].includes(viewName);
     const isMarketingActive = ['promos', 'vouchers', 'sponsors'].includes(viewName);
 
     const tokoGroupBtn = document.getElementById('admin-nav-group-toko-btn');
@@ -2011,6 +2239,764 @@ const AdminApp = (() => {
     const modal = document.getElementById('modal-thermal-receipt');
     if (modal) modal.classList.add('hidden');
     posActiveReceiptData = null;
+  }
+
+  // ----------------------------------------------------------------------------
+  // 10B. INTEGRASI & AI VIEW (GOOGLE GEMINI API KEY)
+  // ----------------------------------------------------------------------------
+  function maskSecretApiKey(key) {
+    const clean = String(key || '').trim();
+    if (!clean) return '';
+    if (clean.length <= 10) {
+      return `${clean.slice(0, 2)}${'•'.repeat(Math.max(4, clean.length - 4))}${clean.slice(-2)}`;
+    }
+    return `${clean.slice(0, 6)}${'•'.repeat(20)}${clean.slice(-4)}`;
+  }
+
+  function buildRajaOngkirRequestUrl(baseUrl, proxyUrl, pathAndQuery) {
+    const cleanBase = (baseUrl || 'https://rajaongkir.komerce.id/api/v1').trim().replace(/\/+$/, '');
+    const cleanPath = String(pathAndQuery || '').replace(/^\/+/, '');
+    const targetUrl = `${cleanBase}/${cleanPath}`;
+    const proxy = String(proxyUrl || '').trim();
+    if (!proxy) return targetUrl;
+    if (proxy.includes('{url}')) {
+      return proxy.replace('{url}', encodeURIComponent(targetUrl));
+    }
+    if (proxy.endsWith('=') || proxy.endsWith('?url') || proxy.includes('?url=')) {
+      return `${proxy}${encodeURIComponent(targetUrl)}`;
+    }
+    if (proxy.endsWith('/')) {
+      return `${proxy}${targetUrl}`;
+    }
+    return `${proxy}/${targetUrl}`;
+  }
+
+  function renderIntegrationsAiView(uiState = {}) {
+    const container = document.getElementById('integrations-ai-container');
+    if (!container) return;
+
+    const settings = (typeof DB !== 'undefined' && DB.getSettings) ? DB.getSettings() : {};
+    const savedKey = String(settings.gemini_api_key || '').trim();
+    const hasKey = Boolean(savedKey);
+    const isEditing = Boolean(uiState.isEditing);
+    const isRevealed = Boolean(uiState.isRevealed);
+    const showInputMode = !hasKey || isEditing;
+
+    const savedRoKey = String(settings.rajaongkir_api_key || '').trim();
+    const hasRoKey = Boolean(savedRoKey);
+    const isRoEditing = Boolean(uiState.isRoEditing);
+    const isRoRevealed = Boolean(uiState.isRoRevealed);
+    const showRoInputMode = !hasRoKey || isRoEditing;
+    const roAdvancedOpen = Boolean(uiState.roAdvancedOpen);
+    const roBaseUrl = String(settings.rajaongkir_base_url || 'https://rajaongkir.komerce.id/api/v1').trim();
+    const roProxyUrl = String(settings.rajaongkir_proxy_url || '').trim();
+    const roOriginId = String(settings.rajaongkir_origin_id || '').trim();
+    const roOriginLabel = String(settings.rajaongkir_origin_label || '').trim();
+    const roCouriers = Array.isArray(settings.rajaongkir_couriers) ? settings.rajaongkir_couriers : ['jne', 'jnt', 'sicepat', 'pos'];
+
+    const courierOptions = [
+      { code: 'jne', label: 'JNE' },
+      { code: 'jnt', label: 'J&T Express' },
+      { code: 'sicepat', label: 'SiCepat' },
+      { code: 'pos', label: 'POS Indonesia' },
+      { code: 'tiki', label: 'TIKI' },
+      { code: 'anteraja', label: 'AnterAja' }
+    ];
+
+    const storeLocParts = [
+      settings.store_village,
+      settings.store_district,
+      settings.store_city,
+      settings.store_province,
+      settings.store_postal_code
+    ].map(v => String(v || '').trim()).filter(Boolean);
+    const storeLocSummary = storeLocParts.length > 0 ? storeLocParts.join(', ') : '';
+
+    const statusBadgeHtml = hasKey
+      ? `<span id="gemini-status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0"><span class="w-2 h-2 rounded-full bg-emerald-500"></span><span>Terhubung</span></span>`
+      : `<span id="gemini-status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200 shrink-0"><span class="w-2 h-2 rounded-full bg-slate-400"></span><span>Belum Diatur</span></span>`;
+
+    const roStatusBadgeHtml = hasRoKey
+      ? `<span id="rajaongkir-status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0"><span class="w-2 h-2 rounded-full bg-emerald-500"></span><span>Terhubung</span></span>`
+      : `<span id="rajaongkir-status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600 border border-slate-200 shrink-0"><span class="w-2 h-2 rounded-full bg-slate-400"></span><span>Belum Diatur</span></span>`;
+
+    const card1BodyHtml = !showInputMode
+      ? `
+        <div class="space-y-3 min-w-0">
+          <div class="space-y-1.5 min-w-0">
+            <label class="block text-xs font-bold text-slate-700">API Key Google AI Studio</label>
+            <div class="flex items-center justify-between gap-2 p-2.5 sm:p-3 rounded-xl bg-slate-50 border border-slate-200 min-w-0 overflow-hidden">
+              <code id="gemini-key-display" class="flex-1 min-w-0 ${isRevealed ? 'break-all' : 'truncate'} font-mono text-xs sm:text-sm text-slate-800 select-all">${escapeHtml(isRevealed ? savedKey : maskSecretApiKey(savedKey))}</code>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" id="btn-toggle-gemini-key-visibility" class="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 hover:text-slate-900 inline-flex items-center justify-center transition cursor-pointer" title="${isRevealed ? 'Sembunyikan API Key' : 'Lihat API Key'}" aria-label="${isRevealed ? 'Sembunyikan API Key' : 'Lihat API Key'}">
+                  <i class="bi ${isRevealed ? 'bi-eye-slash' : 'bi-eye'} text-sm"></i>
+                </button>
+                <button type="button" id="btn-edit-gemini-key" class="h-8 px-2.5 sm:px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 hover:text-slate-900 text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer">
+                  <i class="bi bi-pencil text-xs"></i>
+                  <span>Edit</span>
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <p class="text-[11px] sm:text-xs text-slate-500">Kunci API aktif dan siap digunakan oleh fitur <strong>Buat Deskripsi dengan AI</strong>.</p>
+            <button type="button" id="btn-test-gemini-key" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0">
+              <i class="bi bi-lightning-charge text-amber-500"></i>
+              <span>Uji Koneksi</span>
+            </button>
+          </div>
+          <div id="gemini-test-connection-status" class="hidden text-xs rounded-xl p-3 border"></div>
+        </div>
+      `
+      : `
+        <form id="form-gemini-api-key" class="space-y-3 min-w-0" onsubmit="event.preventDefault();">
+          <div class="space-y-1.5 min-w-0">
+            <label for="input-gemini-api-key" class="block text-xs font-bold text-slate-700">API Key Google AI Studio</label>
+            <div class="relative flex items-center min-w-0">
+              <input
+                type="password"
+                id="input-gemini-api-key"
+                value="${escapeHtml(isEditing ? savedKey : '')}"
+                placeholder="Tempelkan API Key dari Google AI Studio (AQ.Ab8... atau AIzaSy...)"
+                autocomplete="off"
+                spellcheck="false"
+                style="font-size: 14px; line-height: 1.45;"
+                class="w-full min-w-0 pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-900 placeholder:text-slate-400 font-normal outline-none focus:border-[var(--color-primary,#33b589)] focus:ring-1 focus:ring-[var(--color-primary,#33b589)] transition"
+              />
+              <button type="button" id="btn-toggle-input-gemini-key" class="absolute right-2.5 w-7 h-7 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 inline-flex items-center justify-center transition cursor-pointer" title="Lihat/Sembunyikan input" aria-label="Lihat atau sembunyikan input API Key">
+                <i class="bi bi-eye text-sm"></i>
+              </button>
+            </div>
+            <p class="text-[11px] text-slate-500">API Key disimpan lokal di browser Anda (per toko) dan hanya dikirim langsung ke Google Gemini API.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 pt-1">
+            <button type="submit" id="btn-save-gemini-key" class="btn-primary-brand px-4 py-2 rounded-xl text-white text-xs font-bold shadow-xs inline-flex items-center gap-1.5 transition cursor-pointer">
+              <i class="bi bi-check2-circle"></i>
+              <span>Simpan API Key</span>
+            </button>
+            <button type="button" id="btn-test-gemini-key" class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer">
+              <i class="bi bi-lightning-charge text-amber-500"></i>
+              <span>Uji Koneksi</span>
+            </button>
+            ${hasKey ? `
+              <button type="button" id="btn-cancel-edit-gemini-key" class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 text-xs font-semibold transition cursor-pointer">
+                Batal
+              </button>
+              <button type="button" id="btn-delete-gemini-key" class="px-3.5 py-2 rounded-xl border border-red-200 bg-red-50/70 hover:bg-red-100 text-red-700 text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer sm:ml-auto">
+                <i class="bi bi-trash3"></i>
+                <span>Hapus Key</span>
+              </button>
+            ` : ''}
+          </div>
+          <div id="gemini-test-connection-status" class="hidden text-xs rounded-xl p-3 border"></div>
+        </form>
+      `;
+
+    container.innerHTML = `
+      <div class="max-w-4xl mx-auto w-full min-w-0 space-y-5 sm:space-y-6">
+        <div class="pb-3 sm:pb-4 border-b border-slate-200 min-w-0">
+          <h2 class="text-lg sm:text-xl font-black text-slate-900 tracking-tight">Integrasi &amp; AI</h2>
+          <p class="text-xs sm:text-sm text-slate-500 mt-0.5">Kelola koneksi Google AI Studio (Gemini) dan integrasi RajaOngkir untuk ongkos kirim otomatis.</p>
+        </div>
+
+        <!-- Kartu 1: Konfigurasi Google Gemini AI -->
+        <div class="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4 min-w-0">
+          <div class="flex items-start sm:items-center justify-between gap-3 flex-wrap pb-3.5 border-b border-slate-100">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-100 text-[#33b589] flex items-center justify-center shrink-0">
+                <i class="bi bi-stars text-lg"></i>
+              </div>
+              <div class="min-w-0">
+                <h3 class="text-sm sm:text-base font-extrabold text-slate-900">Konfigurasi Google Gemini AI</h3>
+                <p class="text-xs text-slate-500">Asisten Deskripsi Produk (Step 2 Form Produk)</p>
+              </div>
+            </div>
+            ${statusBadgeHtml}
+          </div>
+
+          ${card1BodyHtml}
+        </div>
+
+        <!-- Kartu 2: Panduan Mendapatkan API Key (Gratis) -->
+        <div class="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4 min-w-0">
+          <div class="flex items-center justify-between gap-3 flex-wrap pb-3 border-b border-slate-100">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+                <i class="bi bi-journal-text text-sm"></i>
+              </div>
+              <div class="min-w-0">
+                <h3 class="text-sm sm:text-base font-extrabold text-slate-900">Panduan Mendapatkan API Key (Gratis)</h3>
+                <p class="text-xs text-slate-500">Ikuti 4 langkah singkat di bawah untuk mendapatkan kunci API Gemini.</p>
+              </div>
+            </div>
+            <a
+              href="https://aistudio.google.com/api-keys"
+              target="_blank"
+              rel="noopener noreferrer"
+              id="btn-open-google-ai-studio"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold transition shrink-0"
+            >
+              <span>Buka Google AI Studio</span>
+              <span aria-hidden="true">↗</span>
+            </a>
+          </div>
+
+          <ol class="space-y-3 text-xs sm:text-sm text-slate-700">
+            <li class="flex items-start gap-3">
+              <span class="w-6 h-6 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">1</span>
+              <span class="leading-relaxed min-w-0">Klik tombol <a href="https://aistudio.google.com/api-keys" target="_blank" rel="noopener noreferrer" class="font-bold text-[#33b589] hover:underline">Buka Google AI Studio ↗</a> lalu login menggunakan akun Google Anda.</span>
+            </li>
+            <li class="flex items-start gap-3">
+              <span class="w-6 h-6 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">2</span>
+              <span class="leading-relaxed min-w-0">Klik tombol <strong>&ldquo;Create API key&rdquo;</strong> (atau <em>&ldquo;Buat kunci API&rdquo;</em>) dan pilih atau buat proyek Google Cloud.</span>
+            </li>
+            <li class="flex items-start gap-3">
+              <span class="w-6 h-6 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">3</span>
+              <span class="leading-relaxed min-w-0">Salin kode kunci API yang muncul (berawalan <code class="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-xs text-slate-800">AQ.Ab8...</code> atau <code class="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-xs text-slate-800">AIzaSy...</code>).</span>
+            </li>
+            <li class="flex items-start gap-3">
+              <span class="w-6 h-6 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">4</span>
+              <span class="leading-relaxed min-w-0">Kembali ke halaman ini, tempelkan kunci API pada kolom di atas, lalu klik <strong>Simpan API Key</strong>.</span>
+            </li>
+          </ol>
+        </div>
+
+        <!-- Kartu 3: Konfigurasi RajaOngkir (Ongkos Kirim Otomatis) -->
+        <div id="card-rajaongkir-config" class="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-xs space-y-5 min-w-0">
+          <div class="flex items-start sm:items-center justify-between gap-3 flex-wrap pb-3.5 border-b border-slate-100">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-100 text-[#33b589] flex items-center justify-center shrink-0">
+                <i class="bi bi-truck text-lg"></i>
+              </div>
+              <div class="min-w-0">
+                <h3 class="text-sm sm:text-base font-extrabold text-slate-900">Konfigurasi RajaOngkir (Ongkos Kirim Otomatis)</h3>
+                <p class="text-xs text-slate-500">Hitung ongkir ekspedisi nasional otomatis sesuai berat &amp; tujuan pembeli.</p>
+              </div>
+            </div>
+            ${roStatusBadgeHtml}
+          </div>
+
+          <!-- Bagian 1: API Key RajaOngkir -->
+          ${!showRoInputMode ? `
+            <div class="space-y-2.5 min-w-0">
+              <label class="block text-xs font-bold text-slate-700">API Key RajaOngkir</label>
+              <div class="flex items-center justify-between gap-2 p-2.5 sm:p-3 rounded-xl bg-slate-50 border border-slate-200 min-w-0 overflow-hidden">
+                <code id="rajaongkir-key-display" class="flex-1 min-w-0 ${isRoRevealed ? 'break-all' : 'truncate'} font-mono text-xs sm:text-sm text-slate-800 select-all">${escapeHtml(isRoRevealed ? savedRoKey : maskSecretApiKey(savedRoKey))}</code>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button type="button" id="btn-toggle-rajaongkir-key-visibility" class="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 hover:text-slate-900 inline-flex items-center justify-center transition cursor-pointer" title="${isRoRevealed ? 'Sembunyikan API Key' : 'Lihat API Key'}" aria-label="${isRoRevealed ? 'Sembunyikan API Key' : 'Lihat API Key'}">
+                    <i class="bi ${isRoRevealed ? 'bi-eye-slash' : 'bi-eye'} text-sm"></i>
+                  </button>
+                  <button type="button" id="btn-edit-rajaongkir-key" class="h-8 px-2.5 sm:px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 hover:text-slate-900 text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer">
+                    <i class="bi bi-pencil text-xs"></i>
+                    <span>Edit</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          ` : `
+            <form id="form-rajaongkir-api-key" class="space-y-3 min-w-0" onsubmit="event.preventDefault();">
+              <div class="space-y-1.5 min-w-0">
+                <label for="input-rajaongkir-api-key" class="block text-xs font-bold text-slate-700">API Key RajaOngkir</label>
+                <div class="relative flex items-center min-w-0">
+                  <input
+                    type="password"
+                    id="input-rajaongkir-api-key"
+                    value="${escapeHtml(isRoEditing ? savedRoKey : '')}"
+                    placeholder="Tempelkan API Key Shipping Cost dari Komerce / RajaOngkir..."
+                    autocomplete="off"
+                    spellcheck="false"
+                    style="font-size: 14px; line-height: 1.45;"
+                    class="w-full min-w-0 pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-900 placeholder:text-slate-400 font-normal outline-none focus:border-[var(--color-primary,#33b589)] focus:ring-1 focus:ring-[var(--color-primary,#33b589)] transition"
+                  />
+                  <button type="button" id="btn-toggle-input-rajaongkir-key" class="absolute right-2.5 w-7 h-7 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 inline-flex items-center justify-center transition cursor-pointer" title="Lihat/Sembunyikan input" aria-label="Lihat atau sembunyikan input API Key RajaOngkir">
+                    <i class="bi bi-eye text-sm"></i>
+                  </button>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="submit" id="btn-save-rajaongkir-key" class="btn-primary-brand px-4 py-2 rounded-xl text-white text-xs font-bold shadow-xs inline-flex items-center gap-1.5 transition cursor-pointer">
+                  <i class="bi bi-check2-circle"></i>
+                  <span>Simpan API Key</span>
+                </button>
+                ${hasRoKey ? `
+                  <button type="button" id="btn-cancel-edit-rajaongkir-key" class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 text-xs font-semibold transition cursor-pointer">
+                    Batal
+                  </button>
+                  <button type="button" id="btn-delete-rajaongkir-key" class="px-3.5 py-2 rounded-xl border border-red-200 bg-red-50/70 hover:bg-red-100 text-red-700 text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer sm:ml-auto">
+                    <i class="bi bi-trash3"></i>
+                    <span>Hapus Key</span>
+                  </button>
+                ` : ''}
+              </div>
+            </form>
+          `}
+
+          <!-- Bagian 2: Pilihan Kurir Ekspedisi Aktif -->
+          <div class="pt-4 border-t border-slate-100 space-y-2.5 min-w-0">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <label class="block text-xs font-bold text-slate-800">Pilihan Kurir Ekspedisi Aktif</label>
+              <span class="text-[11px] text-slate-500">Ditampilkan di opsi kalkulasi ongkir pembeli</span>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              ${courierOptions.map(c => {
+                const isChecked = roCouriers.includes(c.code);
+                return `
+                  <label class="flex items-center gap-2 p-2.5 rounded-xl border ${isChecked ? 'border-emerald-300 bg-emerald-50/50 text-slate-900' : 'border-slate-200 bg-white text-slate-700'} hover:bg-slate-50 cursor-pointer select-none transition text-xs font-semibold min-w-0">
+                    <input type="checkbox" class="chk-rajaongkir-courier w-4 h-4 rounded accent-[#33b589] shrink-0 cursor-pointer" value="${c.code}" ${isChecked ? 'checked' : ''} />
+                    <span class="truncate">${c.label}</span>
+                  </label>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <!-- Bagian 3: Pengaturan Lanjutan (Collapsible) -->
+          <div class="pt-4 border-t border-slate-100 space-y-2 min-w-0">
+            <details id="rajaongkir-advanced-details" ${roAdvancedOpen ? 'open' : ''} class="group rounded-xl border border-slate-200 bg-slate-50/60 overflow-hidden">
+              <summary class="flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs font-bold text-slate-700 cursor-pointer select-none hover:bg-slate-100/70 transition list-none">
+                <span class="inline-flex items-center gap-2"><i class="bi bi-sliders text-slate-500"></i><span>Pengaturan Lanjutan (Endpoint &amp; Proxy CORS — Opsional)</span></span>
+                <i class="bi bi-chevron-down text-xs text-slate-400 group-open:rotate-180 transition-transform"></i>
+              </summary>
+              <div class="p-3.5 pt-2 border-t border-slate-200/80 bg-white space-y-3 min-w-0">
+                <div class="space-y-1">
+                  <label for="input-rajaongkir-base-url" class="block text-xs font-bold text-slate-700">URL Endpoint Base RajaOngkir</label>
+                  <input type="url" id="input-rajaongkir-base-url" value="${escapeHtml(roBaseUrl)}" placeholder="https://rajaongkir.komerce.id/api/v1" style="font-size: 14px; line-height: 1.45;" class="w-full min-w-0 px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 placeholder:text-slate-400 font-mono outline-none focus:border-[var(--color-primary,#33b589)] transition" />
+                </div>
+                <div class="space-y-1">
+                  <label for="input-rajaongkir-proxy-url" class="block text-xs font-bold text-slate-700">URL Proxy CORS (Opsional)</label>
+                  <input type="url" id="input-rajaongkir-proxy-url" value="${escapeHtml(roProxyUrl)}" placeholder="Contoh: https://corsproxy.io/?url=" style="font-size: 14px; line-height: 1.45;" class="w-full min-w-0 px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 placeholder:text-slate-400 font-mono outline-none focus:border-[var(--color-primary,#33b589)] transition" />
+                </div>
+                <div class="p-2.5 rounded-lg bg-amber-50 border border-amber-200/80 text-[11px] text-amber-800 leading-relaxed">
+                  <strong>Catatan CORS:</strong> Browser statis atau akses <code class="px-1 py-0.5 bg-amber-100 rounded">file:///</code> memerlukan server/proxy yang mengizinkan CORS saat memanggil API RajaOngkir secara langsung.
+                </div>
+                <div class="flex items-center justify-end">
+                  <button type="button" id="btn-save-rajaongkir-advanced" class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-800 text-xs font-bold transition cursor-pointer inline-flex items-center gap-1.5">
+                    <i class="bi bi-check2"></i>
+                    <span>Simpan Pengaturan Lanjutan</span>
+                  </button>
+                </div>
+              </div>
+            </details>
+          </div>
+
+          <!-- Bagian 4: Sinkronisasi & Uji Wilayah Asal Toko (Origin) -->
+          <div class="pt-4 border-t border-slate-100 space-y-3 min-w-0">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 min-w-0">
+              <div class="min-w-0 space-y-1">
+                <span class="block text-xs font-bold text-slate-800">Sinkronisasi Wilayah Asal Toko (Origin RajaOngkir)</span>
+                <p class="text-[11px] sm:text-xs text-slate-500 break-words">
+                  Wilayah Toko Saat Ini:
+                  ${storeLocSummary
+                    ? `<strong class="text-slate-800">${escapeHtml(storeLocSummary)}</strong>`
+                    : `<span class="text-amber-700 font-semibold">Belum diisi di Menu Akun</span> (<button type="button" id="btn-ro-goto-account" class="text-[#33b589] font-bold hover:underline cursor-pointer bg-transparent border-0 p-0">Atur Lokasi Toko →</button>)`}
+                </p>
+              </div>
+              <button type="button" id="btn-sync-rajaongkir-origin" class="px-3.5 py-2 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition cursor-pointer shrink-0">
+                <i class="bi bi-arrow-repeat"></i>
+                <span>Uji Koneksi &amp; Sinkronkan Wilayah Toko</span>
+              </button>
+            </div>
+
+            <div id="rajaongkir-origin-status" class="p-3 rounded-xl ${roOriginId ? 'bg-emerald-50/60 border border-emerald-200 text-emerald-900' : 'bg-slate-50 border border-slate-200 text-slate-600'} text-xs min-w-0 break-words">
+              ${roOriginId
+                ? `<div class="flex flex-wrap items-center gap-2"><span class="font-bold">Origin Terverifikasi:</span> <code class="px-1.5 py-0.5 rounded bg-white border border-emerald-200 font-mono text-[11px]">ID: ${escapeHtml(roOriginId)}</code> <span class="font-semibold">${escapeHtml(roOriginLabel || '-')}</span></div>`
+                : `<span>Origin RajaOngkir belum disinkronkan. Pastikan API Key dan Lokasi Toko sudah diisi, lalu klik tombol sinkronisasi di atas.</span>`}
+            </div>
+            <div id="rajaongkir-sync-status" class="hidden text-xs rounded-xl p-3 border min-w-0 break-words"></div>
+          </div>
+        </div>
+
+        <!-- Kartu 4: Panduan Mendapatkan API Key RajaOngkir -->
+        <div class="bg-white p-4 sm:p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4 min-w-0">
+          <div class="flex items-center justify-between gap-3 flex-wrap pb-3 border-b border-slate-100">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+                <i class="bi bi-journal-check text-sm"></i>
+              </div>
+              <div class="min-w-0">
+                <h3 class="text-sm sm:text-base font-extrabold text-slate-900">Panduan Mendapatkan API Key RajaOngkir</h3>
+                <p class="text-xs text-slate-500">4 langkah singkat menghubungkan ongkir otomatis Komerce / RajaOngkir.</p>
+              </div>
+            </div>
+            <a
+              href="https://collaborator.komerce.id"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold transition shrink-0"
+            >
+              <span>Buka Komerce RajaOngkir</span>
+              <span aria-hidden="true">↗</span>
+            </a>
+          </div>
+
+          <ol class="space-y-3 text-xs sm:text-sm text-slate-700">
+            <li class="flex items-start gap-3">
+              <span class="w-6 h-6 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">1</span>
+              <span class="leading-relaxed min-w-0">Daftar atau masuk ke portal <a href="https://collaborator.komerce.id" target="_blank" rel="noopener noreferrer" class="font-bold text-[#33b589] hover:underline">collaborator.komerce.id ↗</a> / <a href="https://rajaongkir.komerce.id" target="_blank" rel="noopener noreferrer" class="font-bold text-[#33b589] hover:underline">rajaongkir.komerce.id ↗</a>.</span>
+            </li>
+            <li class="flex items-start gap-3">
+              <span class="w-6 h-6 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">2</span>
+              <span class="leading-relaxed min-w-0">Buka menu <strong>API Key</strong> lalu buat atau pilih kunci API kategori <strong>Shipping Cost (RajaOngkir)</strong>.</span>
+            </li>
+            <li class="flex items-start gap-3">
+              <span class="w-6 h-6 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">3</span>
+              <span class="leading-relaxed min-w-0">Salin API Key tersebut lalu tempelkan pada kolom <strong>API Key RajaOngkir</strong> di atas dan klik <strong>Simpan API Key</strong>.</span>
+            </li>
+            <li class="flex items-start gap-3">
+              <span class="w-6 h-6 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">4</span>
+              <span class="leading-relaxed min-w-0">Pastikan alamat wilayah toko di menu <strong>Akun</strong> sudah lengkap, lalu klik <strong>Uji Koneksi &amp; Sinkronkan Wilayah Toko</strong> untuk mengunci ID asal pengiriman toko.</span>
+            </li>
+          </ol>
+        </div>
+      </div>
+    `;
+
+    const getCurrentUiState = (overrides = {}) => ({
+      isEditing,
+      isRevealed,
+      isRoEditing,
+      isRoRevealed,
+      roAdvancedOpen: Boolean(document.getElementById('rajaongkir-advanced-details')?.open),
+      ...overrides
+    });
+
+    // Bind events (Google Gemini)
+    const btnToggleVis = document.getElementById('btn-toggle-gemini-key-visibility');
+    if (btnToggleVis) {
+      btnToggleVis.addEventListener('click', () => {
+        renderIntegrationsAiView(getCurrentUiState({ isEditing: false, isRevealed: !isRevealed }));
+      });
+    }
+
+    const btnEditKey = document.getElementById('btn-edit-gemini-key');
+    if (btnEditKey) {
+      btnEditKey.addEventListener('click', () => {
+        renderIntegrationsAiView(getCurrentUiState({ isEditing: true, isRevealed: false }));
+        const inp = document.getElementById('input-gemini-api-key');
+        if (inp) inp.focus();
+      });
+    }
+
+    const btnToggleInputVis = document.getElementById('btn-toggle-input-gemini-key');
+    const inpGeminiKey = document.getElementById('input-gemini-api-key');
+    if (btnToggleInputVis && inpGeminiKey) {
+      btnToggleInputVis.addEventListener('click', () => {
+        const isPass = inpGeminiKey.type === 'password';
+        inpGeminiKey.type = isPass ? 'text' : 'password';
+        btnToggleInputVis.innerHTML = `<i class="bi ${isPass ? 'bi-eye-slash' : 'bi-eye'} text-sm"></i>`;
+      });
+    }
+
+    const formGeminiKey = document.getElementById('form-gemini-api-key');
+    if (formGeminiKey) {
+      formGeminiKey.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const rawVal = (document.getElementById('input-gemini-api-key')?.value || '').trim();
+        if (!rawVal) {
+          showToast('Silakan tempelkan API Key Google AI Studio terlebih dahulu.', 'warning');
+          document.getElementById('input-gemini-api-key')?.focus();
+          return;
+        }
+        if (typeof DB !== 'undefined' && typeof DB.updateSettings === 'function') {
+          DB.updateSettings({ gemini_api_key: rawVal });
+        }
+        showToast('API Key Google Gemini berhasil disimpan!', 'success');
+        renderIntegrationsAiView(getCurrentUiState({ isEditing: false, isRevealed: false }));
+      });
+    }
+
+    const btnCancelEdit = document.getElementById('btn-cancel-edit-gemini-key');
+    if (btnCancelEdit) {
+      btnCancelEdit.addEventListener('click', () => {
+        renderIntegrationsAiView(getCurrentUiState({ isEditing: false, isRevealed: false }));
+      });
+    }
+
+    const btnDeleteKey = document.getElementById('btn-delete-gemini-key');
+    if (btnDeleteKey) {
+      btnDeleteKey.addEventListener('click', () => {
+        if (typeof DB !== 'undefined' && typeof DB.updateSettings === 'function') {
+          DB.updateSettings({ gemini_api_key: '' });
+        }
+        showToast('API Key Google Gemini telah dihapus.', 'info');
+        renderIntegrationsAiView(getCurrentUiState({ isEditing: false, isRevealed: false }));
+      });
+    }
+
+    const btnTestKey = document.getElementById('btn-test-gemini-key');
+    const statusBox = document.getElementById('gemini-test-connection-status');
+    if (btnTestKey && statusBox) {
+      btnTestKey.addEventListener('click', async () => {
+        const keyToTest = inpGeminiKey ? inpGeminiKey.value.trim() : savedKey;
+        if (!keyToTest) {
+          statusBox.className = 'text-xs rounded-xl p-3 border bg-amber-50 border-amber-200 text-amber-800';
+          statusBox.textContent = 'Masukkan atau simpan API Key terlebih dahulu sebelum menguji koneksi.';
+          statusBox.classList.remove('hidden');
+          return;
+        }
+
+        btnTestKey.disabled = true;
+        const originalTestHtml = btnTestKey.innerHTML;
+        btnTestKey.innerHTML = `<span class="inline-block w-3.5 h-3.5 border-2 border-slate-400 border-t-transparent rounded-full animate-spin"></span><span>Menguji...</span>`;
+        statusBox.className = 'text-xs rounded-xl p-3 border bg-slate-50 border-slate-200 text-slate-600';
+        statusBox.textContent = 'Menghubungi endpoint Google Gemini API...';
+        statusBox.classList.remove('hidden');
+
+        try {
+          const geminiModels = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'];
+          let res = null;
+          let data = {};
+          let usedModel = geminiModels[0];
+
+          for (let i = 0; i < geminiModels.length; i++) {
+            const model = geminiModels[i];
+            usedModel = model;
+            const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(keyToTest)}`;
+            res = await fetch(endpoint, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                contents: [{ parts: [{ text: 'Balas hanya dengan satu kata: OK' }] }],
+                generationConfig: { maxOutputTokens: 10 }
+              })
+            });
+            data = await res.json().catch(() => ({}));
+            if (res.status === 404 && i < geminiModels.length - 1) {
+              continue;
+            }
+            break;
+          }
+
+          if (res && res.ok) {
+            statusBox.className = 'text-xs rounded-xl p-3 border bg-emerald-50 border-emerald-200 text-emerald-800 font-medium';
+            statusBox.textContent = `Koneksi berhasil! API Key Google Gemini aktif dan merespons normal (model: ${usedModel}).`;
+            showToast('Koneksi ke Google Gemini AI berhasil!', 'success');
+          } else {
+            const errMsg = data?.error?.message || `HTTP ${res ? res.status : 'Error'}`;
+            statusBox.className = 'text-xs rounded-xl p-3 border bg-red-50 border-red-200 text-red-700 font-medium';
+            statusBox.textContent = `Koneksi ditolak (${errMsg}). Periksa kembali API Key Anda.`;
+            showToast('Uji koneksi API Key gagal.', 'error');
+          }
+        } catch (err) {
+          statusBox.className = 'text-xs rounded-xl p-3 border bg-red-50 border-red-200 text-red-700 font-medium';
+          statusBox.textContent = `Tidak dapat menjangkau server Google AI Studio (${err?.message || 'Network error'}).`;
+          showToast('Gagal menghubungi Google Gemini API.', 'error');
+        } finally {
+          btnTestKey.disabled = false;
+          btnTestKey.innerHTML = originalTestHtml;
+        }
+      });
+    }
+
+    // Bind events (RajaOngkir)
+    const btnToggleRoVis = document.getElementById('btn-toggle-rajaongkir-key-visibility');
+    if (btnToggleRoVis) {
+      btnToggleRoVis.addEventListener('click', () => {
+        renderIntegrationsAiView(getCurrentUiState({ isRoEditing: false, isRoRevealed: !isRoRevealed }));
+      });
+    }
+
+    const btnEditRoKey = document.getElementById('btn-edit-rajaongkir-key');
+    if (btnEditRoKey) {
+      btnEditRoKey.addEventListener('click', () => {
+        renderIntegrationsAiView(getCurrentUiState({ isRoEditing: true, isRoRevealed: false }));
+        const inp = document.getElementById('input-rajaongkir-api-key');
+        if (inp) inp.focus();
+      });
+    }
+
+    const btnToggleRoInputVis = document.getElementById('btn-toggle-input-rajaongkir-key');
+    const inpRoKey = document.getElementById('input-rajaongkir-api-key');
+    if (btnToggleRoInputVis && inpRoKey) {
+      btnToggleRoInputVis.addEventListener('click', () => {
+        const isPass = inpRoKey.type === 'password';
+        inpRoKey.type = isPass ? 'text' : 'password';
+        btnToggleRoInputVis.innerHTML = `<i class="bi ${isPass ? 'bi-eye-slash' : 'bi-eye'} text-sm"></i>`;
+      });
+    }
+
+    const formRoKey = document.getElementById('form-rajaongkir-api-key');
+    if (formRoKey) {
+      formRoKey.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const rawVal = (document.getElementById('input-rajaongkir-api-key')?.value || '').trim();
+        if (!rawVal) {
+          showToast('Silakan tempelkan API Key RajaOngkir terlebih dahulu.', 'warning');
+          document.getElementById('input-rajaongkir-api-key')?.focus();
+          return;
+        }
+        if (typeof DB !== 'undefined' && typeof DB.updateSettings === 'function') {
+          DB.updateSettings({ rajaongkir_api_key: rawVal });
+        }
+        showToast('API Key RajaOngkir berhasil disimpan!', 'success');
+        renderIntegrationsAiView(getCurrentUiState({ isRoEditing: false, isRoRevealed: false }));
+      });
+    }
+
+    const btnCancelEditRo = document.getElementById('btn-cancel-edit-rajaongkir-key');
+    if (btnCancelEditRo) {
+      btnCancelEditRo.addEventListener('click', () => {
+        renderIntegrationsAiView(getCurrentUiState({ isRoEditing: false, isRoRevealed: false }));
+      });
+    }
+
+    const btnDeleteRo = document.getElementById('btn-delete-rajaongkir-key');
+    if (btnDeleteRo) {
+      btnDeleteRo.addEventListener('click', () => {
+        if (typeof DB !== 'undefined' && typeof DB.updateSettings === 'function') {
+          DB.updateSettings({ rajaongkir_api_key: '' });
+        }
+        showToast('API Key RajaOngkir telah dihapus.', 'info');
+        renderIntegrationsAiView(getCurrentUiState({ isRoEditing: false, isRoRevealed: false }));
+      });
+    }
+
+    document.querySelectorAll('.chk-rajaongkir-courier').forEach(cb => {
+      cb.addEventListener('change', () => {
+        const selected = Array.from(document.querySelectorAll('.chk-rajaongkir-courier:checked')).map(el => el.value);
+        if (typeof DB !== 'undefined' && typeof DB.updateSettings === 'function') {
+          DB.updateSettings({ rajaongkir_couriers: selected });
+        }
+        const lbl = cb.closest('label');
+        if (lbl) {
+          if (cb.checked) {
+            lbl.classList.remove('border-slate-200', 'bg-white', 'text-slate-700');
+            lbl.classList.add('border-emerald-300', 'bg-emerald-50/50', 'text-slate-900');
+          } else {
+            lbl.classList.remove('border-emerald-300', 'bg-emerald-50/50', 'text-slate-900');
+            lbl.classList.add('border-slate-200', 'bg-white', 'text-slate-700');
+          }
+        }
+      });
+    });
+
+    const btnSaveRoAdv = document.getElementById('btn-save-rajaongkir-advanced');
+    if (btnSaveRoAdv) {
+      btnSaveRoAdv.addEventListener('click', () => {
+        const nextBase = (document.getElementById('input-rajaongkir-base-url')?.value || '').trim() || 'https://rajaongkir.komerce.id/api/v1';
+        const nextProxy = (document.getElementById('input-rajaongkir-proxy-url')?.value || '').trim();
+        if (typeof DB !== 'undefined' && typeof DB.updateSettings === 'function') {
+          DB.updateSettings({
+            rajaongkir_base_url: nextBase,
+            rajaongkir_proxy_url: nextProxy
+          });
+        }
+        showToast('Pengaturan lanjutan RajaOngkir disimpan!', 'success');
+      });
+    }
+
+    const btnRoGotoAcc = document.getElementById('btn-ro-goto-account');
+    if (btnRoGotoAcc) {
+      btnRoGotoAcc.addEventListener('click', () => {
+        navigate('account');
+      });
+    }
+
+    const btnSyncOrigin = document.getElementById('btn-sync-rajaongkir-origin');
+    const roSyncStatusBox = document.getElementById('rajaongkir-sync-status');
+    const roOriginStatusBox = document.getElementById('rajaongkir-origin-status');
+    if (btnSyncOrigin && roSyncStatusBox) {
+      btnSyncOrigin.addEventListener('click', async () => {
+        const activeKey = inpRoKey ? inpRoKey.value.trim() : savedRoKey;
+        const activeBase = (document.getElementById('input-rajaongkir-base-url')?.value || roBaseUrl).trim() || 'https://rajaongkir.komerce.id/api/v1';
+        const activeProxy = (document.getElementById('input-rajaongkir-proxy-url')?.value || roProxyUrl).trim();
+        const curSettings = (typeof DB !== 'undefined' && DB.getSettings) ? DB.getSettings() : settings;
+
+        if (!activeKey) {
+          roSyncStatusBox.className = 'text-xs rounded-xl p-3 border bg-amber-50 border-amber-200 text-amber-800';
+          roSyncStatusBox.textContent = 'Masukkan atau simpan API Key RajaOngkir terlebih dahulu sebelum melakukan sinkronisasi.';
+          roSyncStatusBox.classList.remove('hidden');
+          return;
+        }
+
+        const cleanStr = (s) => String(s || '').replace(/^(desa|kelurahan|kel\.?|kecamatan|kec\.?|kabupaten|kab\.?|kota)\s+/i, '').trim();
+        const query = String(curSettings.store_postal_code || '').trim()
+          || [cleanStr(curSettings.store_district), cleanStr(curSettings.store_city)].filter(Boolean).join(' ')
+          || cleanStr(curSettings.store_city);
+
+        if (!query) {
+          roSyncStatusBox.className = 'text-xs rounded-xl p-3 border bg-amber-50 border-amber-200 text-amber-800';
+          roSyncStatusBox.textContent = 'Wilayah toko belum diatur. Silakan isi Kabupaten/Kota, Kecamatan, atau Kode Pos di menu Akun terlebih dahulu.';
+          roSyncStatusBox.classList.remove('hidden');
+          return;
+        }
+
+        btnSyncOrigin.disabled = true;
+        const origHtml = btnSyncOrigin.innerHTML;
+        btnSyncOrigin.innerHTML = '<span class="inline-block w-3.5 h-3.5 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin"></span><span>Menyinkronkan...</span>';
+        roSyncStatusBox.className = 'text-xs rounded-xl p-3 border bg-slate-50 border-slate-200 text-slate-600';
+        roSyncStatusBox.textContent = `Mencari destinasi "${query}" di RajaOngkir...`;
+        roSyncStatusBox.classList.remove('hidden');
+
+        try {
+          const reqUrl = buildRajaOngkirRequestUrl(
+            activeBase,
+            activeProxy,
+            `destination/domestic-destination?search=${encodeURIComponent(query)}&limit=5`
+          );
+          const res = await fetch(reqUrl, {
+            method: 'GET',
+            headers: {
+              key: activeKey
+            }
+          });
+          const data = await res.json().catch(() => ({}));
+          const list = Array.isArray(data?.data) ? data.data : (Array.isArray(data) ? data : []);
+
+          if (!res.ok) {
+            const msg = data?.meta?.message || data?.message || data?.error?.message || `HTTP ${res.status}`;
+            roSyncStatusBox.className = 'text-xs rounded-xl p-3 border bg-red-50 border-red-200 text-red-700 font-medium';
+            roSyncStatusBox.textContent = `Gagal terhubung ke RajaOngkir (${msg}). Periksa kembali API Key atau URL endpoint.`;
+            showToast('Sinkronisasi RajaOngkir gagal.', 'error');
+            return;
+          }
+
+          if (list.length === 0) {
+            roSyncStatusBox.className = 'text-xs rounded-xl p-3 border bg-amber-50 border-amber-200 text-amber-800 font-medium';
+            roSyncStatusBox.textContent = `Koneksi berhasil, tetapi wilayah "${query}" tidak ditemukan di RajaOngkir. Coba sesuaikan Kecamatan atau Kode Pos di menu Akun.`;
+            return;
+          }
+
+          const vNorm = cleanStr(curSettings.store_village).toLowerCase();
+          const dNorm = cleanStr(curSettings.store_district).toLowerCase();
+          const matched = list.find(item => {
+            const lbl = String(item?.label || '').toLowerCase();
+            const sub = String(item?.subdistrict_name || '').toLowerCase();
+            const dist = String(item?.district_name || '').toLowerCase();
+            return (vNorm && (sub.includes(vNorm) || lbl.includes(vNorm))) || (dNorm && (dist.includes(dNorm) || lbl.includes(dNorm)));
+          }) || list[0];
+
+          const originId = String(matched.id || matched.subdistrict_id || matched.city_id || '').trim();
+          const originLabel = String(matched.label || [matched.subdistrict_name, matched.district_name, matched.city_name, matched.province_name, matched.zip_code].filter(Boolean).join(', ')).trim();
+
+          if (typeof DB !== 'undefined' && typeof DB.updateSettings === 'function') {
+            DB.updateSettings({
+              rajaongkir_api_key: activeKey,
+              rajaongkir_base_url: activeBase,
+              rajaongkir_proxy_url: activeProxy,
+              rajaongkir_origin_id: originId,
+              rajaongkir_origin_label: originLabel
+            });
+          }
+
+          if (roOriginStatusBox) {
+            roOriginStatusBox.className = 'p-3 rounded-xl bg-emerald-50/60 border border-emerald-200 text-emerald-900 text-xs min-w-0 break-words';
+            roOriginStatusBox.innerHTML = `<div class="flex flex-wrap items-center gap-2"><span class="font-bold">Origin Terverifikasi:</span> <code class="px-1.5 py-0.5 rounded bg-white border border-emerald-200 font-mono text-[11px]">ID: ${escapeHtml(originId)}</code> <span class="font-semibold">${escapeHtml(originLabel)}</span></div>`;
+          }
+
+          roSyncStatusBox.className = 'text-xs rounded-xl p-3 border bg-emerald-50 border-emerald-200 text-emerald-800 font-medium';
+          roSyncStatusBox.textContent = `Koneksi berhasil & wilayah asal toko tersinkronisasi (${originLabel}, ID: ${originId}).`;
+          showToast('Origin RajaOngkir berhasil disinkronkan!', 'success');
+        } catch (err) {
+          roSyncStatusBox.className = 'text-xs rounded-xl p-3 border bg-red-50 border-red-200 text-red-700 font-medium';
+          roSyncStatusBox.textContent = `Tidak dapat menjangkau server RajaOngkir (${err?.message || 'CORS / Network Error'}). Jika dijalankan di browser statis tanpa backend, isi URL Proxy CORS di Pengaturan Lanjutan.`;
+          showToast('Koneksi RajaOngkir terhambat jaringan/CORS.', 'error');
+        } finally {
+          btnSyncOrigin.disabled = false;
+          btnSyncOrigin.innerHTML = origHtml;
+        }
+      });
+    }
   }
 
   // ----------------------------------------------------------------------------
@@ -6087,7 +7073,8 @@ const AdminApp = (() => {
     printOrderReceipt,
     renderThemeBrandingView,
     renderBrandingHeroView: renderThemeBrandingView,
-    renderSettingsView: renderThemeBrandingView
+    renderSettingsView: renderThemeBrandingView,
+    renderIntegrationsAiView
   };
 })();
 

@@ -985,9 +985,15 @@
     const specsEl = document.getElementById('tab-content-specs');
     if (specsEl) {
       const settings = (typeof DB !== 'undefined' && DB.getSettings) ? (DB.getSettings() || {}) : {};
-      const sellerLocation = (typeof Utils !== 'undefined' && Utils.formatDynamicSellerLocation) 
-        ? Utils.formatDynamicSellerLocation(settings, null) 
-        : (settings.city || 'Indonesia');
+      const activeBuyer = (typeof DB !== 'undefined' && typeof DB.getActiveCustomer === 'function') ? DB.getActiveCustomer() : null;
+      const shippingLocRow = (typeof Utils !== 'undefined' && typeof Utils.getShippingLocationRow === 'function')
+        ? Utils.getShippingLocationRow(settings, activeBuyer)
+        : {
+            label: 'Dikirim Dari',
+            value: (typeof Utils !== 'undefined' && Utils.formatDynamicSellerLocation)
+              ? Utils.formatDynamicSellerLocation(settings, activeBuyer)
+              : (settings.store_city || settings.city || 'Lokasi Belum Diatur')
+          };
 
       const originVal = (prod.product_origin && prod.product_origin.trim()) ? escapeHtml(prod.product_origin.trim()) : '-';
       const brandVal = (prod.brand && prod.brand.trim()) ? escapeHtml(prod.brand.trim()) : '-';
@@ -1068,9 +1074,9 @@
         });
       }
 
-      // Kunci Batas Jumlah Baris: Potong maksimal 9 baris pertama, lalu tambahkan "Dikirim Dari" di posisi paling bawah
+      // Kunci Batas Jumlah Baris: Potong maksimal 9 baris pertama, lalu tambahkan "Dikirim Dari" / "Dikirim Ke" di posisi paling bawah
       const finalSpecsRows = otherRows.slice(0, 9);
-      finalSpecsRows.push({ label: 'Dikirim Dari', val: escapeHtml(sellerLocation) });
+      finalSpecsRows.push({ label: shippingLocRow.label, val: escapeHtml(shippingLocRow.value) });
 
       specsEl.innerHTML = `
         <div class="space-y-4">
@@ -1430,17 +1436,45 @@
       return;
     } 
 
+    const sc = (currentProduct.shipping_config && typeof currentProduct.shipping_config === 'object')
+      ? currentProduct.shipping_config
+      : {};
+    const hasVarDims = Boolean(currentProduct.has_variant_dimensions || sc.has_variant_dimensions);
+    const activeMat = (hasVarDims && Array.isArray(currentProduct.materials) && configState.selectedMaterialId)
+      ? currentProduct.materials.find(m => String(m.id) === String(configState.selectedMaterialId))
+      : null;
+    const rawWeight = parseFloat(
+      (activeMat && activeMat.weight !== undefined && activeMat.weight !== '')
+        ? activeMat.weight
+        : sc.weight
+    );
+    const resolvedWeight = (currentProduct.product_type === 'non_physical' || currentProduct.has_shipping === false)
+      ? 0
+      : ((!isNaN(rawWeight) && rawWeight > 0) ? rawWeight : 100);
+    const resolvedDims = {
+      length: (activeMat && activeMat.length) ? activeMat.length : (sc.length || sc.length_cm || ''),
+      width: (activeMat && activeMat.width) ? activeMat.width : (sc.width || sc.width_cm || ''),
+      height: (activeMat && activeMat.height) ? activeMat.height : (sc.height || sc.height_cm || '')
+    };
+
     const cartItem = {
       id: DB.generateUUID(),
       productId: currentProduct.id,
       productName: currentProduct.name,
       orderCategory: currentProduct.order_category || 'Ctk',
       materialName: calc.breakdown.material.name,
+      selectedMaterialId: configState.selectedMaterialId || null,
       finishingName: calc.breakdown.mainFinishing ? calc.breakdown.mainFinishing.name : 'Standar',
       extraFinishings: calc.breakdown.extraFinishings,
       lengthCm: currentProduct.price_type === 1 ? configState.lengthCm : null,
       widthCm: currentProduct.price_type === 1 ? configState.widthCm : null,
       billedAreaM2: currentProduct.price_type === 1 ? calc.billedAreaM2 : null,
+      product_type: currentProduct.product_type || 'physical',
+      has_shipping: currentProduct.has_shipping !== undefined ? Boolean(currentProduct.has_shipping) : (currentProduct.product_type !== 'non_physical'),
+      has_variant_dimensions: hasVarDims,
+      weight: resolvedWeight,
+      dimensions: resolvedDims,
+      shipping_config: Object.keys(sc).length > 0 ? JSON.parse(JSON.stringify(sc)) : null,
       qty: configState.qty,
       unitPrice: calc.unitNetPrice,
       subtotal: calc.netPrice,
