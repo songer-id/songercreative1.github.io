@@ -631,6 +631,10 @@ const ProductForm = (() => {
     selectedTier2Id: null,
     selectedTier3Id: null,
     selectedTier4Id: null,
+    _userManuallyPickedTier1: false,
+    _userManuallyDeselectedTier1: false,
+    _hasAutoInitializedSubTiers: false,
+    _isDrawerOpeningStart: false,
     selectedExtras: {},
     extraQty: {},
     extrasQty: {},
@@ -1750,6 +1754,10 @@ const ProductForm = (() => {
       if (e.target && e.target.closest && e.target.closest('.clean-datalist-popover')) {
         return; // biarkan di dalam popover scroll mulus jika list panjang
       }
+      // Abaikan auto-scroll fokus browser sesaat setelah popover baru saja dibuka (< 250ms)
+      if (window._lastCleanDatalistOpenedAt && (Date.now() - window._lastCleanDatalistOpenedAt) < 250) {
+        return;
+      }
       closeAllCleanDatalistPopovers();
     };
 
@@ -1984,6 +1992,7 @@ const ProductForm = (() => {
           return;
         }
 
+        window._lastCleanDatalistOpenedAt = Date.now();
         renderItems('', true); // isExplicitOpen = true: Tampilkan seluruh daftar saran tanpa filter
         if (popover.parentElement !== document.body) {
           document.body.appendChild(popover);
@@ -2218,7 +2227,8 @@ const ProductForm = (() => {
         if (isSingleOption) {
           const cur = input.value;
           const curLow = cur.trim().toLowerCase();
-          if (curLow !== 'tanpa batas' && curLow !== 'unlimited' && curLow !== 'tanpa kelipatan') {
+          const isTypingStockKeyword = (datalistId === 'datalist-stock-unlimited') && curLow !== '' && ('unlimited'.startsWith(curLow) || 'tanpa batas'.startsWith(curLow));
+          if (!isTypingStockKeyword && curLow !== 'tanpa batas' && curLow !== 'unlimited' && curLow !== 'tanpa kelipatan') {
             const digits = cur.replace(/\D/g, '');
             if (cur !== digits) {
               input.value = digits;
@@ -2851,6 +2861,9 @@ const ProductForm = (() => {
     previewTestState.selectedTier2Id = null;
     previewTestState.selectedTier3Id = null;
     previewTestState.selectedTier4Id = null;
+    previewTestState._userManuallyPickedTier1 = false;
+    previewTestState._userManuallyDeselectedTier1 = false;
+    previewTestState._hasAutoInitializedSubTiers = false;
     previewTestState.selectedExtras = {};
     previewTestState.extraQty = {};
     previewTestState.qty = 1;
@@ -3287,6 +3300,9 @@ const ProductForm = (() => {
     previewTestState.selectedTier2Id = null;
     previewTestState.selectedTier3Id = null;
     previewTestState.selectedTier4Id = null;
+    previewTestState._userManuallyPickedTier1 = false;
+    previewTestState._userManuallyDeselectedTier1 = false;
+    previewTestState._hasAutoInitializedSubTiers = false;
     previewTestState.selectedExtras = {};
     previewTestState.extraQty = {};
     previewTestState.qty = 1;
@@ -7472,42 +7488,76 @@ const ProductForm = (() => {
     if (isUnlimited) return 'Tersedia';
     const num = parseInt(rawNum, 10);
     if (isNaN(num) || num <= 0) return 'Habis';
-    if (num > 1000) return 'Tersedia';
-    return String(num);
+    return num.toLocaleString('id-ID');
+  }
+
+  function getVariationOptionStockInfo(opt, tierKey = 'tier1', groupList = null) {
+    if (!opt) return { isUnlimited: false, stockNum: 0, isOutOfStock: false };
+    if (opt.is_default_none) return { isUnlimited: true, stockNum: Infinity, isOutOfStock: false };
+    if (primaryState.is_unlimited_stock || primaryState.stock_status === 'unlimited') {
+      return { isUnlimited: true, stockNum: Infinity, isOutOfStock: false };
+    }
+    const canonTier = (tierKey === 'tier2') ? 'main'
+      : ((tierKey === 'tier3') ? 'extra_1'
+      : ((tierKey === 'tier4') ? 'extra_2'
+      : ((tierKey === 'extras') ? 'extra_3' : tierKey)));
+    const stockMode = (primaryState.stock_mode_tiers && primaryState.stock_mode_tiers[canonTier]) || '';
+    if (stockMode === 'unlimited') {
+      return { isUnlimited: true, stockNum: Infinity, isOutOfStock: false };
+    }
+    let rawStock = opt.stock;
+    if ((rawStock === '' || rawStock === undefined) && stockMode === 'same' && Array.isArray(groupList) && groupList.length > 0) {
+      rawStock = groupList[0]?.stock;
+    }
+    if (opt.is_unlimited_stock === true || rawStock === null) {
+      return { isUnlimited: true, stockNum: Infinity, isOutOfStock: false };
+    }
+    if (rawStock === undefined || String(rawStock).trim() === '') {
+      return { isUnlimited: false, stockNum: null, isOutOfStock: false };
+    }
+    const sLow = String(rawStock).trim().toLowerCase();
+    if (sLow === 'unlimited' || sLow === 'tanpa batas') {
+      return { isUnlimited: true, stockNum: Infinity, isOutOfStock: false };
+    }
+    const n = parseInt(sLow, 10);
+    if (!isNaN(n)) {
+      return { isUnlimited: false, stockNum: n, isOutOfStock: n <= 0 };
+    }
+    return { isUnlimited: false, stockNum: null, isOutOfStock: false };
   }
 
   function getPreviewStockDisplay(selectedMat, validMaterials) {
     if (!primaryState.has_variants) {
       const stockInp = document.getElementById('input-stock-qty');
-      const val = stockInp ? stockInp.value.trim() : (primaryState.is_unlimited_stock ? 'Unlimited' : (primaryState.stock !== null ? String(primaryState.stock) : ''));
+      const val = stockInp ? stockInp.value.trim() : (primaryState.is_unlimited_stock ? 'Unlimited' : (primaryState.stock !== null && primaryState.stock !== undefined ? String(primaryState.stock) : ''));
       const low = val.toLowerCase();
       if (low === 'unlimited' || low === 'tanpa batas' || primaryState.is_unlimited_stock || primaryState.stock_status === 'unlimited') {
         return 'Tersedia';
       }
       return formatMiniPdpStockText(val, false);
     } else {
+      const stockChain = getPreviewStockAndChainState();
+      if (stockChain.isOutOfStockBlocked) return 'Habis';
       const stockMode = primaryState.stock_mode_tiers?.tier1 || '';
       if (stockMode === 'unlimited' || primaryState.is_unlimited_stock || primaryState.stock_status === 'unlimited') return 'Tersedia';
+      const mats = validMaterials || (materialsState || []).filter(m => m && m.name && m.name.trim() !== '' && m.name.trim().toLowerCase() !== 'produk standar');
       if (selectedMat) {
-        const sRaw = selectedMat.stock;
-        const sLow = (sRaw !== null && sRaw !== undefined) ? String(sRaw).trim().toLowerCase() : '';
-        if (selectedMat.is_unlimited_stock || sRaw === null || sLow === 'unlimited' || sLow === 'tanpa batas') {
-          return 'Tersedia';
-        }
-        if (sRaw !== undefined && sRaw !== '') {
-          return formatMiniPdpStockText(sRaw, false);
+        const info = getVariationOptionStockInfo(selectedMat, 'tier1', mats);
+        if (info.isUnlimited) return 'Tersedia';
+        if (info.stockNum !== null) {
+          return formatMiniPdpStockText(info.stockNum, false);
         }
       }
-      const mats = validMaterials || (materialsState || []).filter(m => m && m.name && m.name.trim() !== '');
       if (mats.length > 0) {
-        const anyUnlimited = mats.some(m => m.is_unlimited_stock || m.stock === null || m.stock === undefined || String(m.stock).trim().toLowerCase() === 'unlimited');
+        const anyUnlimited = mats.some(m => getVariationOptionStockInfo(m, 'tier1', mats).isUnlimited);
         if (anyUnlimited) return 'Tersedia';
         let total = 0;
         let hasAnyNumber = false;
         mats.forEach(m => {
-          if (m.stock !== null && m.stock !== undefined && m.stock !== '') {
-            const s = parseInt(m.stock, 10);
-            if (!isNaN(s)) { total += s; hasAnyNumber = true; }
+          const info = getVariationOptionStockInfo(m, 'tier1', mats);
+          if (info.stockNum !== null && !isNaN(info.stockNum)) {
+            total += info.stockNum;
+            hasAnyNumber = true;
           }
         });
         if (hasAnyNumber) return formatMiniPdpStockText(total, false);
@@ -7515,6 +7565,172 @@ const ProductForm = (() => {
       if (primaryState.is_unlimited_stock || primaryState.stock === null) return 'Tersedia';
       return formatMiniPdpStockText(primaryState.stock, false);
     }
+  }
+
+  function getPreviewStockAndChainState() {
+    const validMaterials = (materialsState || []).filter(m => m && m.name && m.name.trim() !== '' && m.name.trim().toLowerCase() !== 'produk standar');
+    const validV2 = (finishingsState.main || []).filter(f => f && f.name && f.name.trim() !== '' && f.name.trim().toLowerCase() !== 'produk standar');
+    const validV3 = (finishingsState.extra_1 || []).filter(f => f && f.name && f.name.trim() !== '' && f.name.trim().toLowerCase() !== 'produk standar');
+    const validV4 = (finishingsState.extra_2 || []).filter(f => f && f.name && f.name.trim() !== '' && f.name.trim().toLowerCase() !== 'produk standar');
+    const validExtras = (finishingsState.extra_3 || []).filter(ex => ex && ex.name && ex.name.trim() !== '' && ex.name.trim().toLowerCase() !== 'produk standar');
+
+    const hasVariants = Boolean(primaryState.has_variants && validMaterials.length > 0);
+    const v2Check = primaryState.has_variation_2 ? getAllowedVariationOptions(previewTestState.selectedTier1Id, 'main') : { isSkipped: true, isEmptyResolved: true };
+    const v3Check = primaryState.has_variation_3 ? getAllowedVariationOptions(previewTestState.selectedTier1Id, 'extra_1') : { isSkipped: true, isEmptyResolved: true };
+    const v4Check = primaryState.has_variation_4 ? getAllowedVariationOptions(previewTestState.selectedTier1Id, 'extra_2') : { isSkipped: true, isEmptyResolved: true };
+    const activeExtraOptionsCount = primaryState.has_extra_service ? validExtras.filter(ex => !ex.is_default_none).length : 0;
+
+    let activeGroupCount = 0;
+    if (hasVariants) activeGroupCount++;
+    if (primaryState.has_variation_2 && !v2Check.isSkipped && !v2Check.isEmptyResolved && validV2.length > 0) activeGroupCount++;
+    if (primaryState.has_variation_3 && !v3Check.isSkipped && !v3Check.isEmptyResolved && validV3.length > 0) activeGroupCount++;
+    if (primaryState.has_variation_4 && !v4Check.isSkipped && !v4Check.isEmptyResolved && validV4.length > 0) activeGroupCount++;
+    if (primaryState.has_extra_service && activeExtraOptionsCount > 0) activeGroupCount++;
+
+    if (!hasVariants) {
+      const stockText = getPreviewStockDisplay(null, validMaterials);
+      const isSingleOutOfStock = (stockText === 'Habis');
+      return {
+        hasVariants: false,
+        activeGroupCount,
+        allTier1OutOfStock: false,
+        activeTier1OutOfStock: false,
+        isSubsequentDisabled: false,
+        isTierDisabledByUpstream: {
+          tier1: false, tier2: false, main: false,
+          tier3: false, extra_1: false, tier4: false, extra_2: false,
+          extras: false, extra_3: false
+        },
+        isOutOfStockBlocked: isSingleOutOfStock
+      };
+    }
+
+    const compatTier1Ids = (!previewTestState.selectedTier1Id) ? getCompatibleTier1IdsFromSelectedDownstream() : null;
+    const effectiveTier1Mats = (compatTier1Ids !== null)
+      ? validMaterials.filter(m => compatTier1Ids.includes(m.id))
+      : validMaterials;
+    const allTier1OutOfStock = effectiveTier1Mats.length > 0 && effectiveTier1Mats.every(m => getVariationOptionStockInfo(m, 'tier1', validMaterials).isOutOfStock);
+    const selectedMat = previewTestState.selectedTier1Id
+      ? (validMaterials.find(m => m.id === previewTestState.selectedTier1Id) || null)
+      : null;
+    const activeTier1OutOfStock = Boolean(selectedMat && getVariationOptionStockInfo(selectedMat, 'tier1', validMaterials).isOutOfStock);
+
+    const isTierDisabledByUpstream = {
+      tier1: false, tier2: false, main: false,
+      tier3: false, extra_1: false, tier4: false, extra_2: false,
+      extras: false, extra_3: false
+    };
+
+    let upstreamBlocked = allTier1OutOfStock || activeTier1OutOfStock;
+    let anyMandatoryDownstreamOut = false;
+
+    const downstreamTiers = [
+      { key: 'tier2', depTier: 'main', active: primaryState.has_variation_2, list: validV2, selectedId: previewTestState.selectedTier2Id, prefix: 'v2' },
+      { key: 'tier3', depTier: 'extra_1', active: primaryState.has_variation_3, list: validV3, selectedId: previewTestState.selectedTier3Id, prefix: 'v3' },
+      { key: 'tier4', depTier: 'extra_2', active: primaryState.has_variation_4, list: validV4, selectedId: previewTestState.selectedTier4Id, prefix: 'v4' }
+    ];
+
+    downstreamTiers.forEach(t => {
+      if (upstreamBlocked) {
+        isTierDisabledByUpstream[t.key] = true;
+        isTierDisabledByUpstream[t.depTier] = true;
+        return;
+      }
+      if (!t.active || t.list.length === 0) return;
+
+      const check = getAllowedVariationOptions(previewTestState.selectedTier1Id, t.depTier);
+      if (check.isSkipped || check.isEmptyResolved) return;
+
+      const relevantOpts = (check.isSpecific && Array.isArray(check.allowedIds))
+        ? t.list.filter((f, idx) => check.allowedIds.includes(f.id || `${t.prefix}_${idx}`))
+        : t.list;
+
+      if (relevantOpts.length === 0) return;
+
+      const allAllowedOut = relevantOpts.every(f => getVariationOptionStockInfo(f, t.depTier, t.list).isOutOfStock);
+      const selectedOpt = t.selectedId
+        ? t.list.find((f, idx) => (f.id || `${t.prefix}_${idx}`) === t.selectedId)
+        : null;
+      const activeOptOut = Boolean(selectedOpt && getVariationOptionStockInfo(selectedOpt, t.depTier, t.list).isOutOfStock);
+
+      if (allAllowedOut || activeOptOut) {
+        anyMandatoryDownstreamOut = true;
+        upstreamBlocked = true;
+      }
+    });
+
+    if (upstreamBlocked) {
+      isTierDisabledByUpstream.extras = true;
+      isTierDisabledByUpstream.extra_3 = true;
+    }
+
+    const isSubsequentDisabled = Boolean(isTierDisabledByUpstream.tier2);
+    const isOutOfStockBlocked = allTier1OutOfStock || activeTier1OutOfStock || anyMandatoryDownstreamOut;
+
+    return {
+      hasVariants: true,
+      activeGroupCount,
+      allTier1OutOfStock,
+      activeTier1OutOfStock,
+      isSubsequentDisabled,
+      isTierDisabledByUpstream,
+      isOutOfStockBlocked
+    };
+  }
+
+  function ensureInitialAvailableVariationSelections(forceSubTiers = false) {
+    const validMaterials = (materialsState || []).filter(m => m && m.name && m.name.trim() !== '' && m.name.trim().toLowerCase() !== 'produk standar');
+    if (!primaryState.has_variants || validMaterials.length === 0) {
+      previewTestState.selectedTier1Id = null;
+      previewTestState.selectedTier2Id = null;
+      previewTestState.selectedTier3Id = null;
+      previewTestState.selectedTier4Id = null;
+      return;
+    }
+
+    // Tidak ada auto-select default saat Mini PDP dirender / drawer dibuka tanpa klik opsi tertentu.
+    // Jika pilihan sebelumnya tidak lagi tersedia atau stoknya habis (<= 0), kosongkan kembali ke null.
+    const curSelectedMat = previewTestState.selectedTier1Id
+      ? validMaterials.find(m => m.id === previewTestState.selectedTier1Id)
+      : null;
+    if (!curSelectedMat || getVariationOptionStockInfo(curSelectedMat, 'tier1', validMaterials).isOutOfStock) {
+      previewTestState.selectedTier1Id = null;
+      previewTestState._userManuallyPickedTier1 = false;
+      previewTestState.selectedTier2Id = null;
+      previewTestState.selectedTier3Id = null;
+      previewTestState.selectedTier4Id = null;
+      return;
+    }
+
+    const t1Id = previewTestState.selectedTier1Id;
+    const tierPairs = [
+      { active: primaryState.has_variation_2, depTier: 'main', list: finishingsState.main || [], prop: 'selectedTier2Id', prefix: 'v2' },
+      { active: primaryState.has_variation_3, depTier: 'extra_1', list: finishingsState.extra_1 || [], prop: 'selectedTier3Id', prefix: 'v3' },
+      { active: primaryState.has_variation_4, depTier: 'extra_2', list: finishingsState.extra_2 || [], prop: 'selectedTier4Id', prefix: 'v4' }
+    ];
+    tierPairs.forEach(tp => {
+      if (!tp.active) {
+        previewTestState[tp.prop] = null;
+        return;
+      }
+      const curId = previewTestState[tp.prop];
+      if (!curId) return;
+      const validOpts = tp.list.filter(f => f && f.name && f.name.trim() !== '' && f.name.trim().toLowerCase() !== 'produk standar');
+      const check = getAllowedVariationOptions(t1Id, tp.depTier);
+      if (check.isSkipped || check.isEmptyResolved) {
+        previewTestState[tp.prop] = null;
+        return;
+      }
+      const curStillOk = validOpts.some((f, idx) => {
+        const fId = f.id || `${tp.prefix}_${idx}`;
+        if (fId !== curId) return false;
+        if (check.isSpecific && (!check.allowedIds || !check.allowedIds.includes(fId))) return false;
+        return !getVariationOptionStockInfo(f, tp.depTier, validOpts).isOutOfStock;
+      });
+      if (!curStillOk) {
+        previewTestState[tp.prop] = null;
+      }
+    });
   }
 
     function focusAndHighlightValidationTarget(targetEl) {
@@ -7944,15 +8160,15 @@ const ProductForm = (() => {
           // 2. Validasi Stok Varian
           if (!primaryState.is_unlimited_stock) {
             const stockInp = rowEl?.querySelector('input[data-field="stock"]');
-            let rawStock = (stockInp && stockInp.value.trim() !== '') ?
-              stockInp.value.trim() :
-              (opt.stock !== undefined && opt.stock !== null ? String(opt.stock).trim() : '');
+            let rawStock = stockInp
+              ? stockInp.value.trim()
+              : (opt.stock === null ? 'Unlimited' : (opt.stock !== undefined ? String(opt.stock).trim() : ''));
 
             if (group.stockMode === 'same' && i > 0) {
-              rawStock = firstStockVal !== undefined && firstStockVal !== null ? String(firstStockVal).trim() : '';
+              rawStock = (firstStockVal === null) ? 'Unlimited' : (firstStockVal !== undefined ? String(firstStockVal).trim() : '');
             }
 
-            const isStockUnlimited = group.stockMode === 'unlimited' || opt.stock === null || rawStock.toLowerCase() === 'unlimited' || rawStock.toLowerCase() === 'tanpa batas';
+            const isStockUnlimited = group.stockMode === 'unlimited' || (!stockInp && opt.stock === null) || rawStock.toLowerCase() === 'unlimited' || rawStock.toLowerCase() === 'tanpa batas';
             let isStockValid = false;
             if (isStockUnlimited) {
               isStockValid = true;
@@ -8084,8 +8300,8 @@ const ProductForm = (() => {
 
         // 3. Stok Extras
         const stockInp = rowEl?.querySelector('input[data-field="stock"]');
-        const rawStock = stockInp ? stockInp.value.trim() : (ex.stock !== null && ex.stock !== undefined ? String(ex.stock).trim() : '');
-        const isStockUnlimited = stockModeExtras === 'unlimited' || ex.stock === null || rawStock.toLowerCase() === 'unlimited' || rawStock.toLowerCase() === 'tanpa batas';
+        const rawStock = stockInp ? stockInp.value.trim() : (ex.stock === null ? 'Unlimited' : (ex.stock !== undefined ? String(ex.stock).trim() : ''));
+        const isStockUnlimited = stockModeExtras === 'unlimited' || (!stockInp && ex.stock === null) || rawStock.toLowerCase() === 'unlimited' || rawStock.toLowerCase() === 'tanpa batas';
         let isStockValid = false;
         if (isStockUnlimited) {
           isStockValid = true;
@@ -8423,6 +8639,8 @@ const ProductForm = (() => {
     previewTestState.sidebarTab = 'preview';
     isPreviewTestMode = false;
     previewTestState.isDrawerOpen = false;
+    previewTestState._userManuallyPickedTier1 = false;
+    previewTestState._userManuallyDeselectedTier1 = false;
     updatePreviewSidebarHeader();
     updateProductCardLivePreview();
   }
@@ -8722,6 +8940,7 @@ const ProductForm = (() => {
           hidePreviewTestModeAlert();
           previewTestState.sidebarTab = 'test';
           isPreviewTestMode = true;
+          ensureInitialAvailableVariationSelections(true);
           updatePreviewSidebarHeader();
           updateProductCardLivePreview();
         };
@@ -9145,15 +9364,119 @@ const ProductForm = (() => {
     };
   }
 
+  function getCompatibleTier1IdsFromSelectedDownstream() {
+    const validMaterials = (materialsState || []).filter(m => m && m.name && m.name.trim() !== '' && m.name.trim().toLowerCase() !== 'produk standar');
+    const allTier1Ids = validMaterials.map(m => m.id);
+    if (allTier1Ids.length === 0) return null;
+
+    const selectedDownstream = [];
+    if (primaryState.has_variation_2 && previewTestState.selectedTier2Id) {
+      selectedDownstream.push({ tier: 'main', id: previewTestState.selectedTier2Id });
+    }
+    if (primaryState.has_variation_3 && previewTestState.selectedTier3Id) {
+      selectedDownstream.push({ tier: 'extra_1', id: previewTestState.selectedTier3Id });
+    }
+    if (primaryState.has_variation_4 && previewTestState.selectedTier4Id) {
+      selectedDownstream.push({ tier: 'extra_2', id: previewTestState.selectedTier4Id });
+    }
+
+    if (selectedDownstream.length === 0) return null;
+
+    const deps = primaryState.variation_dependencies;
+    let compatibleSet = new Set(allTier1Ids);
+
+    selectedDownstream.forEach(sel => {
+      if (deps && deps.version === 2 && deps.options && typeof deps.options === 'object') {
+        const rule = deps.options[sel.id];
+        if (rule && rule.mode === 'specific') {
+          const pTier = (typeof VariationEngine !== 'undefined')
+            ? VariationEngine.normalizeTierKey(rule.parent_tier || 'tier1')
+            : (rule.parent_tier || 'tier1');
+          if (pTier === 'tier1' && Array.isArray(rule.trigger_ids)) {
+            compatibleSet = new Set([...compatibleSet].filter(id => rule.trigger_ids.includes(id)));
+          }
+        }
+      } else {
+        compatibleSet = new Set([...compatibleSet].filter(t1Id => {
+          const mat = validMaterials.find(m => m.id === t1Id);
+          const scope = (mat && mat.variation_scopes && mat.variation_scopes[sel.tier]) ||
+            (primaryState.variation_scopes_by_variant && primaryState.variation_scopes_by_variant[t1Id] && primaryState.variation_scopes_by_variant[t1Id][sel.tier]) ||
+            (primaryState.variation_scopes && primaryState.variation_scopes[t1Id] && primaryState.variation_scopes[t1Id][sel.tier]) ||
+            (primaryState.variation_scopes && primaryState.variation_scopes[sel.tier]) ||
+            primaryState['scope_' + sel.tier];
+          if (scope !== 'spesifik') return true;
+          const mapForMat = (primaryState.specific_options_map && primaryState.specific_options_map[t1Id]) || {};
+          const allowedList = mapForMat[sel.tier] || [];
+          return Array.isArray(allowedList) && allowedList.includes(sel.id);
+        }));
+      }
+    });
+
+    return Array.from(compatibleSet);
+  }
+
   function getAllowedVariationOptions(matId, tierKey) {
     const normalizedTier = (tierKey === 'tier2' || tierKey === 'main') ? 'main'
       : ((tierKey === 'tier3' || tierKey === 'extra_1') ? 'extra_1'
         : ((tierKey === 'tier4' || tierKey === 'extra_2') ? 'extra_2' : tierKey));
 
+    const effectiveTier1Id = previewTestState.selectedTier1Id || matId || null;
+
+    if (normalizedTier === 'tier1') {
+      const compatTier1Ids = (!effectiveTier1Id) ? getCompatibleTier1IdsFromSelectedDownstream() : null;
+      if (compatTier1Ids !== null) {
+        return {
+          isSpecific: true,
+          allowedIds: compatTier1Ids,
+          isSkipped: false,
+          isEmptyResolved: compatTier1Ids.length === 0,
+          isPendingParent: false
+        };
+      }
+      return { isSpecific: false, allowedIds: null, isSkipped: false, isEmptyResolved: false, isPendingParent: false };
+    }
+
+    // Kondisi A & C saat Variasi 1 belum dipilih
+    if (!effectiveTier1Id) {
+      const compatTier1Ids = getCompatibleTier1IdsFromSelectedDownstream();
+      if (compatTier1Ids === null) {
+        // Kondisi A: Belum ada opsi variasi mana pun yang dipilih -> tampilkan SEMUA opsi aktif
+        return { isSpecific: false, allowedIds: null, isSkipped: false, isEmptyResolved: false, isPendingParent: false };
+      }
+      // Kondisi C: Ada opsi downstream terpilih -> union opsi yang kompatibel dengan himpunan Variasi 1 tersisa
+      if (typeof VariationEngine !== 'undefined' && compatTier1Ids.length > 0) {
+        const prod = getRuntimeProductAdapter();
+        const unionIds = new Set();
+        let anySpecific = false;
+        let allSkipped = true;
+        compatTier1Ids.forEach(t1Id => {
+          const res = VariationEngine.resolveEffectiveAllowedOptions(prod, normalizedTier, {
+            tier1: t1Id,
+            main: previewTestState.selectedTier2Id || null,
+            extra_1: previewTestState.selectedTier3Id || null,
+            extra_2: previewTestState.selectedTier4Id || null
+          });
+          if (!res.isSkipped) allSkipped = false;
+          if (res.isSpecific) anySpecific = true;
+          if (Array.isArray(res.allowedIds)) {
+            res.allowedIds.forEach(id => unionIds.add(id));
+          }
+        });
+        const arr = Array.from(unionIds);
+        return {
+          isSpecific: anySpecific,
+          allowedIds: arr,
+          isSkipped: allSkipped,
+          isEmptyResolved: !allSkipped && arr.length === 0,
+          isPendingParent: false
+        };
+      }
+    }
+
     if (typeof VariationEngine !== 'undefined') {
       const prod = getRuntimeProductAdapter();
       const currentSelections = {
-        tier1: previewTestState.selectedTier1Id || matId || null,
+        tier1: effectiveTier1Id,
         main: previewTestState.selectedTier2Id || null,
         extra_1: previewTestState.selectedTier3Id || null,
         extra_2: previewTestState.selectedTier4Id || null
@@ -9197,9 +9520,11 @@ const ProductForm = (() => {
     };
   }
 
-  // Helper Auto-Validasi & Reset Pilihan Opsi Variasi yang Tidak Diizinkan
+  // Helper Auto-Validasi & Reset Pilihan Opsi Variasi yang Tidak Diizinkan & Stok Habis
   function validateAndAdjustSpecificVariations(changedTier = 'tier1') {
-    if (typeof VariationEngine !== 'undefined') {
+    let adjustedResult = null;
+    // Saat Variasi 1 belum dipilih (Kondisi C), pertahankan pilihan downstream user untuk reverse-filtering
+    if (previewTestState.selectedTier1Id && typeof VariationEngine !== 'undefined') {
       const prod = getRuntimeProductAdapter();
       const currentSelections = {
         tier1: previewTestState.selectedTier1Id || null,
@@ -9213,52 +9538,86 @@ const ProductForm = (() => {
       previewTestState.selectedTier2Id = adjusted.selections.main;
       previewTestState.selectedTier3Id = adjusted.selections.extra_1;
       previewTestState.selectedTier4Id = adjusted.selections.extra_2;
-      return adjusted;
-    }
-    const t1Id = previewTestState.selectedTier1Id;
-    if (!t1Id) return;
+      adjustedResult = adjusted;
+    } else if (previewTestState.selectedTier1Id) {
+      const t1Id = previewTestState.selectedTier1Id;
+      if (!t1Id) return;
 
-    // 1. Variasi 2
-    if (primaryState.has_variation_2) {
-      const v2Check = getAllowedVariationOptions(t1Id, 'main');
-      if (v2Check.isSpecific) {
-        const validV2 = (finishingsState.main || []).filter(f => f && f.name && f.name.trim() !== '');
-        const allowedV2 = validV2.filter((f, idx) => v2Check.allowedIds.includes(f.id || `v2_${idx}`));
-        const currentId = previewTestState.selectedTier2Id;
-        const isStillValid = currentId && allowedV2.some(f => (f.id || '') === currentId);
-        if (!isStillValid) {
-          previewTestState.selectedTier2Id = null;
+      // 1. Variasi 2
+      if (primaryState.has_variation_2) {
+        const v2Check = getAllowedVariationOptions(t1Id, 'main');
+        if (v2Check.isSpecific) {
+          const validV2 = (finishingsState.main || []).filter(f => f && f.name && f.name.trim() !== '');
+          const allowedV2 = validV2.filter((f, idx) => v2Check.allowedIds.includes(f.id || `v2_${idx}`));
+          const currentId = previewTestState.selectedTier2Id;
+          const isStillValid = currentId && allowedV2.some(f => (f.id || '') === currentId);
+          if (!isStillValid) {
+            previewTestState.selectedTier2Id = null;
+          }
+        }
+      }
+
+      // 2. Variasi 3
+      if (primaryState.has_variation_3) {
+        const v3Check = getAllowedVariationOptions(t1Id, 'extra_1');
+        if (v3Check.isSpecific) {
+          const validV3 = (finishingsState.extra_1 || []).filter(f => f && f.name && f.name.trim() !== '');
+          const allowedV3 = validV3.filter((f, idx) => v3Check.allowedIds.includes(f.id || `v3_${idx}`));
+          const currentId = previewTestState.selectedTier3Id;
+          const isStillValid = currentId && allowedV3.some(f => (f.id || '') === currentId);
+          if (!isStillValid) {
+            previewTestState.selectedTier3Id = null;
+          }
+        }
+      }
+
+      // 3. Variasi 4
+      if (primaryState.has_variation_4) {
+        const v4Check = getAllowedVariationOptions(t1Id, 'extra_2');
+        if (v4Check.isSpecific) {
+          const validV4 = (finishingsState.extra_2 || []).filter(f => f && f.name && f.name.trim() !== '');
+          const allowedV4 = validV4.filter((f, idx) => v4Check.allowedIds.includes(f.id || `v4_${idx}`));
+          const currentId = previewTestState.selectedTier4Id;
+          const isStillValid = currentId && allowedV4.some(f => (f.id || '') === currentId);
+          if (!isStillValid) {
+            previewTestState.selectedTier4Id = null;
+          }
         }
       }
     }
 
-    // 2. Variasi 3
-    if (primaryState.has_variation_3) {
-      const v3Check = getAllowedVariationOptions(t1Id, 'extra_1');
-      if (v3Check.isSpecific) {
-        const validV3 = (finishingsState.extra_1 || []).filter(f => f && f.name && f.name.trim() !== '');
-        const allowedV3 = validV3.filter((f, idx) => v3Check.allowedIds.includes(f.id || `v3_${idx}`));
-        const currentId = previewTestState.selectedTier3Id;
-        const isStillValid = currentId && allowedV3.some(f => (f.id || '') === currentId);
-        if (!isStillValid) {
-          previewTestState.selectedTier3Id = null;
-        }
+    // Sinkronkan juga aturan stok habis pada variasi lanjutan
+    const validV2List = (finishingsState.main || []).filter(f => f && f.name && f.name.trim() !== '');
+    const validV3List = (finishingsState.extra_1 || []).filter(f => f && f.name && f.name.trim() !== '');
+    const validV4List = (finishingsState.extra_2 || []).filter(f => f && f.name && f.name.trim() !== '');
+    const stockState = getPreviewStockAndChainState();
+
+    if (previewTestState.selectedTier1Id && stockState.isTierDisabledByUpstream?.tier2) {
+      previewTestState.selectedTier2Id = null;
+    } else if (previewTestState.selectedTier2Id) {
+      const s2 = validV2List.find((f, idx) => (f.id || `v2_${idx}`) === previewTestState.selectedTier2Id);
+      if (s2 && getVariationOptionStockInfo(s2, 'main', validV2List).isOutOfStock) {
+        previewTestState.selectedTier2Id = null;
+      }
+    }
+    if (stockState.isTierDisabledByUpstream?.tier3) {
+      previewTestState.selectedTier3Id = null;
+    } else if (previewTestState.selectedTier3Id) {
+      const s3 = validV3List.find((f, idx) => (f.id || `v3_${idx}`) === previewTestState.selectedTier3Id);
+      if (s3 && getVariationOptionStockInfo(s3, 'extra_1', validV3List).isOutOfStock) {
+        previewTestState.selectedTier3Id = null;
+      }
+    }
+    if (stockState.isTierDisabledByUpstream?.tier4) {
+      previewTestState.selectedTier4Id = null;
+    } else if (previewTestState.selectedTier4Id) {
+      const s4 = validV4List.find((f, idx) => (f.id || `v4_${idx}`) === previewTestState.selectedTier4Id);
+      if (s4 && getVariationOptionStockInfo(s4, 'extra_2', validV4List).isOutOfStock) {
+        previewTestState.selectedTier4Id = null;
       }
     }
 
-    // 3. Variasi 4
-    if (primaryState.has_variation_4) {
-      const v4Check = getAllowedVariationOptions(t1Id, 'extra_2');
-      if (v4Check.isSpecific) {
-        const validV4 = (finishingsState.extra_2 || []).filter(f => f && f.name && f.name.trim() !== '');
-        const allowedV4 = validV4.filter((f, idx) => v4Check.allowedIds.includes(f.id || `v4_${idx}`));
-        const currentId = previewTestState.selectedTier4Id;
-        const isStillValid = currentId && allowedV4.some(f => (f.id || '') === currentId);
-        if (!isStillValid) {
-          previewTestState.selectedTier4Id = null;
-        }
-      }
-    }
+    return adjustedResult;
   }
 
   // Helper Pencari Aturan Kombinasi Presisi (Min/Max Order, Wholesale, Multiple)
@@ -9877,6 +10236,64 @@ const ProductForm = (() => {
   function updateShopeeDrawerVariationOptionsAvailability(container) {
     if (!container) return;
     const t1Id = previewTestState.selectedTier1Id;
+    const stockState = getPreviewStockAndChainState();
+    const validMaterials = (materialsState || []).filter(m => m && m.name && m.name.trim() !== '' && m.name.trim().toLowerCase() !== 'produk standar');
+    const validV2 = (finishingsState.main || []).filter(f => f && f.name && f.name.trim() !== '' && f.name.trim().toLowerCase() !== 'produk standar');
+    const validV3 = (finishingsState.extra_1 || []).filter(f => f && f.name && f.name.trim() !== '' && f.name.trim().toLowerCase() !== 'produk standar');
+    const validV4 = (finishingsState.extra_2 || []).filter(f => f && f.name && f.name.trim() !== '' && f.name.trim().toLowerCase() !== 'produk standar');
+    const validExtras = (finishingsState.extra_3 || []).filter(ex => ex && ex.name && ex.name.trim() !== '' && ex.name.trim().toLowerCase() !== 'produk standar');
+
+    // Sinkronkan opsi Variasi 1 (chip & select) terhadap reverse-filtering (Kondisi C) dan stok 0
+    const tier1DepCheck = getAllowedVariationOptions(t1Id, 'tier1');
+    container.querySelectorAll('.btn-shopee-tier1').forEach(btn => {
+      const optId = btn.getAttribute('data-id');
+      const mat = validMaterials.find(m => m.id === optId);
+      const isDepHidden = Boolean(tier1DepCheck.isSpecific && (!tier1DepCheck.allowedIds || !tier1DepCheck.allowedIds.includes(optId)));
+      const isOut = mat ? getVariationOptionStockInfo(mat, 'tier1', validMaterials).isOutOfStock : false;
+      if (isDepHidden) {
+        btn.disabled = true;
+        btn.removeAttribute('data-out-of-stock');
+        btn.classList.add('hidden', 'pointer-events-none', 'disabled');
+        btn.classList.remove('flex', 'inline-flex', 'is-active', 'opacity-50', 'cursor-not-allowed', 'bg-slate-100', 'text-slate-400', 'border-slate-200');
+      } else if (isOut) {
+        btn.disabled = true;
+        btn.setAttribute('data-out-of-stock', 'true');
+        btn.classList.add('flex', 'opacity-50', 'cursor-not-allowed', 'disabled', 'bg-slate-100', 'text-slate-400', 'border-slate-200');
+        btn.classList.remove('is-active', 'cursor-pointer', 'hidden', 'pointer-events-none');
+      } else {
+        btn.disabled = false;
+        btn.removeAttribute('data-out-of-stock');
+        btn.classList.remove('opacity-50', 'cursor-not-allowed', 'disabled', 'hidden', 'pointer-events-none', 'bg-slate-100', 'text-slate-400', 'border-slate-200');
+        btn.classList.add('flex', 'cursor-pointer');
+        if (optId === t1Id) btn.classList.add('is-active');
+        else btn.classList.remove('is-active');
+      }
+    });
+
+    container.querySelectorAll('.shadcn-select-wrapper[data-tier="tier1"] .btn-shadcn-select-item').forEach(item => {
+      const optId = item.getAttribute('data-id');
+      const mat = validMaterials.find(m => m.id === optId);
+      const isDepHidden = Boolean(tier1DepCheck.isSpecific && (!tier1DepCheck.allowedIds || !tier1DepCheck.allowedIds.includes(optId)));
+      const isOut = mat ? getVariationOptionStockInfo(mat, 'tier1', validMaterials).isOutOfStock : false;
+      item.setAttribute('data-disabled', (isDepHidden || isOut) ? 'true' : 'false');
+      if (isOut && !isDepHidden) item.setAttribute('data-out-of-stock', 'true');
+      else item.removeAttribute('data-out-of-stock');
+      const isSel = (optId === t1Id && !isDepHidden && !isOut);
+      if (isDepHidden) {
+        item.className = 'btn-shadcn-select-item flex items-center justify-between px-2.5 py-1.5 rounded text-xs hidden pointer-events-none';
+        item.style.color = '';
+        const check = item.querySelector('.bi-check2');
+        if (check) check.remove();
+      } else if (isOut) {
+        item.className = 'btn-shadcn-select-item flex items-center justify-between px-2.5 py-1.5 rounded text-xs opacity-50 cursor-not-allowed text-slate-400';
+        item.style.color = '';
+        const check = item.querySelector('.bi-check2');
+        if (check) check.remove();
+      } else {
+        item.className = `btn-shadcn-select-item flex items-center justify-between px-2.5 py-1.5 rounded text-xs cursor-pointer transition ${isSel ? 'font-bold bg-slate-50' : 'text-slate-700 hover:bg-slate-100/70'}`;
+        item.style.color = isSel ? 'var(--color-primary)' : '';
+      }
+    });
 
     ['tier2', 'tier3', 'tier4'].forEach(tierKey => {
       const check = getAllowedVariationOptions(t1Id, tierKey);
@@ -9884,6 +10301,8 @@ const ProductForm = (() => {
       const allowedIds = check.allowedIds || [];
       const isSkipped = Boolean(check.isSkipped);
       const shouldHideGroup = isSkipped || Boolean(check.isEmptyResolved);
+      const tierList = (tierKey === 'tier2') ? validV2 : ((tierKey === 'tier3') ? validV3 : validV4);
+      const tierPrefix = (tierKey === 'tier2') ? 'v2' : ((tierKey === 'tier3') ? 'v3' : 'v4');
 
       container.querySelectorAll(`[data-tier="${tierKey}"]`).forEach(sec => {
         if (sec.classList.contains('var-accordion-card') || sec.classList.contains('var-group-tier-wrapper') || sec.classList.contains('shadcn-select-wrapper') || sec.hasAttribute('data-tier-wrapper')) {
@@ -9892,16 +10311,32 @@ const ProductForm = (() => {
         }
       });
 
+      const isUpstreamDisabled = Boolean((previewTestState.selectedTier1Id || stockState.allTier1OutOfStock && !previewTestState.selectedTier2Id && !previewTestState.selectedTier3Id && !previewTestState.selectedTier4Id) && stockState.isTierDisabledByUpstream?.[tierKey]);
+      const isOptionStockDisabled = (optId) => {
+        if (isUpstreamDisabled) return true;
+        const opt = tierList.find((f, idx) => (f.id || `${tierPrefix}_${idx}`) === optId);
+        return opt ? getVariationOptionStockInfo(opt, tierKey, tierList).isOutOfStock : false;
+      };
+
       // 1. Update Chip Buttons
       container.querySelectorAll(`.btn-shopee-${tierKey}`).forEach(btn => {
         const optId = btn.getAttribute('data-id');
-        const isOptDisabled = isSkipped || (isSpecific && !allowedIds.includes(optId));
-        if (isOptDisabled) {
+        const isDepDisabled = isSkipped || (isSpecific && !allowedIds.includes(optId));
+        const isStockDisabled = isOptionStockDisabled(optId);
+        if (isDepDisabled) {
           btn.classList.add('hidden', 'disabled', 'pointer-events-none');
-          btn.classList.remove('is-active', 'opacity-40', 'cursor-not-allowed', 'line-through');
+          btn.classList.remove('is-active', 'opacity-40', 'opacity-50', 'cursor-not-allowed', 'line-through');
+          btn.removeAttribute('data-out-of-stock');
+          btn.disabled = true;
+        } else if (isStockDisabled) {
+          btn.classList.remove('hidden', 'pointer-events-none', 'is-active', 'cursor-pointer', 'opacity-40', 'line-through');
+          btn.classList.add('disabled', 'opacity-50', 'cursor-not-allowed');
+          btn.setAttribute('data-out-of-stock', 'true');
           btn.disabled = true;
         } else {
-          btn.classList.remove('hidden', 'disabled', 'opacity-40', 'cursor-not-allowed', 'line-through', 'pointer-events-none');
+          btn.classList.remove('hidden', 'disabled', 'opacity-40', 'opacity-50', 'cursor-not-allowed', 'line-through', 'pointer-events-none');
+          btn.classList.add('cursor-pointer');
+          btn.removeAttribute('data-out-of-stock');
           btn.disabled = false;
           const currentSelId = (tierKey === 'tier2') ? previewTestState.selectedTier2Id
             : ((tierKey === 'tier3') ? previewTestState.selectedTier3Id : previewTestState.selectedTier4Id);
@@ -9919,9 +10354,23 @@ const ProductForm = (() => {
           : ((tierKey === 'tier3') ? previewTestState.selectedTier3Id : previewTestState.selectedTier4Id);
         let selectedOptName = '';
 
+        const triggerBtn = wrapper.querySelector('.btn-shadcn-select-trigger');
+        if (triggerBtn) {
+          triggerBtn.disabled = isUpstreamDisabled;
+          if (isUpstreamDisabled) {
+            triggerBtn.classList.add('opacity-50', 'cursor-not-allowed');
+            triggerBtn.classList.remove('cursor-pointer');
+          } else {
+            triggerBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+            triggerBtn.classList.add('cursor-pointer');
+          }
+        }
+
         wrapper.querySelectorAll('.btn-shadcn-select-item').forEach(item => {
           const optId = item.getAttribute('data-id');
-          const isOptDisabled = isSkipped || (isSpecific && !allowedIds.includes(optId));
+          const isDepDisabled = isSkipped || (isSpecific && !allowedIds.includes(optId));
+          const isStockDisabled = isOptionStockDisabled(optId);
+          const isOptDisabled = isDepDisabled || isStockDisabled;
           item.setAttribute('data-disabled', isOptDisabled ? 'true' : 'false');
 
           const isSel = (optId === currentSelId && !isOptDisabled);
@@ -9929,12 +10378,20 @@ const ProductForm = (() => {
             selectedOptName = item.querySelector('span')?.textContent?.trim() || '';
           }
 
-          if (isOptDisabled) {
+          if (isDepDisabled) {
             item.className = 'btn-shadcn-select-item flex items-center justify-between px-2.5 py-1.5 rounded text-xs hidden pointer-events-none';
+            item.removeAttribute('data-out-of-stock');
+            item.style.color = '';
+            const check = item.querySelector('.bi-check2');
+            if (check) check.remove();
+          } else if (isStockDisabled) {
+            item.className = 'btn-shadcn-select-item flex items-center justify-between px-2.5 py-1.5 rounded text-xs opacity-50 cursor-not-allowed text-slate-400';
+            item.setAttribute('data-out-of-stock', 'true');
             item.style.color = '';
             const check = item.querySelector('.bi-check2');
             if (check) check.remove();
           } else {
+            item.removeAttribute('data-out-of-stock');
             item.className = `btn-shadcn-select-item flex items-center justify-between px-2.5 py-1.5 rounded text-xs cursor-pointer transition ${isSel ? 'font-bold bg-slate-50' : 'text-slate-700 hover:bg-slate-100/70'}`;
             item.style.color = isSel ? 'var(--color-primary)' : '';
             const check = item.querySelector('.bi-check2');
@@ -9970,7 +10427,44 @@ const ProductForm = (() => {
             : ((tierKey === 'tier3') ? previewTestState.selectedTier3Id : previewTestState.selectedTier4Id);
           const activeBtn = card.querySelector(`.btn-shopee-${tierKey}.is-active:not(.hidden)`);
           const optName = activeBtn ? (activeBtn.querySelector('span')?.textContent?.trim() || '') : '';
-          textEl.innerHTML = (currentSelId && optName) ? `(${escapeHtml(optName)})` : '<span class="text-slate-400 font-normal text-[10px] italic">(Belum dipilih)</span>';
+          textEl.innerHTML = (currentSelId && optName && !isUpstreamDisabled) ? `(${escapeHtml(optName)})` : '<span class="text-slate-400 font-normal text-[10px] italic">(Belum dipilih)</span>';
+        }
+      });
+    });
+
+    // 4. Sinkronkan Layanan Tambahan / Extras di Drawer terhadap kondisi chain & stok habis
+    container.querySelectorAll('.extra-item-row').forEach(row => {
+      const exId = row.getAttribute('data-id');
+      const exObj = validExtras.find((ex, idx) => (ex.id || `ex_${idx}`) === exId);
+      const isExOut = exObj ? getVariationOptionStockInfo(exObj, 'extra_3', validExtras).isOutOfStock : false;
+      const isDisabled = Boolean(stockState.isTierDisabledByUpstream?.extras) || isExOut;
+      if (isDisabled) {
+        row.classList.add('opacity-50', 'cursor-not-allowed');
+        row.setAttribute('data-disabled', 'true');
+      } else {
+        row.classList.remove('opacity-50', 'cursor-not-allowed');
+        row.removeAttribute('data-disabled');
+      }
+      const triggerEl = row.querySelector('.extra-item-trigger');
+      if (triggerEl) {
+        if (isDisabled) {
+          triggerEl.classList.add('cursor-not-allowed');
+          triggerEl.classList.remove('cursor-pointer');
+          triggerEl.setAttribute('data-disabled', 'true');
+        } else {
+          triggerEl.classList.remove('cursor-not-allowed');
+          triggerEl.classList.add('cursor-pointer');
+          triggerEl.removeAttribute('data-disabled');
+        }
+      }
+      row.querySelectorAll('.btn-extra-radio, .btn-extra-qty-minus, .btn-extra-qty-plus, .input-extra-qty').forEach(ctrl => {
+        ctrl.disabled = isDisabled;
+        if (isDisabled) {
+          ctrl.classList.add('opacity-50', 'cursor-not-allowed');
+          ctrl.classList.remove('cursor-pointer');
+        } else {
+          ctrl.classList.remove('opacity-50', 'cursor-not-allowed');
+          if (!ctrl.classList.contains('input-extra-qty')) ctrl.classList.add('cursor-pointer');
         }
       });
     });
@@ -9986,9 +10480,7 @@ const ProductForm = (() => {
     const tierKey = group.tierKey;
 
     const activeTier1Id = previewTestState.selectedTier1Id;
-    const tierCheck = (tierKey === 'tier2' || tierKey === 'tier3' || tierKey === 'tier4' || tierKey === 'main' || tierKey === 'extra_1' || tierKey === 'extra_2')
-      ? getAllowedVariationOptions(activeTier1Id, tierKey)
-      : { isSpecific: false, allowedIds: null, isSkipped: false, isEmptyResolved: false };
+    const tierCheck = getAllowedVariationOptions(activeTier1Id, tierKey);
 
     const shouldHideGroup = Boolean(tierCheck.isSkipped || tierCheck.isEmptyResolved);
 
@@ -10004,24 +10496,35 @@ const ProductForm = (() => {
       </div>
     ` : '';
 
+    const stockState = getPreviewStockAndChainState();
+    const isTierSubsequentDisabled = Boolean(stockState.isTierDisabledByUpstream?.[tierKey]);
+
     // 1. MODE SELECT (Shadcn UI Custom Select Popover)
     if (mode === 'select') {
       return `
         <div class="space-y-1.5 var-group-tier-wrapper ${groupIndex > 0 ? 'pt-2 border-t border-slate-100' : ''} ${shouldHideGroup ? 'hidden' : ''}" data-tier="${tierKey}" data-tier-wrapper="true">
           <div class="text-[11px] font-medium text-slate-600 mb-1">${escapeHtml(group.label)}</div>
           <div class="relative w-full shadcn-select-wrapper" data-tier="${tierKey}">
-            <button type="button" class="btn-shadcn-select-trigger w-full h-9 px-3 rounded-md border border-slate-200 bg-white text-xs font-medium text-slate-700 flex items-center justify-between hover:bg-slate-50 transition cursor-pointer select-none" data-tier="${tierKey}">
-              <span class="shadcn-select-value truncate ${selectedOpt ? 'font-semibold text-slate-900' : 'text-slate-400'}">
-                ${selectedOpt ? escapeHtml(selectedOpt.name) : `Pilih ${escapeHtml(group.label)}...`}
+            <button type="button" ${isTierSubsequentDisabled ? 'disabled="disabled"' : ''} class="btn-shadcn-select-trigger w-full h-9 px-3 rounded-md border border-slate-200 bg-white text-xs font-medium text-slate-700 flex items-center justify-between transition select-none ${isTierSubsequentDisabled ? 'opacity-50 cursor-not-allowed' : 'hover:bg-slate-50 cursor-pointer'}" data-tier="${tierKey}">
+              <span class="shadcn-select-value truncate ${selectedOpt && !isTierSubsequentDisabled ? 'font-semibold text-slate-900' : 'text-slate-400'}">
+                ${selectedOpt && !isTierSubsequentDisabled ? escapeHtml(selectedOpt.name) : `Pilih ${escapeHtml(group.label)}...`}
               </span>
               <i class="bi bi-chevron-down text-slate-400 text-[10px] ml-1.5 transition-transform duration-150"></i>
             </button>
             <div class="shadcn-select-popover hidden absolute left-0 right-0 top-full mt-1 rounded-md border border-slate-200 bg-white shadow-lg max-h-48 overflow-y-auto p-1 z-50">
               ${group.options.map(opt => {
         const isSelected = group.selectedId === opt.id;
-        const isOptDisabled = tierCheck.isSpecific && (!tierCheck.allowedIds || !tierCheck.allowedIds.includes(opt.id));
+        const isDepDisabled = tierCheck.isSpecific && (!tierCheck.allowedIds || !tierCheck.allowedIds.includes(opt.id));
+        const optStockInfo = getVariationOptionStockInfo(opt, tierKey, group.options);
+        const isStockDisabled = isTierSubsequentDisabled || optStockInfo.isOutOfStock;
+        const isOptDisabled = isDepDisabled || isStockDisabled;
+        const itemStateCls = isDepDisabled
+          ? 'hidden pointer-events-none'
+          : (isStockDisabled
+            ? 'opacity-50 cursor-not-allowed text-slate-400'
+            : (isSelected ? 'font-bold bg-slate-50 cursor-pointer' : 'text-slate-700 hover:bg-slate-100/70 cursor-pointer'));
         return `
-                  <div class="btn-shadcn-select-item flex items-center justify-between px-2.5 py-1.5 rounded text-xs transition ${isOptDisabled ? 'hidden pointer-events-none' : (isSelected ? 'font-bold bg-slate-50 cursor-pointer' : 'text-slate-700 hover:bg-slate-100/70 cursor-pointer')}" data-tier="${tierKey}" data-id="${opt.id}" data-disabled="${isOptDisabled ? 'true' : 'false'}" style="${isSelected && !isOptDisabled ? 'color: var(--color-primary);' : ''}">
+                  <div class="btn-shadcn-select-item flex items-center justify-between px-2.5 py-1.5 rounded text-xs transition ${itemStateCls}" data-tier="${tierKey}" data-id="${opt.id}" data-disabled="${isOptDisabled ? 'true' : 'false'}" ${isStockDisabled ? 'data-out-of-stock="true"' : ''} style="${isSelected && !isOptDisabled ? 'color: var(--color-primary);' : ''}">
                     <span class="truncate">${escapeHtml(opt.name)}</span>
                     ${isSelected && !isOptDisabled ? '<i class="bi bi-check2 text-sm font-bold shrink-0 ml-1.5" style="color: var(--color-primary);"></i>' : ''}
                   </div>
@@ -10039,19 +10542,26 @@ const ProductForm = (() => {
       <div class="flex flex-wrap gap-1.5">
         ${group.options.length > 0 ? group.options.map((opt) => {
       const isSelected = group.selectedId === opt.id;
-      const isOptDisabled = tierCheck.isSpecific && (!tierCheck.allowedIds || !tierCheck.allowedIds.includes(opt.id));
-      const disabledClasses = isOptDisabled ? 'hidden pointer-events-none' : '';
-      const disabledAttr = isOptDisabled ? 'disabled="disabled"' : '';
+      const isDepDisabled = tierCheck.isSpecific && (!tierCheck.allowedIds || !tierCheck.allowedIds.includes(opt.id));
+      const optStockInfo = getVariationOptionStockInfo(opt, tierKey, group.options);
+      const isStockDisabled = isTierSubsequentDisabled || optStockInfo.isOutOfStock;
+      const isOptDisabled = isDepDisabled || isStockDisabled;
+      const disabledClasses = isDepDisabled
+        ? 'hidden pointer-events-none'
+        : (isStockDisabled ? 'disabled opacity-50 cursor-not-allowed bg-slate-100 text-slate-400 border-slate-200' : '');
+      const disabledAttr = isOptDisabled
+        ? (isStockDisabled && !isDepDisabled ? 'disabled="disabled" data-out-of-stock="true"' : 'disabled="disabled"')
+        : '';
       if (opt.image) {
         return `
-              <button type="button" ${disabledAttr} class="${group.btnClass} mini-pdp-var-chip inline-flex items-center gap-1.5 p-1 pr-2.5 rounded text-[11px] font-medium transition cursor-pointer ${disabledClasses} ${isSelected && !isOptDisabled ? 'is-active' : ''}" data-tier="${tierKey}" data-id="${opt.id}">
+              <button type="button" ${disabledAttr} class="${group.btnClass} mini-pdp-var-chip inline-flex items-center gap-1.5 p-1 pr-2.5 rounded text-[11px] font-medium transition ${isOptDisabled ? '' : 'cursor-pointer'} ${disabledClasses} ${isSelected && !isOptDisabled ? 'is-active' : ''}" data-tier="${tierKey}" data-id="${opt.id}">
                 <img src="${opt.image}" class="w-5 h-5 rounded-xs object-cover shrink-0 bg-slate-100" alt="${escapeHtml(opt.name)}" />
                 <span class="truncate max-w-[120px]">${escapeHtml(opt.name)}</span>
               </button>
             `;
       }
       return `
-            <button type="button" ${disabledAttr} class="${group.btnClass} mini-pdp-var-chip px-2.5 py-1 rounded text-[11px] font-medium transition cursor-pointer flex items-center justify-center ${disabledClasses} ${isSelected && !isOptDisabled ? 'is-active' : ''}" data-tier="${tierKey}" data-id="${opt.id}">
+            <button type="button" ${disabledAttr} class="${group.btnClass} mini-pdp-var-chip px-2.5 py-1 rounded text-[11px] font-medium transition ${isOptDisabled ? '' : 'cursor-pointer'} flex items-center justify-center ${disabledClasses} ${isSelected && !isOptDisabled ? 'is-active' : ''}" data-tier="${tierKey}" data-id="${opt.id}">
               <span>${escapeHtml(opt.name)}</span>
             </button>
           `;
@@ -10229,6 +10739,27 @@ const ProductForm = (() => {
     });
   }
 
+  function renderDrawerFooterActionsHtml(actionType, isSubmitDisabled, isStockOutBlocked, accentColor) {
+    if (actionType === 'variation') {
+      return `
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" id="btn-shopee-drawer-cart" data-action="cart" class="btn-shopee-submit btn-shopee-submit-outline w-full py-2.5 px-2.5 rounded-xl text-[11px] font-bold bg-white border shadow-none transition active:scale-[0.98] flex items-center justify-center min-w-0 ${isSubmitDisabled ? 'opacity-50 cursor-not-allowed pointer-events-none' : 'hover:bg-slate-50 cursor-pointer'}" ${isSubmitDisabled ? 'disabled' : ''} ${isStockOutBlocked ? 'data-out-of-stock="true"' : ''} style="border-color: ${accentColor}; color: ${accentColor};">
+            <span class="truncate">Masukkan Keranjang</span>
+          </button>
+          <button type="button" id="btn-shopee-drawer-confirm" data-action="buy" class="btn-shopee-submit w-full py-2.5 px-2.5 rounded-xl text-[11px] font-bold text-white shadow-none transition active:scale-[0.98] flex items-center justify-center min-w-0 ${isSubmitDisabled ? 'opacity-50 cursor-not-allowed pointer-events-none' : 'hover:opacity-95 cursor-pointer'}" ${isSubmitDisabled ? 'disabled' : ''} ${isStockOutBlocked ? 'data-out-of-stock="true"' : ''} style="background-color: ${accentColor};">
+            <span class="truncate">Beli Sekarang</span>
+          </button>
+        </div>
+      `;
+    }
+    const isCart = (actionType === 'cart');
+    return `
+      <button type="button" id="btn-shopee-drawer-confirm" data-action="${isCart ? 'cart' : 'buy'}" class="btn-shopee-submit w-full py-2.5 px-3 rounded-xl text-xs font-bold text-white shadow-none transition active:scale-[0.98] ${isSubmitDisabled ? 'opacity-50 cursor-not-allowed pointer-events-none' : 'hover:opacity-95 cursor-pointer'}" ${isSubmitDisabled ? 'disabled' : ''} ${isStockOutBlocked ? 'data-out-of-stock="true"' : ''} style="background-color: ${accentColor};">
+        ${isCart ? 'Masukkan Keranjang' : 'Beli Sekarang'}
+      </button>
+    `;
+  }
+
   function updateShopeeDrawerSubmitButtonState(rule, curQty, accentColorOverride = null) {
     const stepMult = rule?.order_multiple || 1;
     const minOrder = rule?.min_order || 1;
@@ -10236,24 +10767,67 @@ const ProductForm = (() => {
     const isMultipleInvalid = (stepMult > 1 && (curQty % stepMult !== 0));
     const isMinOrderInvalid = (minOrder > 1 && curQty < minOrder);
     const isMaxOrderInvalid = (maxOrder !== Infinity && curQty > maxOrder);
-    const isInvalid = isMultipleInvalid || isMinOrderInvalid || isMaxOrderInvalid || !checkAllVariationsSelected();
+    const stockState = getPreviewStockAndChainState();
+    const isStockOutBlocked = stockState.isOutOfStockBlocked;
+    const isInvalid = isStockOutBlocked || isMultipleInvalid || isMinOrderInvalid || isMaxOrderInvalid || !checkAllVariationsSelected();
     const resolvedBtnColor = accentColorOverride || (typeof resolveActiveCardColors === 'function' ? resolveActiveCardColors().btnColor : null);
 
     const submitButtons = document.querySelectorAll(
-      '.mini-pdp-drawer-root .btn-shopee-submit:not(#btn-close-spec-drawer):not(.btn-close-spec-drawer), #btn-shopee-drawer-confirm'
+      '.mini-pdp-drawer-root .btn-shopee-submit:not(#btn-close-spec-drawer):not(.btn-close-spec-drawer), #btn-shopee-drawer-confirm, #btn-shopee-drawer-cart'
     );
 
     submitButtons.forEach(btn => {
+      const isOutline = btn.id === 'btn-shopee-drawer-cart' || btn.classList.contains('btn-shopee-submit-outline');
       if (resolvedBtnColor) {
-        btn.style.backgroundColor = resolvedBtnColor;
+        if (isOutline) {
+          btn.style.borderColor = resolvedBtnColor;
+          btn.style.color = resolvedBtnColor;
+        } else {
+          btn.style.backgroundColor = resolvedBtnColor;
+        }
       }
       btn.disabled = isInvalid;
+      if (isStockOutBlocked) {
+        btn.setAttribute('data-out-of-stock', 'true');
+      } else {
+        btn.removeAttribute('data-out-of-stock');
+      }
       if (isInvalid) {
         btn.classList.add('opacity-50', 'cursor-not-allowed', 'pointer-events-none');
-        btn.classList.remove('cursor-pointer', 'hover:opacity-95');
+        btn.classList.remove('cursor-pointer', 'hover:opacity-95', 'hover:bg-slate-50');
       } else {
         btn.classList.remove('opacity-50', 'cursor-not-allowed', 'pointer-events-none');
-        btn.classList.add('cursor-pointer', 'hover:opacity-95');
+        btn.classList.add('cursor-pointer', isOutline ? 'hover:bg-slate-50' : 'hover:opacity-95');
+      }
+    });
+
+    // Sinkronkan juga tombol Beli Sekarang & + Keranjang pada bottom bar Mini PDP (pertahankan teks asli)
+    const isTestMode = Boolean(previewTestState.sidebarTab === 'test');
+    document.querySelectorAll('.btn-preview-buy-now').forEach(btn => {
+      btn.disabled = isStockOutBlocked;
+      if (isStockOutBlocked) {
+        btn.setAttribute('data-out-of-stock', 'true');
+        btn.classList.add('opacity-50', 'cursor-not-allowed');
+        btn.classList.remove('cursor-pointer', 'hover:opacity-95', 'active:opacity-90');
+      } else {
+        btn.removeAttribute('data-out-of-stock');
+        btn.classList.remove('opacity-50', 'cursor-not-allowed');
+        btn.classList.add('cursor-pointer', 'hover:opacity-95', 'active:opacity-90');
+        if (!isTestMode) btn.classList.add('pointer-events-none', 'select-none');
+      }
+      btn.innerHTML = '<span>Beli Sekarang</span>';
+    });
+    document.querySelectorAll('.btn-preview-add-cart').forEach(btn => {
+      btn.disabled = isStockOutBlocked;
+      if (isStockOutBlocked) {
+        btn.setAttribute('data-out-of-stock', 'true');
+        btn.classList.add('opacity-50', 'cursor-not-allowed');
+        btn.classList.remove('cursor-pointer', 'hover:bg-slate-50');
+      } else {
+        btn.removeAttribute('data-out-of-stock');
+        btn.classList.remove('opacity-50', 'cursor-not-allowed');
+        btn.classList.add('cursor-pointer', 'hover:bg-slate-50');
+        if (!isTestMode) btn.classList.add('pointer-events-none', 'select-none');
       }
     });
   }
@@ -10845,7 +11419,9 @@ const ProductForm = (() => {
     const isMultipleInvalid = (rule.order_multiple > 1 && (curQty % rule.order_multiple !== 0));
     const isMinOrderInvalid = (minOrderQty > 1 && curQty < minOrderQty);
     const isMaxOrderInvalid = (maxOrderQty !== Infinity && curQty > maxOrderQty);
-    const isSubmitDisabled = isMultipleInvalid || isMinOrderInvalid || isMaxOrderInvalid || !checkAllVariationsSelected();
+    const stockChainState = getPreviewStockAndChainState();
+    const isStockOutBlocked = stockChainState.isOutOfStockBlocked;
+    const isSubmitDisabled = isStockOutBlocked || isMultipleInvalid || isMinOrderInvalid || isMaxOrderInvalid || !checkAllVariationsSelected();
 
     // Evaluasi Harga Final
     let grandTotalPrice = 0;
@@ -10964,9 +11540,11 @@ const ProductForm = (() => {
       const isNoneOption = Boolean(ex.is_default_none);
       const xt = String(ex.extra_type || '').toLowerCase();
       const isQtyType = !isNoneOption && xt === 'qty';
+      const exStockInfo = getVariationOptionStockInfo(ex, 'extra_3', validExtras);
+      const isExtraDisabled = Boolean(stockChainState.isTierDisabledByUpstream?.extras) || exStockInfo.isOutOfStock;
       const extraItemQty = parseInt((previewTestState.extrasQty && previewTestState.extrasQty[exId] !== undefined) ? previewTestState.extrasQty[exId] : (previewTestState.extraQty?.[exId] || 0)) || 0;
       const isSelected = Boolean(previewTestState.selectedExtras[exId]);
-      const isItemActive = isQtyType ? (extraItemQty > 0) : isSelected;
+      const isItemActive = !isExtraDisabled && (isQtyType ? (extraItemQty > 0) : isSelected);
 
       const itemImg = ex.image_url || ex.image;
       const priceVal = parseFloat(ex.price) || 0;
@@ -10975,12 +11553,14 @@ const ProductForm = (() => {
         : '';
 
       return `
-                <div class="extra-item-row flex items-center justify-between p-2 rounded border transition ${isItemActive
-          ? 'bg-white shadow-2xs is-active'
-          : 'bg-slate-50 border-slate-200 hover:bg-slate-100'
-        }" style="${isItemActive ? 'border-color: var(--color-primary) !important;' : ''}" data-id="${exId}" data-type="${xt}">
+                <div class="extra-item-row flex items-center justify-between p-2 rounded border transition ${isExtraDisabled
+          ? 'bg-slate-50 border-slate-200 opacity-50 cursor-not-allowed'
+          : (isItemActive
+            ? 'bg-white shadow-2xs is-active'
+            : 'bg-slate-50 border-slate-200 hover:bg-slate-100')
+        }" style="${isItemActive ? 'border-color: var(--color-primary) !important;' : ''}" data-id="${exId}" data-type="${xt}" ${isExtraDisabled ? 'data-disabled="true"' : ''}>
                   <!-- Sisi Kiri: Foto Kecil (jika ada) + Nama Opsi + (+Rp[Harga Jual]) -->
-                  <div class="flex items-center gap-2 min-w-0 flex-1 cursor-pointer select-none extra-item-trigger" data-id="${exId}" data-type="${xt}">
+                  <div class="flex items-center gap-2 min-w-0 flex-1 select-none extra-item-trigger ${isExtraDisabled ? 'cursor-not-allowed' : 'cursor-pointer'}" data-id="${exId}" data-type="${xt}" ${isExtraDisabled ? 'data-disabled="true"' : ''}>
                     ${itemImg ? `
                       <img src="${itemImg}" class="w-6 h-6 rounded object-cover shrink-0 bg-slate-100 border border-slate-200" alt="${escapeHtml(ex.name)}" />
                     ` : ''}
@@ -10995,13 +11575,13 @@ const ProductForm = (() => {
                     ${isQtyType ? `
                       <!-- Stepper Qty: [- [input] +] -->
                       <div class="extra-qty-stepper inline-flex items-center rounded-none border-0 overflow-hidden bg-slate-100 shadow-none">
-                        <button type="button" class="btn-extra-qty-minus btn-shopee-extra-minus w-6 h-6 flex items-center justify-center text-slate-700 bg-slate-100 hover:bg-slate-200 active:bg-slate-300 font-bold text-xs select-none cursor-pointer rounded-none border-0 outline-none shadow-none ${extraItemQty <= 0 ? 'opacity-40 cursor-not-allowed' : ''}" data-id="${exId}">-</button>
-                        <input type="number" class="input-extra-qty input-shopee-extra-qty w-9 h-6 text-center text-xs font-bold text-slate-800 bg-slate-50 rounded-none border-0 outline-none shadow-none appearance-none" data-id="${exId}" value="${extraItemQty}" min="0" />
-                        <button type="button" class="btn-extra-qty-plus btn-shopee-extra-plus w-6 h-6 flex items-center justify-center text-slate-700 bg-slate-100 hover:bg-slate-200 active:bg-slate-300 font-bold text-xs select-none cursor-pointer rounded-none border-0 outline-none shadow-none" data-id="${exId}">+</button>
+                        <button type="button" ${isExtraDisabled ? 'disabled="disabled"' : ''} class="btn-extra-qty-minus btn-shopee-extra-minus w-6 h-6 flex items-center justify-center text-slate-700 bg-slate-100 hover:bg-slate-200 active:bg-slate-300 font-bold text-xs select-none rounded-none border-0 outline-none shadow-none ${(isExtraDisabled || extraItemQty <= 0) ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'}" data-id="${exId}">-</button>
+                        <input type="number" ${isExtraDisabled ? 'disabled="disabled"' : ''} class="input-extra-qty input-shopee-extra-qty w-9 h-6 text-center text-xs font-bold text-slate-800 bg-slate-50 rounded-none border-0 outline-none shadow-none appearance-none ${isExtraDisabled ? 'opacity-50 cursor-not-allowed' : ''}" data-id="${exId}" value="${extraItemQty}" min="0" />
+                        <button type="button" ${isExtraDisabled ? 'disabled="disabled"' : ''} class="btn-extra-qty-plus btn-shopee-extra-plus w-6 h-6 flex items-center justify-center text-slate-700 bg-slate-100 hover:bg-slate-200 active:bg-slate-300 font-bold text-xs select-none rounded-none border-0 outline-none shadow-none ${isExtraDisabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}" data-id="${exId}">+</button>
                       </div>
                     ` : `
                       <!-- Radio Button Bulat: Putih dengan titik/border var(--color-primary) saat aktif -->
-                      <button type="button" class="btn-extra-radio w-5 h-5 rounded-full border flex items-center justify-center cursor-pointer transition ${isItemActive ? 'is-active bg-white' : 'border-slate-300 bg-white hover:border-slate-400'}" style="${isItemActive ? 'border-color: var(--color-primary) !important;' : ''}" data-id="${exId}">
+                      <button type="button" ${isExtraDisabled ? 'disabled="disabled"' : ''} class="btn-extra-radio w-5 h-5 rounded-full border flex items-center justify-center transition ${isExtraDisabled ? 'opacity-50 cursor-not-allowed border-slate-300 bg-white' : (isItemActive ? 'is-active bg-white cursor-pointer' : 'border-slate-300 bg-white hover:border-slate-400 cursor-pointer')}" style="${isItemActive ? 'border-color: var(--color-primary) !important;' : ''}" data-id="${exId}">
                         ${isItemActive ? `
                           <div class="w-2.5 h-2.5 rounded-full" style="background-color: var(--color-primary);"></div>
                         ` : ''}
@@ -11032,7 +11612,7 @@ const ProductForm = (() => {
                 <div class="drawer-header-price text-sm font-semibold leading-tight" style="color: ${drawerPriceColor};">${formatPriceHtmlWithSmallRp(headerUnitPrice)}</div>
                 <div class="drawer-header-strike-price text-[10px] line-through text-slate-400 font-normal mt-0.5 hidden"></div>
               `}
-              <div class="text-[11px] text-slate-500 font-medium mt-0.5">Stok: <span class="drawer-stock-display font-semibold text-slate-700">${stockDisplayText}</span></div>
+              <div class="text-[11px] text-slate-500 font-medium mt-0.5">Stok: <span class="drawer-stock-display font-semibold ${stockDisplayText === 'Habis' ? 'text-red-600' : 'text-slate-800'}">${stockDisplayText}</span></div>
             </div>
             <button type="button" class="btn-close-shopee-drawer absolute top-2 right-2 text-slate-400 hover:text-slate-700 text-sm p-1 cursor-pointer" title="Tutup">
               <i class="bi bi-x-lg"></i>
@@ -11071,9 +11651,7 @@ const ProductForm = (() => {
           ${orderNoticeHtml}
 
           <div class="p-2.5 pt-0 shrink-0 bg-white">
-            <button type="button" id="btn-shopee-drawer-confirm" class="btn-shopee-submit w-full py-2.5 px-3 rounded-xl text-xs font-bold text-white shadow-none transition active:scale-[0.98] ${isSubmitDisabled ? 'opacity-50 cursor-not-allowed pointer-events-none' : 'hover:opacity-95 cursor-pointer'}" ${isSubmitDisabled ? 'disabled' : ''} style="background-color: ${accentColor};">
-              ${actionType === 'buy' ? 'Beli Sekarang' : 'Masukkan ke Keranjang'}
-            </button>
+            ${renderDrawerFooterActionsHtml(actionType, isSubmitDisabled, isStockOutBlocked, accentColor)}
           </div>
         </div>
       `;
@@ -11089,7 +11667,9 @@ const ProductForm = (() => {
           options: validMaterials.map(m => ({
             id: m.id,
             name: m.name.trim(),
-            image: m.image_url || m.image
+            image: m.image_url || m.image,
+            stock: m.stock,
+            is_unlimited_stock: m.is_unlimited_stock
           }))
         });
       }
@@ -11102,7 +11682,9 @@ const ProductForm = (() => {
           options: validV2.map((f, idx) => ({
             id: f.id || `v2_${idx}`,
             name: f.name.trim(),
-            image: null
+            image: null,
+            stock: f.stock,
+            is_unlimited_stock: f.is_unlimited_stock
           }))
         });
       }
@@ -11115,7 +11697,9 @@ const ProductForm = (() => {
           options: validV3.map((f, idx) => ({
             id: f.id || `v3_${idx}`,
             name: f.name.trim(),
-            image: null
+            image: null,
+            stock: f.stock,
+            is_unlimited_stock: f.is_unlimited_stock
           }))
         });
       }
@@ -11128,7 +11712,9 @@ const ProductForm = (() => {
           options: validV4.map((f, idx) => ({
             id: f.id || `v4_${idx}`,
             name: f.name.trim(),
-            image: null
+            image: null,
+            stock: f.stock,
+            is_unlimited_stock: f.is_unlimited_stock
           }))
         });
       }
@@ -11163,13 +11749,13 @@ const ProductForm = (() => {
                   <div class="drawer-header-price text-sm font-semibold leading-tight" style="color: ${drawerPriceColor};">${formatPriceHtmlWithSmallRp(headerUnitPrice)}</div>
                   <div class="drawer-header-strike-price text-[10px] line-through text-slate-400 font-normal mt-0.5 hidden"></div>
                 `}
-                <div class="drawer-header-variant-warning text-[10px] text-amber-600 font-semibold mt-0.5 hidden">Pilih varian dahulu</div>
+                <div class="drawer-header-variant-warning text-[11px] text-slate-400 font-normal mt-0.5 hidden">Pilih varian dahulu</div>
               ` : `
                 <div class="drawer-header-price text-sm font-semibold leading-tight" style="color: ${drawerPriceColor};">${drawerPriceRangeString}</div>
                 <div class="drawer-header-strike-price text-[10px] line-through text-slate-400 font-normal mt-0.5 hidden"></div>
-                <div class="drawer-header-variant-warning text-[10px] text-amber-600 font-semibold mt-0.5">Pilih varian dahulu</div>
+                <div class="drawer-header-variant-warning text-[11px] text-slate-400 font-normal mt-0.5 ${stockDisplayText === 'Habis' ? 'hidden' : ''}">Pilih varian dahulu</div>
               `}
-              <div class="text-[11px] text-slate-500 font-medium mt-0.5">Stok: <span class="drawer-stock-display font-semibold text-slate-700">${stockDisplayText}</span></div>
+              <div class="text-[11px] text-slate-500 font-medium mt-0.5">Stok: <span class="drawer-stock-display font-semibold ${stockDisplayText === 'Habis' ? 'text-red-600' : 'text-slate-800'}">${stockDisplayText}</span></div>
             </div>
             <button type="button" class="btn-close-shopee-drawer absolute top-2 right-2 text-slate-400 hover:text-slate-700 text-sm p-1 cursor-pointer" title="Tutup">
               <i class="bi bi-x-lg"></i>
@@ -11214,33 +11800,54 @@ const ProductForm = (() => {
           ${orderNoticeHtml}
 
           <div class="p-2.5 pt-0 shrink-0 bg-white">
-            <button type="button" id="btn-shopee-drawer-confirm" class="btn-shopee-submit w-full py-2.5 px-3 rounded-xl text-xs font-bold text-white shadow-none transition active:scale-[0.98] ${isSubmitDisabled ? 'opacity-50 cursor-not-allowed pointer-events-none' : 'hover:opacity-95 cursor-pointer'}" ${isSubmitDisabled ? 'disabled' : ''} style="background-color: ${accentColor};">
-              ${actionType === 'buy' ? 'Beli Sekarang' : 'Masukkan ke Keranjang'}
-            </button>
+            ${renderDrawerFooterActionsHtml(actionType, isSubmitDisabled, isStockOutBlocked, accentColor)}
           </div>
         </div>
       `;
     }
   }
 
+  let shopeeDrawerCloseTimer = null;
+
   function closeShopeeCheckoutDrawer() {
     previewTestState.isDrawerOpen = false;
-    document.querySelectorAll('.mini-pdp-drawer-root').forEach(root => {
+    previewTestState._isDrawerOpeningStart = false;
+    if (shopeeDrawerCloseTimer) {
+      clearTimeout(shopeeDrawerCloseTimer);
+      shopeeDrawerCloseTimer = null;
+    }
+
+    const activeRoots = Array.from(document.querySelectorAll('.mini-pdp-drawer-root'));
+    if (activeRoots.length === 0) {
+      updateProductCardLivePreview();
+      return;
+    }
+
+    activeRoots.forEach(root => {
+      root.classList.remove('pointer-events-auto');
+      root.classList.add('pointer-events-none');
       const sheet = root.querySelector('.mini-pdp-drawer-sheet');
       const backdrop = root.querySelector('.mini-pdp-drawer-backdrop');
       if (backdrop) {
-        backdrop.classList.remove('opacity-100');
-        backdrop.classList.add('opacity-0');
+        backdrop.classList.remove('opacity-100', 'pointer-events-auto');
+        backdrop.classList.add('opacity-0', 'pointer-events-none');
       }
       if (sheet) {
-        sheet.classList.remove('translate-y-0');
-        sheet.classList.add('translate-y-full');
+        sheet.classList.remove('translate-y-0', 'pointer-events-auto');
+        sheet.classList.add('translate-y-full', 'pointer-events-none');
       }
-      setTimeout(() => {
-        root.classList.add('hidden');
-        root.classList.remove('flex');
-      }, 250);
     });
+
+    shopeeDrawerCloseTimer = setTimeout(() => {
+      shopeeDrawerCloseTimer = null;
+      if (previewTestState.isDrawerOpen) return;
+      activeRoots.forEach(root => {
+        if (root && root.parentNode) {
+          root.parentNode.removeChild(root);
+        }
+      });
+      updateProductCardLivePreview();
+    }, 210);
   }
 
   // ==========================================================================
@@ -11667,30 +12274,44 @@ const ProductForm = (() => {
     });
   }
 
-  function openShopeeCheckoutDrawer(actionType) {
+  function openShopeeCheckoutDrawer(actionType, preselect = null) {
     const check = canActivateTestMode();
     if (!check.allowed) {
       showPreviewTestModeAlert(check);
       return;
     }
     hidePreviewTestModeAlert();
+    if (shopeeDrawerCloseTimer) {
+      clearTimeout(shopeeDrawerCloseTimer);
+      shopeeDrawerCloseTimer = null;
+    }
+    if (preselect && typeof preselect === 'object') {
+      if (preselect.tier1Id !== undefined) {
+        previewTestState.selectedTier1Id = preselect.tier1Id;
+        previewTestState._userManuallyPickedTier1 = Boolean(preselect.tier1Id);
+        previewTestState._userManuallyDeselectedTier1 = false;
+      }
+      if (preselect.tier2Id !== undefined) previewTestState.selectedTier2Id = preselect.tier2Id;
+      if (preselect.tier3Id !== undefined) previewTestState.selectedTier3Id = preselect.tier3Id;
+      if (preselect.tier4Id !== undefined) previewTestState.selectedTier4Id = preselect.tier4Id;
+    }
+    ensureInitialAvailableVariationSelections(false);
     validateAndAdjustSpecificVariations();
     if (!previewTestState.qty || previewTestState.qty < 1) {
       previewTestState.qty = 1;
     }
-    const isAlreadyOpen = previewTestState.isDrawerOpen;
+    const isAlreadyOpen = Boolean(previewTestState.isDrawerOpen && document.querySelector('.mini-pdp-drawer-root'));
     previewTestState.isDrawerOpen = true;
     previewTestState.drawerActionType = actionType || 'buy';
+    previewTestState._isDrawerOpeningStart = !isAlreadyOpen;
     updateProductCardLivePreview();
+    previewTestState._isDrawerOpeningStart = false;
 
     if (!isAlreadyOpen) {
       document.querySelectorAll('.mini-pdp-drawer-root').forEach(root => {
         const sheet = root.querySelector('.mini-pdp-drawer-sheet');
         const backdrop = root.querySelector('.mini-pdp-drawer-backdrop');
         if (sheet && backdrop) {
-          sheet.classList.add('translate-y-full');
-          backdrop.classList.remove('opacity-100');
-          backdrop.classList.add('opacity-0');
           requestAnimationFrame(() => {
             requestAnimationFrame(() => {
               backdrop.classList.remove('opacity-0');
@@ -11974,17 +12595,26 @@ const ProductForm = (() => {
       }
     });
 
+    const drawerStockDisplayText = getPreviewStockDisplay(selectedMat, validMaterials);
+    const isDrawerStockEmpty = (drawerStockDisplayText === 'Habis');
+
     document.querySelectorAll('.drawer-header-variant-warning').forEach(el => {
-      if (hasVariations && !isAllVariationsSelected) {
+      if (hasVariations && !isAllVariationsSelected && !isDrawerStockEmpty) {
         el.classList.remove('hidden');
       } else {
         el.classList.add('hidden');
       }
     });
 
-    const drawerStockDisplayText = getPreviewStockDisplay(selectedMat, validMaterials);
     document.querySelectorAll('.drawer-stock-display').forEach(el => {
       el.textContent = drawerStockDisplayText;
+      if (isDrawerStockEmpty) {
+        el.classList.add('text-red-600');
+        el.classList.remove('text-slate-800', 'text-slate-700');
+      } else {
+        el.classList.remove('text-red-600');
+        el.classList.add('text-slate-800');
+      }
     });
 
     updateShopeeDrawerOrderNotice(rule, curQty, accentColor);
@@ -12032,13 +12662,26 @@ const ProductForm = (() => {
     }
 
     containers.forEach(container => {
-      // 1. Variasi 1 chips (inline toggle & tombol kotak tanpa foto yang langsung membuka drawer)
+      // 1. Variasi 1 chips (inline toggle, atau buka drawer + prapilih bila > 2 variasi atau tanpa foto)
       container.querySelectorAll('.btn-preview-tier1').forEach(btn => {
         btn.onclick = (e) => {
           e.preventDefault();
-          if (btn.disabled || btn.hasAttribute('disabled') || btn.classList.contains('disabled') || btn.classList.contains('hidden') || btn.classList.contains('pointer-events-none')) return;
+          if (btn.disabled || btn.hasAttribute('disabled') || btn.getAttribute('data-out-of-stock') === 'true' || btn.classList.contains('disabled') || btn.classList.contains('hidden') || btn.classList.contains('pointer-events-none')) return;
           const id = btn.getAttribute('data-id');
-          previewTestState.selectedTier1Id = (previewTestState.selectedTier1Id === id) ? null : id;
+          if (btn.getAttribute('data-open-drawer-on-click') === 'true') {
+            if (id) {
+              previewTestState.selectedTier1Id = id;
+              previewTestState._userManuallyPickedTier1 = true;
+              previewTestState._userManuallyDeselectedTier1 = false;
+            }
+            validateAndAdjustSpecificVariations('tier1');
+            openShopeeCheckoutDrawer('variation');
+            return;
+          }
+          const wasSelected = previewTestState.selectedTier1Id === id;
+          previewTestState.selectedTier1Id = wasSelected ? null : id;
+          previewTestState._userManuallyPickedTier1 = !wasSelected;
+          previewTestState._userManuallyDeselectedTier1 = wasSelected;
           validateAndAdjustSpecificVariations('tier1');
           updateProductCardLivePreview();
         };
@@ -12048,22 +12691,30 @@ const ProductForm = (() => {
         btn.onclick = (e) => {
           e.preventDefault();
           e.stopPropagation();
-          if (btn.disabled || btn.hasAttribute('disabled') || btn.classList.contains('disabled') || btn.classList.contains('hidden') || btn.classList.contains('pointer-events-none')) return;
+          if (btn.disabled || btn.hasAttribute('disabled') || btn.getAttribute('data-out-of-stock') === 'true' || btn.classList.contains('disabled') || btn.classList.contains('hidden') || btn.classList.contains('pointer-events-none')) return;
           const id = btn.getAttribute('data-id');
           if (id) {
             previewTestState.selectedTier1Id = id;
+            previewTestState._userManuallyPickedTier1 = true;
+            previewTestState._userManuallyDeselectedTier1 = false;
           }
           validateAndAdjustSpecificVariations('tier1');
-          openShopeeCheckoutDrawer('buy');
+          openShopeeCheckoutDrawer('variation');
         };
       });
 
-      // 2. Variasi 2 chips
+      // 2. Variasi 2 chips (inline toggle, atau buka drawer + prapilih bila > 2 variasi)
       container.querySelectorAll('.btn-preview-tier2').forEach(btn => {
         btn.onclick = (e) => {
           e.preventDefault();
           if (btn.disabled || btn.hasAttribute('disabled') || btn.classList.contains('disabled') || btn.classList.contains('hidden') || btn.classList.contains('pointer-events-none')) return;
           const id = btn.getAttribute('data-id');
+          if (btn.getAttribute('data-open-drawer-on-click') === 'true') {
+            if (id) previewTestState.selectedTier2Id = id;
+            validateAndAdjustSpecificVariations('main');
+            openShopeeCheckoutDrawer('variation');
+            return;
+          }
           previewTestState.selectedTier2Id = (previewTestState.selectedTier2Id === id) ? null : id;
           validateAndAdjustSpecificVariations('main');
           updateProductCardLivePreview();
@@ -12129,7 +12780,7 @@ const ProductForm = (() => {
             return;
           }
           hidePreviewTestModeAlert();
-          openShopeeCheckoutDrawer('buy');
+          openShopeeCheckoutDrawer('variation');
         };
       });
 
@@ -12243,12 +12894,14 @@ const ProductForm = (() => {
       container.querySelectorAll('.btn-preview-add-cart').forEach(btn => {
         btn.onclick = (e) => {
           e.preventDefault();
+          if (btn.disabled || btn.hasAttribute('disabled') || btn.getAttribute('data-out-of-stock') === 'true') return;
           const check = canActivateTestMode();
           if (!check.allowed) {
             showPreviewTestModeAlert(check);
             return;
           }
           hidePreviewTestModeAlert();
+          if (getPreviewStockAndChainState().isOutOfStockBlocked) return;
 
           const hasVariations = Boolean(primaryState.has_variants && (materialsState || []).some(m => m && m.name && m.name.trim() !== ''));
 
@@ -12275,12 +12928,14 @@ const ProductForm = (() => {
       container.querySelectorAll('.btn-preview-buy-now').forEach(btn => {
         btn.onclick = (e) => {
           e.preventDefault();
+          if (btn.disabled || btn.hasAttribute('disabled') || btn.getAttribute('data-out-of-stock') === 'true') return;
           const check = canActivateTestMode();
           if (!check.allowed) {
             showPreviewTestModeAlert(check);
             return;
           }
           hidePreviewTestModeAlert();
+          if (getPreviewStockAndChainState().isOutOfStockBlocked) return;
 
           openShopeeCheckoutDrawer('buy');
         };
@@ -12475,7 +13130,10 @@ const ProductForm = (() => {
             }
 
             if (tier === 'tier1') {
-              previewTestState.selectedTier1Id = (previewTestState.selectedTier1Id === id) ? null : id;
+              const wasSelected = previewTestState.selectedTier1Id === id;
+              previewTestState.selectedTier1Id = wasSelected ? null : id;
+              previewTestState._userManuallyPickedTier1 = !wasSelected;
+              previewTestState._userManuallyDeselectedTier1 = wasSelected;
               validateAndAdjustSpecificVariations('tier1');
               updateProductCardLivePreview();
               return;
@@ -12531,10 +13189,12 @@ const ProductForm = (() => {
         container.querySelectorAll('.btn-shopee-tier1').forEach(btn => {
           btn.onclick = (e) => {
             e.preventDefault();
-            if (btn.disabled || btn.hasAttribute('disabled') || btn.classList.contains('disabled') || btn.classList.contains('hidden') || btn.classList.contains('pointer-events-none')) return;
+            if (btn.disabled || btn.hasAttribute('disabled') || btn.getAttribute('data-out-of-stock') === 'true' || btn.classList.contains('disabled') || btn.classList.contains('hidden') || btn.classList.contains('pointer-events-none')) return;
             const id = btn.getAttribute('data-id');
             const wasSelected = previewTestState.selectedTier1Id === id;
             previewTestState.selectedTier1Id = wasSelected ? null : id;
+            previewTestState._userManuallyPickedTier1 = !wasSelected;
+            previewTestState._userManuallyDeselectedTier1 = wasSelected;
             validateAndAdjustSpecificVariations('tier1');
             updateShopeeDrawerVariationOptionsAvailability(container);
             container.querySelectorAll('.btn-shopee-tier1').forEach(b => {
@@ -12702,6 +13362,8 @@ const ProductForm = (() => {
         container.querySelectorAll('.extra-item-trigger, .btn-extra-radio').forEach(el => {
           el.onclick = (e) => {
             e.preventDefault();
+            const row = el.closest('.extra-item-row');
+            if (el.disabled || el.hasAttribute('disabled') || el.getAttribute('data-disabled') === 'true' || (row && row.getAttribute('data-disabled') === 'true')) return;
             const id = el.getAttribute('data-id');
             const type = el.getAttribute('data-type');
             if (!previewTestState.selectedExtras) previewTestState.selectedExtras = {};
@@ -12735,6 +13397,8 @@ const ProductForm = (() => {
           btn.onclick = (e) => {
             e.preventDefault();
             e.stopPropagation();
+            const row = btn.closest('.extra-item-row');
+            if (btn.disabled || btn.hasAttribute('disabled') || (row && row.getAttribute('data-disabled') === 'true')) return;
             const id = btn.getAttribute('data-id');
             const cur = getExtraQty(id);
             setExtraQty(id, cur - 1);
@@ -12747,6 +13411,8 @@ const ProductForm = (() => {
           btn.onclick = (e) => {
             e.preventDefault();
             e.stopPropagation();
+            const row = btn.closest('.extra-item-row');
+            if (btn.disabled || btn.hasAttribute('disabled') || (row && row.getAttribute('data-disabled') === 'true')) return;
             const id = btn.getAttribute('data-id');
             const cur = getExtraQty(id);
             setExtraQty(id, cur + 1);
@@ -12913,10 +13579,11 @@ const ProductForm = (() => {
               return;
             }
 
-            if (actionType === 'buy') {
-              showBuySimulationConfirmModal();
-            } else {
+            const btnAction = btn.getAttribute('data-action') || actionType;
+            if (btnAction === 'cart') {
               showCartSimulationConfirmModal();
+            } else {
+              showBuySimulationConfirmModal();
             }
           };
         });
@@ -13927,6 +14594,13 @@ const ProductForm = (() => {
       const validV4 = (finishingsState.extra_2 || []).filter(f => f && f.name && f.name.trim() !== '' && f.name.trim().toLowerCase() !== 'produk standar');
       const validExtras = (finishingsState.extra_3 || []).filter(ex => ex && ex.name && ex.name.trim() !== '' && ex.name.trim().toLowerCase() !== 'produk standar');
 
+      // Pastikan pilihan awal otomatis memilih opsi pertama yang stoknya tersedia (> 0 atau Unlimited)
+      if (primaryState.has_variants && validMaterials.length > 0) {
+        ensureInitialAvailableVariationSelections(false);
+        validateAndAdjustSpecificVariations('tier1');
+      }
+      const stockChainState = getPreviewStockAndChainState();
+
       // 1. Ambil opsi terpilih untuk Variasi 1 s/d 4
       const selectedMat = primaryState.has_variants
         ? validMaterials.find(m => m.id === previewTestState.selectedTier1Id)
@@ -14228,13 +14902,74 @@ const ProductForm = (() => {
         allCompactVarSummaryParts.push(`${exCountForLabel > 0 ? exCountForLabel + ' ' : ''}${getVariationLabel('extras', 'Layanan Extras')}`);
       }
 
+      const v2MainCheck = primaryState.has_variation_2 ? getAllowedVariationOptions(previewTestState.selectedTier1Id, 'main') : { isSkipped: true, isEmptyResolved: true };
+      const v3MainCheck = primaryState.has_variation_3 ? getAllowedVariationOptions(previewTestState.selectedTier1Id, 'extra_1') : { isSkipped: true, isEmptyResolved: true };
+      const v4MainCheck = primaryState.has_variation_4 ? getAllowedVariationOptions(previewTestState.selectedTier1Id, 'extra_2') : { isSkipped: true, isEmptyResolved: true };
+      const activeExtraOptionsCount = hasExtras ? validExtras.filter(ex => !ex.is_default_none).length : 0;
+
+      let activeVariationGroupCount = 0;
+      if (primaryState.has_variants && validMaterials.length > 0) activeVariationGroupCount++;
+      if (primaryState.has_variation_2 && !v2MainCheck.isSkipped && !v2MainCheck.isEmptyResolved && validV2.length > 0) activeVariationGroupCount++;
+      if (primaryState.has_variation_3 && !v3MainCheck.isSkipped && !v3MainCheck.isEmptyResolved && validV3.length > 0) activeVariationGroupCount++;
+      if (primaryState.has_variation_4 && !v4MainCheck.isSkipped && !v4MainCheck.isEmptyResolved && validV4.length > 0) activeVariationGroupCount++;
+      if (hasExtras && activeExtraOptionsCount > 0) activeVariationGroupCount++;
+
+      const isSingleImageVariation = Boolean(primaryState.has_variants && hasAnyTier1Image && activeVariationGroupCount === 1);
+      const isMultiOverTwoImageVariation = Boolean(primaryState.has_variants && hasAnyTier1Image && activeVariationGroupCount > 2);
+
       const isTestMode = Boolean(previewTestState.sidebarTab === 'test');
       if (!isTestMode) {
         previewTestState.isDrawerOpen = false;
+        previewTestState._isDrawerOpeningStart = false;
       }
       const isDrawerOpen = Boolean(isTestMode && previewTestState.isDrawerOpen);
+      const drawerAnimStart = Boolean(isDrawerOpen && previewTestState._isDrawerOpeningStart);
       const drawerHtml = isDrawerOpen ? buildShopeeDrawerHtml(previewTestState.drawerActionType || 'buy') : '';
       const effectiveLinkedTier = (typeof getEffectiveLinkedVariation === 'function') ? getEffectiveLinkedVariation() : null;
+
+      const tier1ImageBlockHtml = (primaryState.has_variants && hasAnyTier1Image) ? `
+        <div id="mini-pdp-tier1-image-block" class="${isSingleImageVariation ? 'space-y-1.5 pb-1' : 'space-y-1.5 pt-2 border-t border-slate-100'}">
+          <div class="mb-1.5 flex items-center justify-between gap-1 leading-tight">
+            <div class="flex items-center min-w-0">${formatVariationReactiveHeader(getVariationLabel('tier1', 'Variasi 1'), validMaterials.length, selectedMat ? selectedMat.name : '')}</div>
+            ${(effectiveLinkedTier === 'tier1' && selectedMat && selectedMat.name && String(selectedMat.name).trim() !== '' && String(selectedMat.name).trim().toLowerCase() !== 'produk standar') ? `
+              <button type="button" class="btn-toggle-inline-size-guide text-[11px] font-medium text-slate-500 hover:text-slate-800 transition cursor-pointer select-none shrink-0 inline-flex items-center gap-0.5">
+                <span>Tabel Ukuran</span>
+                <i class="bi bi-chevron-right text-[10px] text-slate-400 transition-transform duration-200 ${previewTestState.isInlineSizeGuideOpen ? 'rotate-90' : ''}"></i>
+              </button>
+            ` : ''}
+          </div>
+          ${validMaterials.length > 0 ? `
+            <div class="mini-pdp-tier1-image-slider flex items-center justify-start gap-1.5 overflow-x-auto scrollbar-none py-0.5">
+              ${validMaterials.map((m, idx) => {
+                const isSelected = previewTestState.selectedTier1Id === m.id;
+                const mStock = getVariationOptionStockInfo(m, 'tier1', validMaterials);
+                const isOptOutOfStock = mStock.isOutOfStock;
+                const isActiveChip = isSelected && !isOptOutOfStock;
+                const itemImg = m.image_url || m.image;
+                const peekStyle = validMaterials.length >= 7
+                  ? 'flex: 0 0 calc((100% - 36px) / 6.5); width: calc((100% - 36px) / 6.5); aspect-ratio: 1/1;'
+                  : 'width: 36px; height: 36px;';
+                return `
+                  <button type="button" ${isOptOutOfStock ? 'disabled="disabled" data-out-of-stock="true"' : ''} ${isMultiOverTwoImageVariation ? 'data-open-drawer-on-click="true"' : ''} class="btn-preview-tier1 mini-pdp-var-chip rounded overflow-hidden border transition relative shrink-0 flex items-center justify-center ${isOptOutOfStock ? 'disabled opacity-50 cursor-not-allowed' : 'cursor-pointer'} ${isActiveChip ? 'is-active border-2 shadow-xs' : 'border-transparent bg-slate-100 hover:bg-slate-200'} ${!isTestMode ? 'pointer-events-none select-none' : ''}" style="${peekStyle} ${isActiveChip ? 'border-color: var(--color-primary) !important;' : ''}" data-id="${m.id}" data-idx="${idx}" title="${escapeHtml(m.name)}">
+                    ${itemImg ? `
+                      <img src="${itemImg}" class="w-full h-full object-cover" alt="${escapeHtml(m.name)}" />
+                    ` : `
+                      <div class="w-full h-full flex flex-col items-center justify-center p-0.5 bg-slate-100 text-slate-600">
+                        <span class="text-[8px] font-bold line-clamp-2 leading-none text-center">${escapeHtml(m.name.trim())}</span>
+                      </div>
+                    `}
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          ` : `<span class="text-[10px] text-slate-400 italic">${escapeHtml(getVariationLabel('tier1', 'Variasi 1'))} belum diisi</span>`}
+          ${(selectedMat && selectedMat.description && String(selectedMat.description).trim() !== '') ? `
+            <p class="text-[10px] text-slate-400 font-normal leading-relaxed mt-1.5 preview-tier1-desc">
+              ${escapeHtml(String(selectedMat.description).trim())}
+            </p>
+          ` : ''}
+        </div>
+      ` : '';
 
       const miniPdpHtml = `
         <div class="mini-pdp-card w-full bg-white rounded-none border border-slate-200/80 shadow-md overflow-hidden text-left font-sans relative flex flex-col max-h-[calc(100vh-11rem)]">
@@ -14257,8 +14992,11 @@ const ProductForm = (() => {
               </div>
 
               <div class="p-3.5 space-y-3">
+                <!-- Posisi 5a: Jika hanya 1 variasi bergambar, letakkan slider foto Variasi 1 di atas baris harga -->
+                ${isSingleImageVariation ? tier1ImageBlockHtml : ''}
+
                 <!-- URUTAN 1: Baris Harga (Rentang Harga) & Teks Terjual -->
-                <div class="flex items-baseline justify-between gap-2 pt-1">
+                <div id="mini-pdp-price-row" class="flex items-baseline justify-between gap-2 pt-1">
                   <div class="flex items-baseline gap-2 flex-wrap min-w-0">
                     <span class="mini-pdp-main-price text-sm sm:text-base font-semibold truncate" style="color: ${cfg.price_color};">
                       ${displayPriceString}
@@ -14277,82 +15015,73 @@ const ProductForm = (() => {
                   ${escapeHtml(name)}
                 </h3>
 
-                <!-- URUTAN 3: Pemilih Variasi Mini PDP (Ringkas Tanpa Foto vs Slider Gambar) -->
+                <!-- URUTAN 3: Pemilih Variasi Mini PDP (Ringkas Tanpa Foto vs Slider Gambar untuk >= 2 Variasi) -->
                 ${primaryState.has_variants ? (
-                  hasAnyTier1Image ? `
-                    <div class="space-y-1.5 pt-2 border-t border-slate-100">
-                      <div class="mb-1.5 flex items-center justify-between gap-1 leading-tight">
-                        <div class="flex items-center min-w-0">${formatVariationReactiveHeader(getVariationLabel('tier1', 'Variasi 1'), validMaterials.length, selectedMat ? selectedMat.name : '')}</div>
-                        ${(effectiveLinkedTier === 'tier1' && selectedMat && selectedMat.name && String(selectedMat.name).trim() !== '' && String(selectedMat.name).trim().toLowerCase() !== 'produk standar') ? `
-                          <button type="button" class="btn-toggle-inline-size-guide text-[11px] font-medium text-slate-500 hover:text-slate-800 transition cursor-pointer select-none shrink-0 inline-flex items-center gap-0.5">
-                            <span>Tabel Ukuran</span>
-                            <i class="bi bi-chevron-right text-[10px] text-slate-400 transition-transform duration-200 ${previewTestState.isInlineSizeGuideOpen ? 'rotate-90' : ''}"></i>
-                          </button>
-                        ` : ''}
-                      </div>
-                      ${validMaterials.length > 0 ? `
-                        <div class="flex items-center justify-start gap-1.5 overflow-x-auto scrollbar-none py-0.5">
-                          ${validMaterials.map((m, idx) => {
-                            const isSelected = previewTestState.selectedTier1Id === m.id;
-                            const itemImg = m.image_url || m.image;
-                            const peekStyle = validMaterials.length >= 7
-                              ? 'flex: 0 0 calc((100% - 36px) / 6.5); width: calc((100% - 36px) / 6.5); aspect-ratio: 1/1;'
-                              : 'width: 36px; height: 36px;';
-                            return `
-                              <button type="button" class="btn-preview-tier1 mini-pdp-var-chip rounded overflow-hidden border transition cursor-pointer relative shrink-0 flex items-center justify-center ${isSelected ? 'is-active border-2 shadow-xs' : 'border-transparent bg-slate-100 hover:bg-slate-200'} ${!isTestMode ? 'pointer-events-none select-none' : ''}" style="${peekStyle} ${isSelected ? 'border-color: var(--color-primary) !important;' : ''}" data-id="${m.id}" data-idx="${idx}" title="${escapeHtml(m.name)}">
-                                ${itemImg ? `
-                                  <img src="${itemImg}" class="w-full h-full object-cover" alt="${escapeHtml(m.name)}" />
-                                ` : `
-                                  <div class="w-full h-full flex flex-col items-center justify-center p-0.5 bg-slate-100 text-slate-600">
-                                    <span class="text-[8px] font-bold line-clamp-2 leading-none text-center">${escapeHtml(m.name.trim())}</span>
-                                  </div>
-                                `}
-                              </button>
-                            `;
-                          }).join('')}
-                        </div>
-                      ` : `<span class="text-[10px] text-slate-400 italic">${escapeHtml(getVariationLabel('tier1', 'Variasi 1'))} belum diisi</span>`}
-                      ${(selectedMat && selectedMat.description && String(selectedMat.description).trim() !== '') ? `
-                        <p class="text-[10px] text-slate-400 font-normal leading-relaxed mt-1.5 preview-tier1-desc">
-                          ${escapeHtml(String(selectedMat.description).trim())}
-                        </p>
-                      ` : ''}
-                    </div>
-                  ` : `
+                  hasAnyTier1Image ? (isSingleImageVariation ? '' : tier1ImageBlockHtml) : `
                     <div class="space-y-1.5 pt-2 border-t border-slate-100" id="mini-pdp-compact-variations-block">
                       <div class="btn-open-all-variations-drawer mini-pdp-var-compact-header flex items-center justify-between gap-1.5 text-xs py-0.5 leading-tight ${isTestMode ? 'cursor-pointer hover:text-slate-900' : ''}">
                         <span class="font-medium text-slate-900 shrink-0 whitespace-nowrap">Pilih variasi</span>
                         <span class="min-w-0 flex-1 truncate text-[11px] font-normal text-slate-400">(${escapeHtml(allCompactVarSummaryParts.join(', '))})</span>
                         <i class="bi bi-chevron-right text-xs text-slate-400 shrink-0"></i>
                       </div>
-                      ${validMaterials.length > 0 ? `
-                        <div class="mini-pdp-noimg-var-row flex items-stretch gap-1.5 max-w-[80%]">
+                      ${validMaterials.length > 0 ? (() => {
+                        const totalTier1Opts = validMaterials.length;
+                        const rowWidthClass = totalTier1Opts === 1
+                          ? 'w-fit min-w-[76px] max-w-[46%] flex items-stretch'
+                          : (totalTier1Opts === 2
+                            ? 'w-fit max-w-[68%] flex items-stretch gap-1.5'
+                            : 'max-w-[82%] flex items-stretch gap-1.5');
+                        const boxSizingClass = totalTier1Opts === 1
+                          ? 'w-full min-w-[76px] px-2.5 py-1.5'
+                          : (totalTier1Opts === 2
+                            ? 'flex-1 min-w-[74px] px-2.5 py-1.5'
+                            : 'flex-1 min-w-0 px-2 py-1.5');
+                        return `
+                        <div class="mini-pdp-noimg-var-row ${rowWidthClass}">
                           ${validMaterials.slice(0, 2).map((m, idx) => {
                             const isSelected = previewTestState.selectedTier1Id === m.id;
+                            const mStock = getVariationOptionStockInfo(m, 'tier1', validMaterials);
+                            const isOptOutOfStock = mStock.isOutOfStock;
+                            const isActiveBox = isSelected && !isOptOutOfStock;
+                            const trimmed = String(m.name || '').trim().replace(/\s+/g, ' ');
+                            const firstSpaceIdx = trimmed.indexOf(' ');
+                            let boxContentHtml = '';
+                            let boxAlignClass = '';
+                            if (firstSpaceIdx > 0) {
+                              const firstWord = trimmed.slice(0, firstSpaceIdx);
+                              const restWords = trimmed.slice(firstSpaceIdx + 1);
+                              boxAlignClass = 'text-center flex flex-col items-center justify-center min-h-[36px]';
+                              boxContentHtml = `<span class="block w-full truncate">${escapeHtml(firstWord)}</span><span class="block w-full truncate">${escapeHtml(restWords)}</span>`;
+                            } else {
+                              boxAlignClass = 'flex items-center justify-center text-center min-h-[36px]';
+                              boxContentHtml = `<span class="block w-full truncate">${escapeHtml(trimmed)}</span>`;
+                            }
                             return `
                               <button
                                 type="button"
-                                class="btn-preview-tier1-open-drawer mini-pdp-noimg-var-box flex-1 min-w-0 rounded-md px-2 py-1.5 text-[11px] leading-tight text-center transition cursor-pointer flex items-center justify-center ${isSelected ? 'bg-white border font-medium text-slate-900' : 'bg-slate-100 hover:bg-slate-200 border border-transparent text-slate-800'} ${!isTestMode ? 'pointer-events-none select-none' : ''}"
-                                style="${isSelected ? 'border-color: var(--color-primary) !important;' : ''}"
+                                ${isOptOutOfStock ? 'disabled="disabled" data-out-of-stock="true"' : ''}
+                                class="btn-preview-tier1-open-drawer mini-pdp-noimg-var-box ${boxSizingClass} ${boxAlignClass} rounded-md text-[11px] leading-tight transition ${isOptOutOfStock ? 'disabled opacity-50 cursor-not-allowed bg-slate-100 text-slate-400 border border-slate-200' : (isActiveBox ? 'cursor-pointer bg-white border font-medium text-slate-900' : 'cursor-pointer bg-slate-100 hover:bg-slate-200 border border-transparent text-slate-800')} ${!isTestMode ? 'pointer-events-none select-none' : ''}"
+                                style="${isActiveBox ? 'border-color: var(--color-primary) !important;' : ''}"
                                 data-id="${m.id}"
                                 data-idx="${idx}"
-                                title="${escapeHtml(m.name.trim())}"
+                                title="${escapeHtml(trimmed)}"
                               >
-                                <span class="line-clamp-2 break-words">${escapeHtml(m.name.trim())}</span>
+                                ${boxContentHtml}
                               </button>
                             `;
                           }).join('')}
-                          ${validMaterials.length > 2 ? `
+                          ${totalTier1Opts >= 3 ? `
                             <button
                               type="button"
-                              class="btn-open-all-variations-drawer mini-pdp-noimg-var-more shrink-0 rounded-md bg-slate-100 hover:bg-slate-200 border border-transparent px-2.5 py-1.5 text-[11px] leading-tight font-medium text-slate-500 text-center flex items-center justify-center transition ${isTestMode ? 'cursor-pointer' : 'pointer-events-none select-none'}"
-                              title="Lihat ${validMaterials.length - 2} opsi variasi lainnya"
+                              class="btn-open-all-variations-drawer mini-pdp-noimg-var-more shrink-0 min-w-[38px] px-2 py-1.5 rounded-md bg-slate-100 hover:bg-slate-200 border border-transparent text-[11px] leading-tight font-medium text-slate-500 text-center flex items-center justify-center transition ${isTestMode ? 'cursor-pointer' : 'pointer-events-none select-none'}"
+                              title="Lihat ${totalTier1Opts - 2} opsi variasi lainnya"
                             >
-                              +${validMaterials.length - 2}
+                              +${totalTier1Opts - 2}
                             </button>
                           ` : ''}
                         </div>
-                      ` : `<span class="text-[10px] text-slate-400 italic">${escapeHtml(getVariationLabel('tier1', 'Variasi 1'))} belum diisi</span>`}
+                        `;
+                      })() : `<span class="text-[10px] text-slate-400 italic">${escapeHtml(getVariationLabel('tier1', 'Variasi 1'))} belum diisi</span>`}
                       ${(selectedMat && selectedMat.description && String(selectedMat.description).trim() !== '') ? `
                         <p class="text-[10px] text-slate-400 font-normal leading-relaxed mt-1.5 preview-tier1-desc">
                           ${escapeHtml(String(selectedMat.description).trim())}
@@ -14392,11 +15121,18 @@ const ProductForm = (() => {
           const fId = f.id || `v2_${idx}`;
           const isSelected = previewTestState.selectedTier2Id === fId;
           const v2Check = getAllowedVariationOptions(previewTestState.selectedTier1Id, 'main');
-          const isOptDisabled = v2Check.isSkipped || (v2Check.isSpecific && (!v2Check.allowedIds || !v2Check.allowedIds.includes(fId)));
-          const disabledClasses = isOptDisabled ? 'hidden pointer-events-none' : '';
-          const disabledAttr = isOptDisabled ? 'disabled="disabled"' : '';
+          const isDepDisabled = v2Check.isSkipped || (v2Check.isSpecific && (!v2Check.allowedIds || !v2Check.allowedIds.includes(fId)));
+          const v2Stock = getVariationOptionStockInfo(f, 'main', validV2);
+          const isStockDisabled = stockChainState.isSubsequentDisabled || v2Stock.isOutOfStock;
+          const isOptDisabled = isDepDisabled || isStockDisabled;
+          const disabledClasses = isDepDisabled
+            ? 'hidden pointer-events-none'
+            : (isStockDisabled ? 'disabled opacity-50 cursor-not-allowed' : '');
+          const disabledAttr = isOptDisabled
+            ? (isStockDisabled && !isDepDisabled ? 'disabled="disabled" data-out-of-stock="true"' : 'disabled="disabled"')
+            : '';
           return `
-                          <button type="button" ${disabledAttr} class="btn-preview-tier2 mini-pdp-var-chip px-2.5 py-1.5 rounded text-[10px] font-semibold transition cursor-pointer flex items-center justify-center shrink-0 whitespace-nowrap ${disabledClasses} ${isSelected && !isOptDisabled ? 'is-active' : ''} ${!isTestMode ? 'pointer-events-none select-none' : ''}" data-id="${fId}">
+                          <button type="button" ${disabledAttr} ${isMultiOverTwoImageVariation ? 'data-open-drawer-on-click="true"' : ''} class="btn-preview-tier2 mini-pdp-var-chip px-2.5 py-1.5 rounded text-[10px] font-semibold transition flex items-center justify-center shrink-0 whitespace-nowrap ${isOptDisabled ? '' : 'cursor-pointer'} ${disabledClasses} ${isSelected && !isOptDisabled ? 'is-active' : ''} ${!isTestMode ? 'pointer-events-none select-none' : ''}" data-id="${fId}">
                             <span>${escapeHtml(f.name.trim())}</span>
                           </button>
                         `;
@@ -14483,24 +15219,26 @@ const ProductForm = (() => {
               <div class="mini-pdp-bottom-divider w-[1px] h-5 shrink-0" style="background-color: ${accentColor}; opacity: 0.65;"></div>
 
               <!-- Tombol 2: Tambah ke Keranjang (+ Cart) -->
-              <button type="button" class="btn-preview-add-cart flex-1 h-full flex items-center justify-center cursor-pointer transition hover:bg-slate-50 border-0 outline-none ${!isTestMode ? 'pointer-events-none select-none' : ''}" style="color: ${accentColor};" title="Tambah ke Keranjang (+ Cart)">
+              <button type="button" ${stockChainState.isOutOfStockBlocked ? 'disabled="disabled" data-out-of-stock="true"' : ''} class="btn-preview-add-cart flex-1 h-full flex items-center justify-center transition border-0 outline-none ${stockChainState.isOutOfStockBlocked ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:bg-slate-50'} ${!isTestMode ? 'pointer-events-none select-none' : ''}" style="color: ${accentColor};" title="${stockChainState.isOutOfStockBlocked ? 'Stok Habis' : 'Tambah ke Keranjang (+ Cart)'}" aria-label="${stockChainState.isOutOfStockBlocked ? 'Stok Habis' : 'Tambah ke Keranjang'}">
                 <i class="bi bi-cart-plus text-lg"></i>
               </button>
             </div>
 
             <!-- Sisi Kanan (Tombol Utama Beli Sekarang Full-Height & Edge-to-Edge — lebar 58%) -->
-            <button type="button" class="btn-preview-buy-now w-[58%] h-full flex items-center justify-center font-bold text-white text-sm tracking-wide cursor-pointer transition hover:opacity-95 rounded-none border-0 outline-none active:opacity-90 ${!isTestMode ? 'pointer-events-none select-none' : ''}" style="background-color: ${accentColor};">
+            <button type="button" ${stockChainState.isOutOfStockBlocked ? 'disabled="disabled" data-out-of-stock="true"' : ''} class="btn-preview-buy-now w-[58%] h-full flex items-center justify-center font-bold text-white text-sm tracking-wide transition rounded-none border-0 outline-none ${stockChainState.isOutOfStockBlocked ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:opacity-95 active:opacity-90'} ${!isTestMode ? 'pointer-events-none select-none' : ''}" style="background-color: ${accentColor};">
               <span>Beli Sekarang</span>
             </button>
           </div>
 
-          <!-- DRAWER ROOT SCOPED INSIDE MINI PDP CARD (TERBUKA STABIL SAAT isDrawerOpen === true) -->
-          <div class="mini-pdp-drawer-root absolute inset-0 z-30 ${isDrawerOpen ? 'flex' : 'hidden'} flex-col justify-end overflow-hidden ${isDrawerOpen ? 'pointer-events-auto' : 'pointer-events-none'}">
-            <div class="mini-pdp-drawer-backdrop absolute inset-0 bg-black/40 backdrop-blur-2xs transition-opacity duration-300 ${isDrawerOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'}"></div>
-            <div class="mini-pdp-drawer-sheet relative z-10 w-full max-h-[85%] bg-white rounded-t-xl rounded-b-none shadow-2xl border-t border-slate-200" style="border-top-left-radius: 0.75rem !important; border-top-right-radius: 0.75rem !important; border-bottom-left-radius: 0 !important; border-bottom-right-radius: 0 !important; border-radius: 0.75rem 0.75rem 0 0 !important;" transform ${isDrawerOpen ? 'translate-y-0' : 'translate-y-full'} transition-transform duration-300 ease-out flex flex-col ${isDrawerOpen ? 'pointer-events-auto' : 'pointer-events-none'} overflow-hidden">
-              ${isDrawerOpen ? drawerHtml : ''}
+          ${isDrawerOpen ? `
+            <!-- DRAWER ROOT SCOPED INSIDE MINI PDP CARD -->
+            <div class="mini-pdp-drawer-root absolute inset-0 z-30 flex flex-col justify-end overflow-hidden pointer-events-auto">
+              <div class="mini-pdp-drawer-backdrop absolute inset-0 bg-black/40 backdrop-blur-2xs transition-opacity duration-200 ${drawerAnimStart ? 'opacity-0' : 'opacity-100'} pointer-events-auto"></div>
+              <div class="mini-pdp-drawer-sheet relative z-10 w-full max-h-[85%] bg-white rounded-t-xl rounded-b-none shadow-2xl border-t border-slate-200 ${drawerAnimStart ? 'translate-y-full' : 'translate-y-0'} transition-transform duration-200 ease-out flex flex-col pointer-events-auto overflow-hidden" style="border-top-left-radius: 0.75rem !important; border-top-right-radius: 0.75rem !important; border-bottom-left-radius: 0 !important; border-bottom-right-radius: 0 !important; border-radius: 0.75rem 0.75rem 0 0 !important;">
+                ${drawerHtml}
+              </div>
             </div>
-          </div>
+          ` : ''}
         </div>
       `;
 
@@ -26916,28 +27654,24 @@ const ProductForm = (() => {
       }
       setError('');
 
-      // Periksa ulang HPP pada baris yang sama terhadap harga jual ini
+      // Periksa ulang HPP pada baris yang sama terhadap harga jual ini (indikator warna teks saja, tanpa pesan error/blokir)
       const costInp = row.querySelector('input[data-field="cost_price"]');
       if (costInp && !costInp.readOnly) {
         const costValStr = (costInp.value || '').trim();
+        const costWrapper = costInp.closest('.flex-col') || costInp.parentElement;
+        const costErrorEl = costWrapper ? costWrapper.querySelector('.field-error-msg') : null;
+        if (costErrorEl && costErrorEl.textContent.toLowerCase().includes('hpp')) {
+          costErrorEl.textContent = '';
+          costErrorEl.classList.add('hidden');
+        }
         if (costValStr !== '') {
           const costNum = parseFloat(costValStr);
-          const costWrapper = costInp.closest('.flex-col') || costInp.parentElement;
-          const costErrorEl = costWrapper ? costWrapper.querySelector('.field-error-msg') : null;
           if (!isNaN(costNum) && numVal > 0 && costNum > numVal) {
             costInp.classList.add('text-red-600', 'font-bold');
             costInp.classList.remove('text-slate-700', 'text-slate-900');
-            if (costErrorEl) {
-              costErrorEl.textContent = 'Hpp melebihi Harga Jual';
-              costErrorEl.classList.remove('hidden');
-            }
           } else {
             costInp.classList.remove('text-red-600', 'font-bold');
             costInp.classList.add('text-slate-700');
-            if (costErrorEl && costErrorEl.textContent.includes('Hpp')) {
-              costErrorEl.textContent = '';
-              costErrorEl.classList.add('hidden');
-            }
           }
         }
       }
@@ -26970,7 +27704,7 @@ const ProductForm = (() => {
         return false;
       }
 
-      // Validasi Real-Time HPP > Harga Jual
+      // Indikator Warna Merah Saat HPP > Harga Jual (Tanpa pesan error/blokir)
       const priceInp = row.querySelector('input[data-field="price"]');
       const priceValStr = (priceInp?.value || '').trim();
       const priceNum = parseFloat(priceValStr);
@@ -26978,18 +27712,17 @@ const ProductForm = (() => {
       if (!isNaN(priceNum) && priceNum > 0 && numVal > priceNum) {
         inp.classList.add('text-red-600', 'font-bold');
         inp.classList.remove('text-slate-700', 'text-slate-900');
-        setError('Hpp melebihi Harga Jual');
-        return false;
       } else {
         inp.classList.remove('text-red-600', 'font-bold');
         inp.classList.add('text-slate-700');
-        setError('');
-        return true;
       }
+      setError('');
+      return true;
     }
 
     if (field === 'stock') {
-      if (inp.readOnly || val.toLowerCase() === 'unlimited') {
+      const valLow = val.toLowerCase();
+      if (inp.readOnly || valLow === 'unlimited' || valLow === 'tanpa batas') {
         setError('');
         return true;
       }
@@ -27000,7 +27733,7 @@ const ProductForm = (() => {
         }
         return false;
       }
-      const numVal = parseInt(val);
+      const numVal = parseInt(val, 10);
       if (isNaN(numVal) || numVal < 0) {
         if (isBlur) {
           setError('Wajib diisi');
@@ -27010,6 +27743,89 @@ const ProductForm = (() => {
       }
       setError('');
       return true;
+    }
+
+    return true;
+  }
+
+  function parseVariationStockInput(rawVal) {
+    const trimmed = String(rawVal ?? '').trim();
+    const low = trimmed.toLowerCase();
+    if (low === 'unlimited' || low === 'tanpa batas') {
+      return null;
+    }
+    if (trimmed === '') {
+      return '';
+    }
+    const parsed = parseInt(trimmed, 10);
+    return (!isNaN(parsed) && parsed >= 0) ? parsed : '';
+  }
+
+  function isVariationStockFilled(rawStock, stockMode = '') {
+    if (stockMode === 'unlimited' || rawStock === null) return true;
+    if (rawStock === undefined) return false;
+    const str = String(rawStock).trim();
+    if (str === '') return false;
+    const low = str.toLowerCase();
+    if (low === 'unlimited' || low === 'tanpa batas') return true;
+    const parsed = parseInt(low, 10);
+    return !isNaN(parsed) && parsed >= 0;
+  }
+
+  function breakGlobalStockModeOnRowInteract(tier, rowEl, stockInp, container) {
+    if (!primaryState.stock_mode_tiers) primaryState.stock_mode_tiers = {};
+    const curMode = primaryState.stock_mode_tiers[tier] || '';
+    if (curMode !== 'unlimited' && curMode !== 'same') return false;
+
+    const list = (tier === 'tier1') ? materialsState : finishingsState[tier];
+    if (Array.isArray(list)) {
+      if (curMode === 'unlimited') {
+        list.forEach(item => {
+          if (item && !item.is_default_none && item.name && item.name.trim() !== '') {
+            item.stock = null;
+          }
+        });
+      } else if (curMode === 'same' && list.length > 0) {
+        const firstVal = list[0]?.stock !== undefined ? list[0].stock : '';
+        list.forEach((item, idx) => {
+          if (idx > 0 && item && !item.is_default_none && item.name && item.name.trim() !== '') {
+            item.stock = firstVal;
+          }
+        });
+      }
+    }
+
+    primaryState.stock_mode_tiers[tier] = 'individual';
+    document.querySelectorAll(`.radio-stock-mode[data-tier="${tier}"]`).forEach(rad => {
+      rad.checked = false;
+    });
+
+    if (container) {
+      container.querySelectorAll('input[data-field="stock"]').forEach(inp => {
+        if (inp.closest('.default-none-row')) return;
+        inp.readOnly = false;
+        inp.classList.remove('bg-slate-100', 'text-slate-500', 'cursor-not-allowed');
+        inp.classList.add('bg-white', 'text-slate-700');
+      });
+    }
+
+    if (stockInp) {
+      const curValLow = (stockInp.value || '').trim().toLowerCase();
+      if (curValLow === 'unlimited' || curValLow === 'tanpa batas') {
+        stockInp.value = '';
+        if (rowEl && Array.isArray(list)) {
+          const rowId = rowEl.getAttribute('data-id');
+          const rowIdx = parseInt(rowEl.getAttribute('data-idx'), 10);
+          const targetItem = list.find(x => String(x.id) === String(rowId)) || (!isNaN(rowIdx) ? list[rowIdx] : null);
+          if (targetItem) {
+            targetItem.stock = '';
+            targetItem._prev_stock = '';
+          }
+        }
+      }
+      if (typeof stockInp._syncDatalistControls === 'function') {
+        stockInp._syncDatalistControls();
+      }
     }
 
     return true;
@@ -27036,7 +27852,11 @@ const ProductForm = (() => {
       const hasName = Boolean(mat.name && mat.name.trim() !== '');
       const priceVal = (isSamePrice && idx > 0 && hasName) ? firstPrice : (mat.price !== undefined && mat.price !== null && mat.price !== '' ? mat.price : '');
       const costVal = (isSameCost && idx > 0 && hasName) ? firstCost : (mat.cost_price !== undefined && mat.cost_price !== null && mat.cost_price !== '' ? mat.cost_price : '');
-      const stockVal = (stockMode === 'unlimited' && hasName) ? 'Unlimited' : ((stockMode === 'same' && idx > 0 && hasName) ? firstStock : (mat.stock !== undefined && mat.stock !== null && mat.stock !== '' ? (mat.stock === null ? 'Unlimited' : mat.stock) : ''));
+      const stockVal = (stockMode === 'unlimited' && hasName)
+        ? 'Unlimited'
+        : ((stockMode === 'same' && idx > 0 && hasName)
+          ? (firstStock === null ? 'Unlimited' : (firstStock !== undefined && firstStock !== '' ? firstStock : ''))
+          : (mat.stock === null ? 'Unlimited' : (mat.stock !== undefined && mat.stock !== '' ? mat.stock : '')));
 
       return `
         <div class="variation-option-row flex flex-col gap-1 pb-1" data-id="${mat.id}" data-tier="tier1" data-idx="${idx}">
@@ -27096,14 +27916,15 @@ const ProductForm = (() => {
               <!-- Kolom 5: Stok -->
               <div class="col-span-2 sm:col-span-2 min-w-[85px] flex flex-col justify-center">
                 <input
-                  type="${(stockMode === 'unlimited' && hasName) || mat.stock === null ? 'text' : 'number'}"
-                  min="0"
+                  type="text"
+                  inputmode="numeric"
                   data-field="stock"
-                  value="${stockVal}"
-                  placeholder="${stockMode === 'unlimited' ? 'Unlimited' : 'Stok'}"
-                  ${(stockMode === 'unlimited' && hasName) || (stockMode === 'same' && idx > 0 && hasName) ? 'readonly' : ''}
+                  data-datalist-id="datalist-stock-unlimited"
+                  autocomplete="off"
+                  value="${escapeHtml(String(stockVal))}"
+                  placeholder="Angka / pilih"
                   style="border-radius: 0px !important; box-sizing: border-box !important;"
-                  class="mat-input w-full px-2.5 py-2 text-xs outline-none font-medium focus:bg-slate-50 rounded-none ${(stockMode === 'unlimited' && hasName) || (stockMode === 'same' && idx > 0 && hasName) ? 'bg-slate-100 text-slate-500 cursor-not-allowed' : 'bg-white text-slate-700'}"
+                  class="mat-input w-full px-2.5 py-2 text-xs outline-none font-medium focus:bg-slate-50 rounded-none ${(stockMode === 'unlimited' && hasName) || (stockMode === 'same' && idx > 0 && hasName) ? 'bg-slate-100 text-slate-500' : 'bg-white text-slate-700'}"
                 />
                 <span class="field-error-msg hidden"></span>
               </div>
@@ -27174,7 +27995,13 @@ const ProductForm = (() => {
         const hasName = Boolean(fin.name && fin.name.trim() !== '');
         const priceVal = isLastRow ? 0 : ((isSamePrice && idx > 0 && hasName) ? firstPrice : (fin.price !== undefined && fin.price !== null && fin.price !== '' ? fin.price : ''));
         const costVal = isLastRow ? 0 : ((isSameCost && idx > 0 && hasName) ? firstCost : (fin.cost_price !== undefined && fin.cost_price !== null && fin.cost_price !== '' ? fin.cost_price : ''));
-        const stockVal = isLastRow ? '' : ((stockMode === 'unlimited' && hasName) ? 'Unlimited' : ((stockMode === 'same' && idx > 0 && hasName) ? firstStock : (fin.stock !== undefined && fin.stock !== null && fin.stock !== '' ? (fin.stock === null ? 'Unlimited' : fin.stock) : '')));
+        const stockVal = isLastRow
+          ? ''
+          : ((stockMode === 'unlimited' && hasName)
+            ? 'Unlimited'
+            : ((stockMode === 'same' && idx > 0 && hasName)
+              ? (firstStock === null ? 'Unlimited' : (firstStock !== undefined && firstStock !== '' ? firstStock : ''))
+              : (fin.stock === null ? 'Unlimited' : (fin.stock !== undefined && fin.stock !== '' ? fin.stock : ''))));
         const extraType = isLastRow ? 'pilihan_ganda' : (fin.extra_type || '');
 
         return `
@@ -27252,14 +28079,14 @@ const ProductForm = (() => {
               <!-- Bagian 6: Stok -->
               <div class="col-span-2 sm:col-span-2 min-w-[95px] flex flex-col justify-center">
                 <input
-                  type="${(stockMode === 'unlimited' && hasName) || fin.stock === null ? 'text' : 'number'}"
-                  min="0"
+                  type="${isLastRow ? 'number' : 'text'}"
+                  ${isLastRow ? 'min="0"' : 'inputmode="numeric" data-datalist-id="datalist-stock-unlimited" autocomplete="off"'}
                   data-field="stock"
-                  value="${stockVal}"
-                  placeholder="${stockMode === 'unlimited' ? 'Unlimited' : 'Stok'}"
-                  ${isLastRow || (stockMode === 'unlimited' && hasName) || (stockMode === 'same' && idx > 0 && hasName) ? 'readonly' : ''}
+                  value="${isLastRow ? '' : escapeHtml(String(stockVal))}"
+                  placeholder="${isLastRow ? 'Stok' : 'Angka / pilih'}"
+                  ${isLastRow ? 'readonly' : ''}
                   style="border-radius: 0px !important;"
-                  class="fin-input w-full px-2.5 py-2 text-xs outline-none font-medium rounded-none ${isLastRow || (stockMode === 'unlimited' && hasName) || (stockMode === 'same' && idx > 0 && hasName) ? 'bg-slate-100 text-slate-600 cursor-not-allowed' : 'bg-white text-slate-700 focus:bg-slate-50'}"
+                  class="fin-input w-full px-2.5 py-2 text-xs outline-none font-medium rounded-none ${isLastRow ? 'bg-slate-100 text-slate-600 cursor-not-allowed' : ((stockMode === 'unlimited' && hasName) || (stockMode === 'same' && idx > 0 && hasName) ? 'bg-slate-100 text-slate-500' : 'bg-white text-slate-700 focus:bg-slate-50')}"
                 />
                 ${!isLastRow ? `<span class="field-error-msg hidden"></span>` : ''}
               </div>
@@ -27303,7 +28130,11 @@ const ProductForm = (() => {
       const hasName = Boolean(fin.name && fin.name.trim() !== '');
       const priceVal = (isSamePrice && idx > 0 && hasName) ? firstPrice : (fin.price !== undefined && fin.price !== null && fin.price !== '' ? fin.price : '');
       const costVal = (isSameCost && idx > 0 && hasName) ? firstCost : (fin.cost_price !== undefined && fin.cost_price !== null && fin.cost_price !== '' ? fin.cost_price : '');
-      const stockVal = (stockMode === 'unlimited' && hasName) ? 'Unlimited' : ((stockMode === 'same' && idx > 0 && hasName) ? firstStock : (fin.stock !== undefined && fin.stock !== null && fin.stock !== '' ? (fin.stock === null ? 'Unlimited' : fin.stock) : ''));
+      const stockVal = (stockMode === 'unlimited' && hasName)
+        ? 'Unlimited'
+        : ((stockMode === 'same' && idx > 0 && hasName)
+          ? (firstStock === null ? 'Unlimited' : (firstStock !== undefined && firstStock !== '' ? firstStock : ''))
+          : (fin.stock === null ? 'Unlimited' : (fin.stock !== undefined && fin.stock !== '' ? fin.stock : '')));
 
       return `
         <div class="variation-option-row flex flex-col gap-1 pb-1" data-id="${fin.id}" data-tier="${tier}" data-idx="${idx}">
@@ -27363,14 +28194,15 @@ const ProductForm = (() => {
               <!-- Kolom 5: Stok (col-span-1 sm:col-span-2) -->
               <div class="col-span-1 sm:col-span-2 min-w-[85px] flex flex-col justify-center">
                 <input
-                  type="${(stockMode === 'unlimited' && hasName) || fin.stock === null ? 'text' : 'number'}"
-                  min="0"
+                  type="text"
+                  inputmode="numeric"
                   data-field="stock"
-                  value="${stockVal}"
-                  placeholder="${stockMode === 'unlimited' ? 'Unlimited' : 'Stok'}"
-                  ${(stockMode === 'unlimited' && hasName) || (stockMode === 'same' && idx > 0 && hasName) ? 'readonly' : ''}
+                  data-datalist-id="datalist-stock-unlimited"
+                  autocomplete="off"
+                  value="${escapeHtml(String(stockVal))}"
+                  placeholder="Angka / pilih"
                   style="border-radius: 0px !important; box-sizing: border-box !important;"
-                  class="fin-input w-full px-2.5 py-2 text-xs outline-none font-medium focus:bg-slate-50 rounded-none ${(stockMode === 'unlimited' && hasName) || (stockMode === 'same' && idx > 0 && hasName) ? 'bg-slate-100 text-slate-500 cursor-not-allowed' : 'bg-white text-slate-700'}"
+                  class="fin-input w-full px-2.5 py-2 text-xs outline-none font-medium focus:bg-slate-50 rounded-none ${(stockMode === 'unlimited' && hasName) || (stockMode === 'same' && idx > 0 && hasName) ? 'bg-slate-100 text-slate-500' : 'bg-white text-slate-700'}"
                 />
                 <span class="field-error-msg hidden"></span>
               </div>
@@ -28158,15 +28990,12 @@ PANDUAN & KETENTUAN PEMESANAN:
         const cNum = parseFloat(cRaw);
         if (cRaw === '' || isNaN(cNum) || cNum < 0) {
           addError(`Variasi 1 (Opsi ${nameVal || idx + 1}): Wajib diisi Min."0"`, costInp || rowEl);
-        } else if (pNum > 0 && cNum > pNum) {
-          addError(`Variasi 1 (Opsi ${nameVal || idx + 1}): Modal/HPP melebihi Harga Jual.`, costInp || rowEl);
         }
 
         const stockMode = (primaryState.stock_mode_tiers && primaryState.stock_mode_tiers.tier1) || '';
-        if (stockMode !== 'unlimited') {
-          if (m.stock === '' || m.stock === undefined || m.stock === null || isNaN(parseInt(m.stock, 10)) || parseInt(m.stock, 10) < 0) {
-            addError(`Variasi 1 (Opsi ${nameVal || idx + 1}): Stok wajib diisi.`, stockInp || rowEl);
-          }
+        const effStock = (stockMode === 'same' && idx > 0 && (m.stock === '' || m.stock === undefined)) ? materialsState[0]?.stock : m.stock;
+        if (!isVariationStockFilled(effStock, stockMode)) {
+          addError(`Variasi 1 (Opsi ${nameVal || idx + 1}): Stok wajib diisi.`, stockInp || rowEl);
         }
       });
     }
@@ -28239,15 +29068,12 @@ PANDUAN & KETENTUAN PEMESANAN:
         const cNum = parseFloat(cRaw);
         if (cRaw === '' || isNaN(cNum) || cNum < 0) {
           addError(`${label} (Opsi ${nameVal || idx + 1}): Wajib diisi Min."0"`, costInp || rowEl);
-        } else if (pNum > 0 && cNum > pNum) {
-          addError(`${label} (Opsi ${nameVal || idx + 1}): Modal/HPP melebihi Harga Jual.`, costInp || rowEl);
         }
 
         const stockMode = (primaryState.stock_mode_tiers && primaryState.stock_mode_tiers[tier]) || '';
-        if (stockMode !== 'unlimited') {
-          if (f.stock === '' || f.stock === undefined || f.stock === null || isNaN(parseInt(f.stock, 10)) || parseInt(f.stock, 10) < 0) {
-            addError(`${label} (Opsi ${nameVal || idx + 1}): Stok wajib diisi.`, stockInp || rowEl);
-          }
+        const effStock = (stockMode === 'same' && idx > 0 && (f.stock === '' || f.stock === undefined)) ? list[0]?.stock : f.stock;
+        if (!isVariationStockFilled(effStock, stockMode)) {
+          addError(`${label} (Opsi ${nameVal || idx + 1}): Stok wajib diisi.`, stockInp || rowEl);
         }
       });
     });
@@ -29596,22 +30422,12 @@ PANDUAN & KETENTUAN PEMESANAN:
         }
       }
 
-      // Sinkronkan preview test state jika item terpilih berubah
+      // Sinkronkan preview test state jika item terpilih berubah (otomatis pilih stok tersedia pertama)
       if (typeof previewTestState !== 'undefined') {
-        if (materialsState && materialsState.length > 0) {
-          if (!materialsState.some(m => m.id === previewTestState.selectedTier1Id)) {
-            previewTestState.selectedTier1Id = materialsState[0].id;
-          }
-        } else {
-          previewTestState.selectedTier1Id = null;
-        }
-        if (finishingsState.main && finishingsState.main.length > 0) {
-          if (!finishingsState.main.some(f => f.id === previewTestState.selectedTier2Id)) {
-            previewTestState.selectedTier2Id = finishingsState.main[0].id;
-          }
-        } else {
-          previewTestState.selectedTier2Id = null;
-        }
+        previewTestState._userManuallyPickedTier1 = false;
+        previewTestState._userManuallyDeselectedTier1 = false;
+        previewTestState._hasAutoInitializedSubTiers = false;
+        ensureInitialAvailableVariationSelections(true);
       }
 
       // 3. Render ulang bagian kartu variasi & pricing model section
@@ -30169,26 +30985,22 @@ PANDUAN & KETENTUAN PEMESANAN:
           return false;
         }
 
-        // Validasi Real-Time HPP > Harga Jual
+        // Indikator Warna Merah Saat HPP > Harga Jual (tanpa pesan peringatan/blokir)
         const pRaw = (singlePrice?.value || '').trim();
         const pVal = pRaw !== '' && !isNaN(parseFloat(pRaw)) ? parseFloat(pRaw) : NaN;
         if (!isNaN(pVal) && pVal > 0 && num > pVal) {
-          singleCost.classList.add('text-red-600', 'font-bold', 'border-red-500');
-          singleCost.classList.remove('text-slate-900', 'border-slate-300');
-          if (singleCostErr) {
-            singleCostErr.textContent = 'Hpp melebihi Harga Jual';
-            singleCostErr.classList.remove('hidden');
-          }
-          return false;
+          singleCost.classList.add('text-red-600', 'font-bold');
+          singleCost.classList.remove('text-slate-900', 'border-red-500');
+          singleCost.classList.add('border-slate-300');
         } else {
           singleCost.classList.remove('text-red-600', 'font-bold', 'border-red-500');
           singleCost.classList.add('text-slate-900', 'border-slate-300');
-          if (singleCostErr) {
-            singleCostErr.textContent = '';
-            singleCostErr.classList.add('hidden');
-          }
-          return true;
         }
+        if (singleCostErr) {
+          singleCostErr.textContent = '';
+          singleCostErr.classList.add('hidden');
+        }
+        return true;
       }
 
       function updateSingleMargin() {
@@ -31037,22 +31849,22 @@ PANDUAN & KETENTUAN PEMESANAN:
               }
             } else {
               // Mode baru aktif: simpan snapshot stock jika belum ada
-              if (!currentMode && list) {
+              if (currentMode !== 'unlimited' && currentMode !== 'same' && list) {
                 list.forEach(item => {
                   if (item._prev_stock === undefined) {
-                    item._prev_stock = (item.stock !== undefined && item.stock !== null) ? item.stock : '';
+                    item._prev_stock = item.stock !== undefined ? item.stock : '';
                   }
                 });
               }
               primaryState.stock_mode_tiers[tier] = val;
               if (val === 'same' && list && list.length > 0) {
-                const firstVal = list[0]?.stock ?? '';
+                const firstVal = list[0]?.stock !== undefined ? list[0].stock : '';
                 list.forEach((item, idx) => {
-                  if (idx > 0 && item.name && item.name.trim() !== '') item.stock = firstVal;
+                  if (idx > 0 && !item.is_default_none && item.name && item.name.trim() !== '') item.stock = firstVal;
                 });
               } else if (val === 'unlimited' && list) {
                 list.forEach(item => {
-                  if (item.name && item.name.trim() !== '') {
+                  if (!item.is_default_none && item.name && item.name.trim() !== '') {
                     item.stock = null;
                   }
                 });
@@ -31185,7 +31997,7 @@ PANDUAN & KETENTUAN PEMESANAN:
                 item.cost_price = cVal === '' ? '' : (isNaN(parseFloat(cVal)) ? NaN : parseFloat(cVal));
                 item._prev_cost_price = item.cost_price;
               } else if (field === 'stock') {
-                item.stock = (e.target.value === '' || e.target.value === 'Unlimited' || e.target.value === 'Tanpa Batas') ? null : (parseInt(e.target.value) || 0);
+                item.stock = parseVariationStockInput(e.target.value);
                 item._prev_stock = item.stock;
               } else {
                 item[field] = e.target.value;
@@ -31228,19 +32040,20 @@ PANDUAN & KETENTUAN PEMESANAN:
                     if (sInp) {
                       sInp.type = 'text';
                       sInp.value = 'Unlimited';
-                      sInp.placeholder = 'Unlimited';
-                      sInp.readOnly = true;
-                      sInp.classList.add('bg-slate-100', 'text-slate-500', 'cursor-not-allowed');
-                      sInp.classList.remove('bg-white', 'text-slate-700');
+                      sInp.placeholder = 'Angka / pilih';
+                      sInp.readOnly = false;
+                      sInp.classList.add('bg-slate-100', 'text-slate-500');
+                      sInp.classList.remove('bg-white', 'text-slate-700', 'cursor-not-allowed');
                     }
                   } else if (sMode === 'same') {
-                    item.stock = materialsState[0]?.stock ?? '';
+                    item.stock = materialsState[0]?.stock !== undefined ? materialsState[0].stock : '';
                     if (sInp) {
-                      sInp.type = 'number';
-                      sInp.value = item.stock;
-                      sInp.readOnly = true;
-                      sInp.classList.add('bg-slate-100', 'text-slate-500', 'cursor-not-allowed');
-                      sInp.classList.remove('bg-white', 'text-slate-700');
+                      sInp.type = 'text';
+                      sInp.value = item.stock === null ? 'Unlimited' : item.stock;
+                      sInp.placeholder = 'Angka / pilih';
+                      sInp.readOnly = false;
+                      sInp.classList.add('bg-slate-100', 'text-slate-500');
+                      sInp.classList.remove('bg-white', 'text-slate-700', 'cursor-not-allowed');
                     }
                   }
                 } else {
@@ -31262,21 +32075,12 @@ PANDUAN & KETENTUAN PEMESANAN:
                       cInp.classList.add('bg-white');
                     }
                   }
-                  if (sMode === 'unlimited') {
+                  if (sMode === 'unlimited' || sMode === 'same') {
                     item.stock = '';
                     if (sInp) {
-                      sInp.type = 'number';
+                      sInp.type = 'text';
                       sInp.value = '';
-                      sInp.placeholder = 'Stok';
-                      sInp.readOnly = false;
-                      sInp.classList.remove('bg-slate-100', 'text-slate-500', 'cursor-not-allowed');
-                      sInp.classList.add('bg-white', 'text-slate-700');
-                    }
-                  } else if (sMode === 'same') {
-                    item.stock = '';
-                    if (sInp) {
-                      sInp.type = 'number';
-                      sInp.value = '';
+                      sInp.placeholder = 'Angka / pilih';
                       sInp.readOnly = false;
                       sInp.classList.remove('bg-slate-100', 'text-slate-500', 'cursor-not-allowed');
                       sInp.classList.add('bg-white', 'text-slate-700');
@@ -31292,17 +32096,17 @@ PANDUAN & KETENTUAN PEMESANAN:
                     if (sInp) {
                       sInp.type = 'text';
                       sInp.value = 'Unlimited';
-                      sInp.placeholder = 'Unlimited';
-                      sInp.readOnly = true;
-                      sInp.classList.add('bg-slate-100', 'text-slate-500', 'cursor-not-allowed');
-                      sInp.classList.remove('bg-white', 'text-slate-700');
+                      sInp.placeholder = 'Angka / pilih';
+                      sInp.readOnly = false;
+                      sInp.classList.add('bg-slate-100', 'text-slate-500');
+                      sInp.classList.remove('bg-white', 'text-slate-700', 'cursor-not-allowed');
                     }
                   } else {
                     item.stock = '';
                     if (sInp) {
-                      sInp.type = 'number';
+                      sInp.type = 'text';
                       sInp.value = '';
-                      sInp.placeholder = 'Stok';
+                      sInp.placeholder = 'Angka / pilih';
                       sInp.readOnly = false;
                       sInp.classList.remove('bg-slate-100', 'text-slate-500', 'cursor-not-allowed');
                       sInp.classList.add('bg-white', 'text-slate-700');
@@ -31375,7 +32179,7 @@ PANDUAN & KETENTUAN PEMESANAN:
                   const mItem = materialsState.find(m => String(m.id) === String(rId));
                   if (mItem && mItem.name && mItem.name.trim() !== '') {
                     const si = r.querySelector('input[data-field="stock"]');
-                    if (si) si.value = val;
+                    if (si) si.value = (val === null ? 'Unlimited' : val);
                   }
                 });
               }
@@ -31414,6 +32218,18 @@ PANDUAN & KETENTUAN PEMESANAN:
             updateProductCardLivePreview();
           };
         });
+
+        // Klik atau fokus pada kolom stok saat mode Unlimited / Semua Stok Sama aktif -> keluar ke mode individual siap edit/pilih
+        container.querySelectorAll('input[data-field="stock"]').forEach(stockInp => {
+          const rowEl = stockInp.closest('.variation-option-row');
+          const onBreakGlobal = () => {
+            breakGlobalStockModeOnRowInteract('tier1', rowEl, stockInp, container);
+          };
+          stockInp.addEventListener('mousedown', onBreakGlobal);
+          stockInp.addEventListener('focus', onBreakGlobal);
+        });
+
+        bindCleanDatalistPopovers(container);
       }
       bindMaterialRowEvents();
 
@@ -31595,7 +32411,7 @@ PANDUAN & KETENTUAN PEMESANAN:
                 item.cost_price = cVal === '' ? '' : (isNaN(parseFloat(cVal)) ? NaN : parseFloat(cVal));
                 item._prev_cost_price = item.cost_price;
               } else if (field === 'stock') {
-                item.stock = (e.target.value === '' || e.target.value === 'Unlimited' || e.target.value === 'Tanpa Batas') ? null : (parseInt(e.target.value) || 0);
+                item.stock = parseVariationStockInput(e.target.value);
                 item._prev_stock = item.stock;
               } else {
                 item[field] = e.target.value;
@@ -31637,19 +32453,20 @@ PANDUAN & KETENTUAN PEMESANAN:
                     if (sInp) {
                       sInp.type = 'text';
                       sInp.value = 'Unlimited';
-                      sInp.placeholder = 'Unlimited';
-                      sInp.readOnly = true;
-                      sInp.classList.add('bg-slate-100', 'text-slate-500', 'cursor-not-allowed');
-                      sInp.classList.remove('bg-white', 'text-slate-700');
+                      sInp.placeholder = 'Angka / pilih';
+                      sInp.readOnly = false;
+                      sInp.classList.add('bg-slate-100', 'text-slate-500');
+                      sInp.classList.remove('bg-white', 'text-slate-700', 'cursor-not-allowed');
                     }
                   } else if (sMode === 'same') {
-                    item.stock = currentList[0]?.stock ?? '';
+                    item.stock = currentList[0]?.stock !== undefined ? currentList[0].stock : '';
                     if (sInp) {
-                      sInp.type = 'number';
-                      sInp.value = item.stock;
-                      sInp.readOnly = true;
-                      sInp.classList.add('bg-slate-100', 'text-slate-500', 'cursor-not-allowed');
-                      sInp.classList.remove('bg-white', 'text-slate-700');
+                      sInp.type = 'text';
+                      sInp.value = item.stock === null ? 'Unlimited' : item.stock;
+                      sInp.placeholder = 'Angka / pilih';
+                      sInp.readOnly = false;
+                      sInp.classList.add('bg-slate-100', 'text-slate-500');
+                      sInp.classList.remove('bg-white', 'text-slate-700', 'cursor-not-allowed');
                     }
                   }
                 } else {
@@ -31671,21 +32488,12 @@ PANDUAN & KETENTUAN PEMESANAN:
                       cInp.classList.add('bg-white');
                     }
                   }
-                  if (sMode === 'unlimited') {
+                  if (sMode === 'unlimited' || sMode === 'same') {
                     item.stock = '';
                     if (sInp) {
-                      sInp.type = 'number';
+                      sInp.type = 'text';
                       sInp.value = '';
-                      sInp.placeholder = 'Stok';
-                      sInp.readOnly = false;
-                      sInp.classList.remove('bg-slate-100', 'text-slate-500', 'cursor-not-allowed');
-                      sInp.classList.add('bg-white', 'text-slate-700');
-                    }
-                  } else if (sMode === 'same') {
-                    item.stock = '';
-                    if (sInp) {
-                      sInp.type = 'number';
-                      sInp.value = '';
+                      sInp.placeholder = 'Angka / pilih';
                       sInp.readOnly = false;
                       sInp.classList.remove('bg-slate-100', 'text-slate-500', 'cursor-not-allowed');
                       sInp.classList.add('bg-white', 'text-slate-700');
@@ -31701,17 +32509,17 @@ PANDUAN & KETENTUAN PEMESANAN:
                     if (sInp) {
                       sInp.type = 'text';
                       sInp.value = 'Unlimited';
-                      sInp.placeholder = 'Unlimited';
-                      sInp.readOnly = true;
-                      sInp.classList.add('bg-slate-100', 'text-slate-500', 'cursor-not-allowed');
-                      sInp.classList.remove('bg-white', 'text-slate-700');
+                      sInp.placeholder = 'Angka / pilih';
+                      sInp.readOnly = false;
+                      sInp.classList.add('bg-slate-100', 'text-slate-500');
+                      sInp.classList.remove('bg-white', 'text-slate-700', 'cursor-not-allowed');
                     }
                   } else {
                     item.stock = '';
                     if (sInp) {
-                      sInp.type = 'number';
+                      sInp.type = 'text';
                       sInp.value = '';
-                      sInp.placeholder = 'Stok';
+                      sInp.placeholder = 'Angka / pilih';
                       sInp.readOnly = false;
                       sInp.classList.remove('bg-slate-100', 'text-slate-500', 'cursor-not-allowed');
                       sInp.classList.add('bg-white', 'text-slate-700');
@@ -31773,7 +32581,7 @@ PANDUAN & KETENTUAN PEMESANAN:
                   const fItem = currentList.find(f => String(f.id) === String(rId));
                   if (fItem && fItem.name && fItem.name.trim() !== '' && !fItem.is_default_none) {
                     const si = r.querySelector('input[data-field="stock"]');
-                    if (si) si.value = val;
+                    if (si) si.value = (val === null ? 'Unlimited' : val);
                     updateRowOptionGear(r, tier, rId);
                   }
                 });
@@ -31943,6 +32751,19 @@ PANDUAN & KETENTUAN PEMESANAN:
             openOptionDependencyModal(t, id);
           };
         });
+
+        // Klik atau fokus pada kolom stok saat mode Unlimited / Semua Stok Sama aktif -> keluar ke mode individual siap edit/pilih
+        container.querySelectorAll('input[data-field="stock"]').forEach(stockInp => {
+          const rowEl = stockInp.closest('.variation-option-row');
+          if (!rowEl || rowEl.classList.contains('default-none-row')) return;
+          const onBreakGlobal = () => {
+            breakGlobalStockModeOnRowInteract(tier, rowEl, stockInp, container);
+          };
+          stockInp.addEventListener('mousedown', onBreakGlobal);
+          stockInp.addEventListener('focus', onBreakGlobal);
+        });
+
+        bindCleanDatalistPopovers(container);
       }
 
       ['main', 'extra_1', 'extra_2', 'extra_3'].forEach(tier => {
@@ -38792,9 +39613,6 @@ PANDUAN & KETENTUAN PEMESANAN:
       if (cRaw === '' || isNaN(cVal) || cVal < 0) {
         addError('Wajib diisi Min."0"', singleCostEl);
         if (typeof validateSingleCost === 'function') validateSingleCost(true);
-      } else if (!isNaN(pVal) && pVal > 0 && cVal > pVal) {
-        addError('Hpp melebihi Harga Jual produk.', singleCostEl);
-        if (typeof validateSingleCost === 'function') validateSingleCost(true);
       }
       if (!primaryState.is_unlimited_stock) {
         const sVal = firstMat?.stock;
@@ -38871,15 +39689,12 @@ PANDUAN & KETENTUAN PEMESANAN:
           const cNum = parseFloat(cRaw);
           if (cRaw === '' || isNaN(cNum) || cNum < 0) {
             addError(`Variasi 1 (Opsi ${m.name || idx + 1}): Wajib diisi Min."0"`, costInp || rowEl);
-          } else if (!isNaN(pNum) && pNum > 0 && cNum > pNum) {
-            addError(`Variasi 1 (Opsi ${m.name || idx + 1}): Hpp melebihi Harga Jual.`, costInp || rowEl);
           }
 
           const stockMode = (primaryState.stock_mode_tiers && primaryState.stock_mode_tiers.tier1) || '';
-          if (stockMode !== 'unlimited') {
-            if (m.stock === '' || m.stock === undefined || m.stock === null || isNaN(parseInt(m.stock)) || parseInt(m.stock) < 0) {
-              addError(`Variasi 1 (Opsi ${m.name || idx + 1}): Stok wajib diisi.`, stockInp || rowEl);
-            }
+          const effStock = (stockMode === 'same' && idx > 0 && (m.stock === '' || m.stock === undefined)) ? materialsState[0]?.stock : m.stock;
+          if (!isVariationStockFilled(effStock, stockMode)) {
+            addError(`Variasi 1 (Opsi ${m.name || idx + 1}): Stok wajib diisi.`, stockInp || rowEl);
           }
         });
       }
@@ -38959,15 +39774,12 @@ PANDUAN & KETENTUAN PEMESANAN:
           const cNum = parseFloat(cRaw);
           if (cRaw === '' || isNaN(cNum) || cNum < 0) {
             addError(`${label} (Opsi ${f.name || idx + 1}): Wajib diisi Min."0"`, costInp || rowEl);
-          } else if (!isNaN(pNum) && pNum > 0 && cNum > pNum) {
-            addError(`${label} (Opsi ${f.name || idx + 1}): Hpp melebihi Harga Jual.`, costInp || rowEl);
           }
 
           const stockMode = (primaryState.stock_mode_tiers && primaryState.stock_mode_tiers[tier]) || '';
-          if (stockMode !== 'unlimited') {
-            if (f.stock === '' || f.stock === undefined || f.stock === null || isNaN(parseInt(f.stock)) || parseInt(f.stock) < 0) {
-              addError(`${label} (Opsi ${f.name || idx + 1}): Stok wajib diisi.`, stockInp || rowEl);
-            }
+          const effStock = (stockMode === 'same' && idx > 0 && (f.stock === '' || f.stock === undefined)) ? list[0]?.stock : f.stock;
+          if (!isVariationStockFilled(effStock, stockMode)) {
+            addError(`${label} (Opsi ${f.name || idx + 1}): Stok wajib diisi.`, stockInp || rowEl);
           }
         });
       });
