@@ -9332,6 +9332,11 @@ const ProductForm = (() => {
 
     if (threshold === null || isNaN(threshold) || threshold <= 0) return '';
 
+    const pNum = parseFloat(previewTestState.dimLength);
+    const lNum = parseFloat(previewTestState.dimWidth);
+    const hasUnderThreshold = ((pNum > 0 && pNum < threshold) || (lNum > 0 && lNum < threshold));
+    if (!hasUnderThreshold) return '';
+
     const inMinPriceCh = document.getElementById('input-min-price-charge');
     let charge = (inMinPriceCh && inMinPriceCh.value !== '')
       ? parseFloat(inMinPriceCh.value)
