@@ -3895,7 +3895,7 @@ const ProductForm = (() => {
     }
 
     container.innerHTML = `
-      <div class="w-full max-w-none space-y-0 pb-8 sm:pb-12" id="product-form-wrapper" data-step="${currentStep}">
+      <div class="w-full max-w-none space-y-0 pb-24 sm:pb-12" id="product-form-wrapper" data-step="${currentStep}">
 
         <!-- FORM MAIN CONTAINER WITH RIGHT PADDING WHEN PREVIEW SIDEBAR IS OPEN -->
         <div class="w-full relative">
@@ -10740,6 +10740,7 @@ const ProductForm = (() => {
   }
 
   function renderDrawerFooterActionsHtml(actionType, isSubmitDisabled, isStockOutBlocked, accentColor) {
+    const buyNowText = escapeHtml((typeof DB !== 'undefined' && typeof DB.getSettings === 'function' ? DB.getSettings()?.buy_now_button_text : '') || 'Beli Sekarang');
     if (actionType === 'variation') {
       return `
         <div class="grid grid-cols-2 gap-2">
@@ -10747,7 +10748,7 @@ const ProductForm = (() => {
             <span class="truncate">Masukkan Keranjang</span>
           </button>
           <button type="button" id="btn-shopee-drawer-confirm" data-action="buy" class="btn-shopee-submit w-full py-2.5 px-2.5 rounded-xl text-[11px] font-bold text-white shadow-none transition active:scale-[0.98] flex items-center justify-center min-w-0 ${isSubmitDisabled ? 'opacity-50 cursor-not-allowed pointer-events-none' : 'hover:opacity-95 cursor-pointer'}" ${isSubmitDisabled ? 'disabled' : ''} ${isStockOutBlocked ? 'data-out-of-stock="true"' : ''} style="background-color: ${accentColor};">
-            <span class="truncate">Beli Sekarang</span>
+            <span class="truncate">${buyNowText}</span>
           </button>
         </div>
       `;
@@ -10755,7 +10756,7 @@ const ProductForm = (() => {
     const isCart = (actionType === 'cart');
     return `
       <button type="button" id="btn-shopee-drawer-confirm" data-action="${isCart ? 'cart' : 'buy'}" class="btn-shopee-submit w-full py-2.5 px-3 rounded-xl text-xs font-bold text-white shadow-none transition active:scale-[0.98] ${isSubmitDisabled ? 'opacity-50 cursor-not-allowed pointer-events-none' : 'hover:opacity-95 cursor-pointer'}" ${isSubmitDisabled ? 'disabled' : ''} ${isStockOutBlocked ? 'data-out-of-stock="true"' : ''} style="background-color: ${accentColor};">
-        ${isCart ? 'Masukkan Keranjang' : 'Beli Sekarang'}
+        ${isCart ? 'Masukkan Keranjang' : buyNowText}
       </button>
     `;
   }
@@ -11270,15 +11271,21 @@ const ProductForm = (() => {
       <div id="drawer-custom-dimension-section" class="space-y-1.5 pt-2 border-t border-slate-100">
         <div class="text-xs font-normal text-slate-600 mb-1.5">${escapeHtml(dimLabel)}</div>
         ${dimSuggestionsHtml}
-        <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5">
-          <div class="dim-input-box drawer-dim-input-box relative flex items-center bg-slate-100 rounded-none border-0 px-2.5 h-8 transition shadow-none">
-            <input type="number" step="any" min="0.01" id="input-shopee-dim-p" placeholder="Panjang (P)" value="${escapeHtml(dimLengthVal)}" class="input-shopee-dim-p w-full text-xs font-semibold text-slate-800 bg-transparent rounded-none border-0 outline-none shadow-none appearance-none pr-1" />
-            <span class="text-[10px] font-bold text-slate-400 select-none ml-1 shrink-0">${displayUnit}</span>
+        <div class="flex items-center gap-2">
+          <div class="dim-input-box drawer-dim-input-box flex-1 min-w-0 flex items-stretch rounded-lg border border-slate-300 bg-white overflow-hidden focus-within:border-[var(--mini-pdp-accent-color,#059669)] focus-within:ring-1 focus-within:ring-[var(--mini-pdp-accent-color,#059669)] transition">
+            <div class="relative flex-1 min-w-0 bg-transparent">
+              <input type="number" step="any" min="0.01" id="input-shopee-dim-p" placeholder=" " value="${escapeHtml(dimLengthVal)}" class="peer input-shopee-dim-p w-full h-10 pt-4 pb-1 px-2.5 text-xs font-semibold text-slate-800 bg-transparent border-0 outline-none shadow-none appearance-none" />
+              <label for="input-shopee-dim-p" class="pointer-events-none absolute left-2.5 top-1 text-[10px] font-medium text-slate-400 transition-all peer-placeholder-shown:top-1/2 peer-placeholder-shown:-translate-y-1/2 peer-placeholder-shown:text-xs peer-placeholder-shown:font-normal peer-focus:top-1 peer-focus:translate-y-0 peer-focus:text-[10px] peer-focus:font-medium">Panjang</label>
+            </div>
+            <span class="border-l border-slate-200 bg-slate-100 px-2.5 flex items-center justify-center text-xs font-semibold text-slate-600 shrink-0 select-none">${displayUnit}</span>
           </div>
-          <span class="text-xs font-semibold text-slate-400 px-0.5">×</span>
-          <div class="dim-input-box drawer-dim-input-box relative flex items-center bg-slate-100 rounded-none border-0 px-2.5 h-8 transition shadow-none">
-            <input type="number" step="any" min="0.01" id="input-shopee-dim-l" placeholder="Lebar (L)" value="${escapeHtml(dimWidthVal)}" class="input-shopee-dim-l w-full text-xs font-semibold text-slate-800 bg-transparent rounded-none border-0 outline-none shadow-none appearance-none pr-1" />
-            <span class="text-[10px] font-bold text-slate-400 select-none ml-1 shrink-0">${displayUnit}</span>
+          <span class="text-slate-400 font-semibold shrink-0">×</span>
+          <div class="dim-input-box drawer-dim-input-box flex-1 min-w-0 flex items-stretch rounded-lg border border-slate-300 bg-white overflow-hidden focus-within:border-[var(--mini-pdp-accent-color,#059669)] focus-within:ring-1 focus-within:ring-[var(--mini-pdp-accent-color,#059669)] transition">
+            <div class="relative flex-1 min-w-0 bg-transparent">
+              <input type="number" step="any" min="0.01" id="input-shopee-dim-l" placeholder=" " value="${escapeHtml(dimWidthVal)}" class="peer input-shopee-dim-l w-full h-10 pt-4 pb-1 px-2.5 text-xs font-semibold text-slate-800 bg-transparent border-0 outline-none shadow-none appearance-none" />
+              <label for="input-shopee-dim-l" class="pointer-events-none absolute left-2.5 top-1 text-[10px] font-medium text-slate-400 transition-all peer-placeholder-shown:top-1/2 peer-placeholder-shown:-translate-y-1/2 peer-placeholder-shown:text-xs peer-placeholder-shown:font-normal peer-focus:top-1 peer-focus:translate-y-0 peer-focus:text-[10px] peer-focus:font-medium">Lebar</label>
+            </div>
+            <span class="border-l border-slate-200 bg-slate-100 px-2.5 flex items-center justify-center text-xs font-semibold text-slate-600 shrink-0 select-none">${displayUnit}</span>
           </div>
         </div>
         <div id="drawer-dim-live-summary" class="text-[11px] text-slate-400 font-normal mt-1.5 leading-snug transition ${drawerMinDimNote ? 'block' : 'hidden'}">${escapeHtml(drawerMinDimNote)}</div>
@@ -14972,7 +14979,7 @@ const ProductForm = (() => {
       ` : '';
 
       const miniPdpHtml = `
-        <div class="mini-pdp-card w-full bg-white rounded-none border border-slate-200/80 shadow-md overflow-hidden text-left font-sans relative flex flex-col max-h-[calc(100vh-11rem)]">
+        <div class="mini-pdp-card w-full bg-white rounded-none border border-slate-200/80 shadow-md overflow-hidden text-left font-sans relative flex flex-col max-h-[calc(100vh-11rem)]" style="--mini-pdp-accent-color: ${accentColor};">
           <!-- AREA KONTEN UTAMA MINI PDP (SCROLLABLE) -->
           <div class="preview-custom-scrollbar flex-1 overflow-y-auto">
             <div class="mini-pdp-scroll-content ${!isTestMode ? 'pointer-events-none select-none' : ''}">
@@ -15226,7 +15233,7 @@ const ProductForm = (() => {
 
             <!-- Sisi Kanan (Tombol Utama Beli Sekarang Full-Height & Edge-to-Edge — lebar 58%) -->
             <button type="button" ${stockChainState.isOutOfStockBlocked ? 'disabled="disabled" data-out-of-stock="true"' : ''} class="btn-preview-buy-now w-[58%] h-full flex items-center justify-center font-bold text-white text-sm tracking-wide transition rounded-none border-0 outline-none ${stockChainState.isOutOfStockBlocked ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:opacity-95 active:opacity-90'} ${!isTestMode ? 'pointer-events-none select-none' : ''}" style="background-color: ${accentColor};">
-              <span>Beli Sekarang</span>
+              <span>${escapeHtml((typeof DB !== 'undefined' && typeof DB.getSettings === 'function' ? DB.getSettings()?.buy_now_button_text : '') || 'Beli Sekarang')}</span>
             </button>
           </div>
 
@@ -22459,12 +22466,19 @@ const ProductForm = (() => {
               <label class="block text-xs font-bold text-slate-800">
                 Mode Hitung / Perlakuan Ukuran:
               </label>
-              <select id="modal-select-calc-mode" class="w-full px-3 py-2 sm:py-2.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-800 outline-none focus:border-emerald-500 shadow-2xs cursor-pointer">
-                <option value="flat">Harga Tetap / Normal (Per Item)</option>
-                <option value="area">Ikut Luas Penuh (P × L)</option>
-                <option value="side_length">Ikut Ukuran Sisi (Atas / Bawah / Samping)</option>
-                <option value="add_dim">Tambah Ukuran Bahan (+ Ukuran)</option>
-              </select>
+              <div class="relative w-full" data-clean-select-wrapper>
+                <select id="modal-select-calc-mode" class="sr-only" tabindex="-1" aria-hidden="true">
+                  <option value="flat">Harga Tetap / Normal (Per Item)</option>
+                  <option value="area">Ikut Luas Penuh (P × L)</option>
+                  <option value="side_length">Ikut Ukuran Sisi (Atas / Bawah / Samping)</option>
+                  <option value="add_dim">Tambah Ukuran Bahan (+ Ukuran)</option>
+                </select>
+                <button type="button" class="btn-clean-select-trigger w-full h-9 px-3 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-800 flex items-center justify-between gap-2 text-left hover:border-slate-400 focus:border-emerald-500 outline-none transition cursor-pointer">
+                  <span class="clean-select-label truncate">Harga Tetap / Normal (Per Item)</span>
+                  <i class="bi bi-chevron-down text-[11px] text-slate-400 shrink-0"></i>
+                </button>
+                <div class="clean-select-menu hidden absolute left-0 right-0 top-full mt-1 z-40 bg-white border border-slate-200 rounded-lg shadow-lg py-1 max-h-56 overflow-y-auto"></div>
+              </div>
             </div>
 
             <!-- Detail container: Flat -->
@@ -22617,7 +22631,50 @@ const ProductForm = (() => {
     const inpDimAddVal = document.getElementById('modal-input-dim-add-val');
     const selAddSide = document.getElementById('modal-select-add-side');
 
-    if (selCalcMode) selCalcMode.value = currentCalcMode;
+    if (selCalcMode) {
+      selCalcMode.value = currentCalcMode;
+      const wrap = selCalcMode.closest('[data-clean-select-wrapper]');
+      const lbl = wrap ? wrap.querySelector('.clean-select-label') : null;
+      if (lbl) lbl.textContent = selCalcMode.options[selCalcMode.selectedIndex]?.text || '';
+    }
+    if (!window.__cleanSelectBound) {
+      window.__cleanSelectBound = true;
+      document.addEventListener('click', (ev) => {
+        const trigger = ev.target.closest('.btn-clean-select-trigger');
+        if (trigger) {
+          ev.stopPropagation();
+          const wrap = trigger.closest('[data-clean-select-wrapper]');
+          const sel = wrap?.querySelector('select');
+          const menu = wrap?.querySelector('.clean-select-menu');
+          if (!sel || !menu) return;
+          const wasHidden = menu.classList.contains('hidden');
+          document.querySelectorAll('.clean-select-menu').forEach(m => m.classList.add('hidden'));
+          if (wasHidden) {
+            menu.innerHTML = Array.from(sel.options).map(opt => {
+              const isSel = opt.value === sel.value;
+              return `<button type="button" class="clean-select-option w-full px-3 py-1.5 text-left text-xs ${isSel ? 'font-bold text-emerald-700 bg-emerald-50/70' : 'font-normal text-slate-700 hover:bg-slate-50'} transition cursor-pointer" data-val="${escapeHtml(opt.value)}">${escapeHtml(opt.text)}</button>`;
+            }).join('');
+            menu.classList.remove('hidden');
+          }
+          return;
+        }
+        const optBtn = ev.target.closest('.clean-select-option');
+        if (optBtn) {
+          const wrap = optBtn.closest('[data-clean-select-wrapper]');
+          const sel = wrap?.querySelector('select');
+          const lbl = wrap?.querySelector('.clean-select-label');
+          const menu = wrap?.querySelector('.clean-select-menu');
+          if (sel) {
+            sel.value = optBtn.getAttribute('data-val') ?? '';
+            if (lbl) lbl.textContent = sel.options[sel.selectedIndex]?.text || optBtn.textContent;
+            sel.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+          if (menu) menu.classList.add('hidden');
+          return;
+        }
+        document.querySelectorAll('.clean-select-menu').forEach(m => m.classList.add('hidden'));
+      });
+    }
     if (selSideLen) selSideLen.value = ['top', 'bottom', 'top_bottom', 'side_one', 'left_right', 'perimeter'].includes(currentDimSide) ? currentDimSide : 'top';
     if (inpDimAddVal) inpDimAddVal.value = currentDimVal || '';
     if (selAddSide) selAddSide.value = currentDimSide || 'p_l';
@@ -22643,15 +22700,24 @@ const ProductForm = (() => {
             <label class="text-[11px] font-bold text-slate-700 shrink-0">
               Pilih Variasi Target <span class="text-red-500">*</span>:
             </label>
-            <select
-              class="select-rule-tier w-full sm:max-w-xs px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-800 outline-none focus:border-emerald-500 shadow-2xs cursor-pointer"
-              data-rule-id="${ruleId}"
-            >
-              <option value="" ${!currentTier ? 'selected' : ''}>-- Pilih Variasi --</option>
-              ${availableTiers.map(t => `
-                <option value="${t.tier}" ${currentTier === t.tier ? 'selected' : ''}>${escapeHtml(t.label)}</option>
-              `).join('')}
-            </select>
+            <div class="relative w-full sm:max-w-xs" data-clean-select-wrapper>
+              <select
+                class="select-rule-tier sr-only"
+                data-rule-id="${ruleId}"
+                tabindex="-1"
+                aria-hidden="true"
+              >
+                <option value="" ${!currentTier ? 'selected' : ''}>-- Pilih Variasi --</option>
+                ${availableTiers.map(t => `
+                  <option value="${t.tier}" ${currentTier === t.tier ? 'selected' : ''}>${escapeHtml(t.label)}</option>
+                `).join('')}
+              </select>
+              <button type="button" class="btn-clean-select-trigger w-full h-9 px-3 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-800 flex items-center justify-between gap-2 text-left hover:border-slate-400 focus:border-emerald-500 outline-none transition cursor-pointer">
+                <span class="clean-select-label truncate">${escapeHtml(currentTier ? ((availableTiers.find(t => t.tier === currentTier) || {}).label || '-- Pilih Variasi --') : '-- Pilih Variasi --')}</span>
+                <i class="bi bi-chevron-down text-[11px] text-slate-400 shrink-0"></i>
+              </button>
+              <div class="clean-select-menu hidden absolute left-0 right-0 top-full mt-1 z-40 bg-white border border-slate-200 rounded-lg shadow-lg py-1 max-h-56 overflow-y-auto"></div>
+            </div>
           </div>
           <button
             type="button"
@@ -33409,7 +33475,7 @@ PANDUAN & KETENTUAN PEMESANAN:
                         type="number"
                         data-field="max_qty"
                         value="${(t.max_qty !== undefined && t.max_qty !== null && t.max_qty !== '') ? t.max_qty : ''}"
-                        placeholder="Tanpa Max"
+                        placeholder="Cth.100"
                         class="tiered-max-input w-24 px-2 py-1.5 rounded border border-slate-300 text-xs font-bold text-center bg-white text-slate-800 outline-none focus:border-[var(--color-primary)]"
                       />
                     </td>
@@ -33573,7 +33639,7 @@ PANDUAN & KETENTUAN PEMESANAN:
               <input type="number" data-field="min_qty" value="${newMin}" placeholder="Min" class="tiered-min-input w-20 px-2 py-1.5 rounded border border-slate-300 text-xs font-bold text-center bg-white text-slate-800 outline-none focus:border-[var(--color-primary)]" />
             </td>
             <td class="p-2.5">
-              <input type="number" data-field="max_qty" value="" placeholder="Tanpa Max" class="tiered-max-input w-24 px-2 py-1.5 rounded border border-slate-300 text-xs font-bold text-center bg-white text-slate-800 outline-none focus:border-[var(--color-primary)]" />
+              <input type="number" data-field="max_qty" value="" placeholder="Cth.100" class="tiered-max-input w-24 px-2 py-1.5 rounded border border-slate-300 text-xs font-bold text-center bg-white text-slate-800 outline-none focus:border-[var(--color-primary)]" />
             </td>
             <td class="p-2.5">
               <input type="number" data-field="price" value="" placeholder="Cth: 500" class="w-28 px-2 py-1.5 rounded border border-slate-300 text-xs font-bold text-slate-800 bg-white outline-none focus:border-[var(--color-primary)]" />

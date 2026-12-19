@@ -732,6 +732,7 @@ const DB = (() => {
     hero_headline: 'Cetak Banner, Desain & Souvenir Harga Instan',
     hero_subheadline: 'Katalog terpadu dengan kalkulator instan: spesifikasi kustom meteran, jasa desain original, hingga souvenir retail siap kirim ke seluruh Indonesia.',
     hero_cta_text: 'Lihat Semua Katalog',
+    buy_now_button_text: 'Beli Sekarang',
     hero_banner_image: 'https://images.unsplash.com/photo-1607082348824-0a96f2a4b9da?auto=format&fit=crop&w=1200&q=80',
     hero_banners: [
       'https://images.unsplash.com/photo-1607082348824-0a96f2a4b9da?auto=format&fit=crop&w=1200&q=80',

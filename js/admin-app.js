@@ -3856,6 +3856,13 @@ const AdminApp = (() => {
                     </span>
 
                     <div class="space-y-2.5">
+                      <!-- Teks Tombol Beli Sekarang -->
+                      <div>
+                        <label for="ctrl-buy-now-button-text" class="block font-bold text-slate-700 text-[11px] mb-1">Teks Tombol "Beli Sekarang":</label>
+                        <input type="text" id="ctrl-buy-now-button-text" value="${escapeHtml(settings.buy_now_button_text || 'Beli Sekarang')}" maxlength="30" placeholder="Beli Sekarang" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs outline-none focus:border-emerald-500 font-semibold text-slate-800 bg-white" />
+                        <p class="text-[10px] text-slate-400 mt-0.5">Tampil pada tombol beli utama di halaman detail produk &amp; drawer variasi.</p>
+                      </div>
+
                       <!-- Logo Utama -->
                       <div>
                         <label class="block font-bold text-slate-700 text-[11px] mb-1">Logo Utama Toko:</label>
@@ -6933,6 +6940,7 @@ const AdminApp = (() => {
           navbar_search_placeholder_color: document.getElementById('ctrl-hex-navbar-search-placeholder')?.value.trim() || settings.navbar_search_placeholder_color || '#94a3b8',
           navbar_login_icon_color: document.getElementById('ctrl-hex-navbar-login-icon')?.value.trim() || settings.navbar_login_icon_color || '#334155',
           navbar_login_text_color: document.getElementById('ctrl-hex-navbar-login-text')?.value.trim() || settings.navbar_login_text_color || '#334155',
+          buy_now_button_text: document.getElementById('ctrl-buy-now-button-text')?.value.trim() || 'Beli Sekarang',
           hero_banner_image: bannerImg,
           hero_banners: heroBanners,
           hero_slider_animation: sliderAnimation,
