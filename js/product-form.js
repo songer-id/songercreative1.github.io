@@ -3895,7 +3895,7 @@ const ProductForm = (() => {
     }
 
     container.innerHTML = `
-      <div class="w-full max-w-none space-y-0 pb-36 sm:pb-12" id="product-form-wrapper" data-step="${currentStep}" style="-webkit-overflow-scrolling: touch;">
+      <div class="w-full max-w-none space-y-0 pb-6 sm:pb-12" id="product-form-wrapper" data-step="${currentStep}" style="-webkit-overflow-scrolling: touch;">
 
         <!-- FORM MAIN CONTAINER WITH RIGHT PADDING WHEN PREVIEW SIDEBAR IS OPEN -->
         <div class="w-full relative">

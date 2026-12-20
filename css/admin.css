@@ -5028,7 +5028,23 @@ body.is-editor-typing #btn-fab-live-preview {
 
 @media (max-width: 639.98px) {
   #product-form-wrapper {
-    padding-bottom: 9rem !important; /* pb-36 agar tombol bawah bebas dari toolbar Chrome */
+    padding-bottom: 1.5rem !important; /* pb-6 agar ruang bawah kartu pas di mobile */
     -webkit-overflow-scrolling: touch;
+  }
+}
+
+/* Sejajarkan #btn-mobile-fullscreen-toggle horizontal di kiri #btn-fab-live-preview (tanpa mengubah FAB Pratinjau) */
+@media (max-width: 1023.98px) {
+  #btn-mobile-fullscreen-toggle {
+    bottom: 1rem !important;
+    right: 0.75rem !important;
+    height: 2.125rem !important; /* 34px sejajar tinggi FAB Pratinjau */
+    width: 2.25rem !important;   /* 36px proporsional */
+    border-radius: 0.5rem !important; /* rounded-lg sama dengan FAB Pratinjau */
+    z-index: 40 !important;
+  }
+
+  body:has(#view-product-form:not(.hidden) #btn-fab-live-preview) #btn-mobile-fullscreen-toggle {
+    right: calc(50% + 60px) !important; /* ~10px gap di sebelah kiri FAB Pratinjau yang terpusat */
   }
 }

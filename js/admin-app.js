@@ -363,8 +363,20 @@ const AdminApp = (() => {
     applyBrandTheme(settings);
   }
 
+  function syncBrowserThemeColor(color) {
+    const validColor = (typeof color === 'string' && color.trim()) ? color.trim() : '#33b589';
+    let meta = document.querySelector('meta[name="theme-color"]');
+    if (!meta && document.head) {
+      meta = document.createElement('meta');
+      meta.setAttribute('name', 'theme-color');
+      document.head.appendChild(meta);
+    }
+    if (meta) meta.setAttribute('content', validColor);
+  }
+
   function applyBrandTheme(settings) {
-    const primaryColor = settings.primary_color || '#33b589';
+    const primaryColor = settings.brand_primary_color || settings.primary_color || '#33b589';
+    syncBrowserThemeColor(primaryColor);
     // Selalu hitung hover 15% lebih gelap dan subtle transparan dari primaryColor aktif
     const primaryHover = (typeof adjustColorBrightness === 'function')
       ? adjustColorBrightness(primaryColor, -15)
