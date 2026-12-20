@@ -9880,6 +9880,15 @@ const ProductForm = (() => {
     // KASUS 2: PRODUK DENGAN VARIASI
     // 2.A. Mode Per Periode — Global Akumulatif
     if (prod.max_order_type === 'per_period') {
+      if (opts && opts.requireSelection && (!selectionsArg || !selectionsArg.tier1)) {
+        return {
+          status: 'selection_required',
+          max_qty: null,
+          displayText: '',
+          periodInfo: null,
+          combinationText: null
+        };
+      }
       const period = prod.max_order_period || {};
       const maxQty = parseInt(period.max_qty || prod.max_order_qty || prod.max_order, 10);
       const days = parseInt(period.days, 10);
@@ -10207,34 +10216,31 @@ const ProductForm = (() => {
     }
   }
 
-  // Helper Pembaruan Live Teks Maksimal Pembelian di Drawer
+  // Helper Pembaruan Live Teks Maksimal Pembelian di Drawer (disatukan di wadah #shopee-drawer-order-notice)
   function updateDrawerMaxOrderDisplay() {
-    const sectionEls = document.querySelectorAll('#drawer-max-order-section');
-    const textEls = document.querySelectorAll('#drawer-max-order-text');
-    if (!sectionEls.length && !textEls.length) return;
-    const info = resolveProductMaxOrderInfo(primaryState, {
+    const validMats = (materialsState || []).filter(m => m && m.name && m.name.trim() !== '');
+    const hasVariations = Boolean(primaryState.has_variants && validMats.length > 0);
+    const isAllSelected = hasVariations ? checkAllVariationsSelected() : true;
+    const rule = resolveActiveCombinationRule();
+    const qtyInp = document.querySelector('.input-shopee-qty') || document.getElementById('input-preview-test-qty');
+    const curQty = Math.max(1, parseInt(qtyInp ? qtyInp.value : (previewTestState.qty || 1), 10) || 1);
+    const activeCardColors = resolveActiveCardColors();
+    const maxOrderInfo = resolveProductMaxOrderInfo(primaryState, {
       tier1: previewTestState.selectedTier1Id,
       tier2: previewTestState.selectedTier2Id,
       tier3: previewTestState.selectedTier3Id,
       tier4: previewTestState.selectedTier4Id
-    });
-    const isVisible = Boolean(
-      info &&
-      info.status !== 'unlimited' &&
-      info.status !== 'configuration_invalid' &&
-      info.displayText &&
-      info.displayText.trim() !== ''
+    }, { requireSelection: hasVariations && !isAllSelected });
+    const isMaxOrderVisible = Boolean(
+      (!hasVariations || isAllSelected) &&
+      maxOrderInfo &&
+      maxOrderInfo.status !== 'unlimited' &&
+      maxOrderInfo.status !== 'configuration_invalid' &&
+      maxOrderInfo.status !== 'selection_required' &&
+      maxOrderInfo.displayText &&
+      maxOrderInfo.displayText.trim() !== ''
     );
-    sectionEls.forEach(sec => {
-      if (isVisible) {
-        sec.classList.remove('hidden');
-      } else {
-        sec.classList.add('hidden');
-      }
-    });
-    textEls.forEach(el => {
-      el.textContent = isVisible ? info.displayText : '';
-    });
+    updateShopeeDrawerOrderNotice(rule, curQty, activeCardColors.btnColor, maxOrderInfo, isMaxOrderVisible);
   }
 
   // Helper Sinkronisasi Ketersediaan Opsi Variasi (Disabled/Enabled) di Drawer DOM
@@ -10663,8 +10669,30 @@ const ProductForm = (() => {
     });
   }
 
-  // Helper Teks Peringatan / Informasi Penyesuaian Ketentuan Pesanan di Bawah Drawer
-  function buildShopeeDrawerOrderNotice(rule, curQty) {
+  // State Rotasi Pemberitahuan Aturan Pesanan di Footer Drawer
+  let _drawerNoticeRotateTimer = null;
+  let _drawerNoticeFadeTimer = null;
+  let _drawerNoticeActiveIndex = 0;
+  let _drawerNoticeListCache = [];
+  let _drawerNoticeSignature = '';
+
+  function clearDrawerNoticeRotateTimer() {
+    if (_drawerNoticeRotateTimer) {
+      clearInterval(_drawerNoticeRotateTimer);
+      _drawerNoticeRotateTimer = null;
+    }
+    if (_drawerNoticeFadeTimer) {
+      clearTimeout(_drawerNoticeFadeTimer);
+      _drawerNoticeFadeTimer = null;
+    }
+  }
+
+  // Kumpulkan seluruh pemberitahuan aktif dengan urutan prioritas:
+  // 1) Error / batas tercapai / aturan wajib (Kelipatan, Min. Order)
+  // 2) Info ketentuan Max. Order (hanya bila variasi relevan sudah dipilih / tanpa variasi)
+  // 3) Info promo grosir
+  function buildShopeeDrawerOrderNotices(rule, curQty, maxOrderInfoArg = null, isMaxOrderVisibleArg = false) {
+    const notices = [];
     const minOrder = rule?.min_order || 1;
     const maxOrder = (rule?.max_order !== undefined && rule?.max_order !== null) ? rule.max_order : Infinity;
     const stepMult = rule?.order_multiple || 1;
@@ -10672,24 +10700,25 @@ const ProductForm = (() => {
       ? rule.wholesale_tiers
       : (primaryState.has_wholesale && Array.isArray(primaryState.wholesale_tiers) ? primaryState.wholesale_tiers : []);
 
-    // 1. Kondisi B: Maksimum Order (Selain Tanpa Batas) Tercapai
+    // 1. Prioritas Error / Batas Wajib
     if (maxOrder !== Infinity && curQty >= maxOrder) {
-      return 'Pembelian telah mencapai batas maksimum!';
+      notices.push({ type: 'error', text: 'Pembelian telah mencapai batas maksimum!' });
     }
-
-    // 2. Kondisi Kelipatan Pesanan (jika Qty belum kelipatan yang ditentukan)
     if (stepMult > 1 && (curQty % stepMult !== 0)) {
       const nextValid = Math.ceil(curQty / stepMult) * stepMult;
       const examples = [nextValid, nextValid + stepMult, nextValid + (2 * stepMult), nextValid + (3 * stepMult)].join(',');
-      return `Jumlah pesanan wajib kelipatan ${stepMult} Pcs Mohon sesuaikan jumlah pesanan Cth: ${examples},Dst.`;
+      notices.push({ type: 'error', text: `Jumlah pesanan wajib kelipatan ${stepMult} Pcs. Mohon sesuaikan jumlah pesanan (Cth: ${examples}, dst).` });
     }
-
-    // 3. Kondisi A: Minimum Order (jika minOrder > 1 dan nilai qty saat ini berada di bawah minOrder)
     if (minOrder > 1 && curQty < minOrder) {
-      return `Produk ini Memiliki Minimum Jumlah Pembelian Sebesar ${minOrder}.<br>Mohon Penuhi Syarat Jumlah Minimum Sebelum Checkout`;
+      notices.push({ type: 'error', text: `Minimum pembelian produk ini ${minOrder} pcs. Mohon penuhi jumlah minimum sebelum checkout.` });
     }
 
-    // 4. Kondisi C & D: Harga Grosir Normal (1 Tingkat) & Bertingkat (Multi-Tier)
+    // 2. Info Ketentuan Max. Order (muncul hanya jika variasi sudah terpilih atau produk tanpa variasi)
+    if (isMaxOrderVisibleArg && maxOrderInfoArg && maxOrderInfoArg.displayText && maxOrderInfoArg.displayText.trim() !== '') {
+      notices.push({ type: 'info', text: escapeHtml(maxOrderInfoArg.displayText.trim()) });
+    }
+
+    // 3. Info Promo Harga Grosir
     if (primaryState.has_wholesale && Array.isArray(wholesaleTiers) && wholesaleTiers.length > 0) {
       const validTiers = wholesaleTiers
         .map(t => ({
@@ -10700,48 +10729,191 @@ const ProductForm = (() => {
         .sort((a, b) => a.min_qty - b.min_qty);
 
       if (validTiers.length > 0) {
-        // Cari tier berikutnya yang belum tercapai (tier pertama dengan min_qty > curQty)
         const nextTier = validTiers.find(t => curQty < t.min_qty);
         if (nextTier) {
-          return `Dapatkan Potongan Rp${Math.round(nextTier.discount).toLocaleString('id-ID')} untuk pesanan diatas ${nextTier.min_qty}.`;
+          notices.push({ type: 'promo', text: `Dapatkan Potongan Rp${Math.round(nextTier.discount).toLocaleString('id-ID')} untuk pesanan diatas ${nextTier.min_qty}.` });
         }
       }
     }
 
-    return null;
+    return notices;
   }
 
-  function renderShopeeDrawerOrderNoticeHtml(rule, curQty, accentColor) {
-    const notice = buildShopeeDrawerOrderNotice(rule, curQty);
+  // Backward-compat wrapper
+  function buildShopeeDrawerOrderNotice(rule, curQty) {
+    const notices = buildShopeeDrawerOrderNotices(rule, curQty, null, false);
+    return notices.length > 0 ? notices[0].text : null;
+  }
+
+  function renderDrawerNoticeDotsHtml(count, activeIdx, accentColor) {
+    if (count < 2) return '';
     const safeColor = accentColor || 'var(--color-primary)';
-    if (!notice) {
-      return `<div id="shopee-drawer-order-notice" class="p-3 pt-0 pb-1.5 flex items-center justify-between shrink-0 bg-white hidden"><div class="drawer-order-notice-content text-[11px] leading-tight font-normal line-clamp-2 max-h-[2.6em] overflow-hidden" style="color: ${safeColor};"></div></div>`;
-    }
     return `
-      <div id="shopee-drawer-order-notice" class="p-3 pt-0 pb-1.5 flex items-center justify-between shrink-0 bg-white">
-        <div class="drawer-order-notice-content text-[11px] leading-tight font-normal line-clamp-2 max-h-[2.6em] overflow-hidden" style="color: ${safeColor};">
-          ${notice}
-        </div>
+      <div class="drawer-notice-dots flex items-center gap-1 shrink-0 pl-1" aria-label="Indikator pesan">
+        ${Array.from({ length: count }).map((_, i) => `
+          <button type="button" class="btn-drawer-notice-dot w-1.5 h-1.5 rounded-full transition-all cursor-pointer border-0 p-0 ${i === activeIdx ? 'w-3 opacity-100' : 'opacity-35 hover:opacity-70'}" data-dot-idx="${i}" style="background-color: ${safeColor};" title="Pesan ${i + 1} dari ${count}"></button>
+        `).join('')}
       </div>
     `;
   }
 
-  function updateShopeeDrawerOrderNotice(rule, curQty, accentColor) {
+  function applyDrawerNoticeSlide(container, noticeObj, activeIdx, total, accentColor, animate = false) {
+    const contentEl = container.querySelector('.drawer-order-notice-content');
+    const dotsWrap = container.querySelector('.drawer-notice-dots-slot');
+    if (!contentEl) return;
+    const safeColor = accentColor || 'var(--color-primary)';
+    const textColor = (noticeObj && noticeObj.type === 'error') ? safeColor : (noticeObj && noticeObj.type === 'info' ? '#64748b' : safeColor);
+
+    const updateContent = () => {
+      contentEl.style.color = textColor;
+      contentEl.innerHTML = noticeObj ? noticeObj.text : '';
+      if (dotsWrap) {
+        dotsWrap.innerHTML = renderDrawerNoticeDotsHtml(total, activeIdx, safeColor);
+      }
+      contentEl.style.opacity = '1';
+    };
+
+    if (animate) {
+      contentEl.style.opacity = '0';
+      if (_drawerNoticeFadeTimer) clearTimeout(_drawerNoticeFadeTimer);
+      _drawerNoticeFadeTimer = setTimeout(updateContent, 180);
+    } else {
+      updateContent();
+    }
+  }
+
+  function startDrawerNoticeRotationIfNeeded(notices, accentColor) {
+    clearDrawerNoticeRotateTimer();
+    const sig = notices.map(n => `${n.type}:${n.text}`).join('||');
+    if (sig !== _drawerNoticeSignature) {
+      _drawerNoticeSignature = sig;
+      _drawerNoticeActiveIndex = 0;
+    } else if (_drawerNoticeActiveIndex >= notices.length) {
+      _drawerNoticeActiveIndex = 0;
+    }
+    _drawerNoticeListCache = notices;
+
+    const containers = document.querySelectorAll('#shopee-drawer-order-notice');
+    if (!containers.length || notices.length === 0) return;
+
+    containers.forEach(c => {
+      c.onclick = (e) => {
+        if (_drawerNoticeListCache.length < 2) return;
+        const dotBtn = e.target.closest('.btn-drawer-notice-dot');
+        if (dotBtn) {
+          e.stopPropagation();
+          const idx = parseInt(dotBtn.getAttribute('data-dot-idx'), 10);
+          if (!isNaN(idx) && idx >= 0 && idx < _drawerNoticeListCache.length) {
+            _drawerNoticeActiveIndex = idx;
+          }
+        } else {
+          _drawerNoticeActiveIndex = (_drawerNoticeActiveIndex + 1) % _drawerNoticeListCache.length;
+        }
+        document.querySelectorAll('#shopee-drawer-order-notice').forEach(el => {
+          applyDrawerNoticeSlide(el, _drawerNoticeListCache[_drawerNoticeActiveIndex], _drawerNoticeActiveIndex, _drawerNoticeListCache.length, accentColor, true);
+        });
+        restartTimer();
+      };
+    });
+
+    const restartTimer = () => {
+      if (_drawerNoticeRotateTimer) clearInterval(_drawerNoticeRotateTimer);
+      if (_drawerNoticeListCache.length < 2 || !previewTestState.isDrawerOpen) return;
+      _drawerNoticeRotateTimer = setInterval(() => {
+        if (!previewTestState.isDrawerOpen || !document.querySelector('#shopee-drawer-order-notice')) {
+          clearDrawerNoticeRotateTimer();
+          return;
+        }
+        _drawerNoticeActiveIndex = (_drawerNoticeActiveIndex + 1) % _drawerNoticeListCache.length;
+        document.querySelectorAll('#shopee-drawer-order-notice').forEach(el => {
+          applyDrawerNoticeSlide(el, _drawerNoticeListCache[_drawerNoticeActiveIndex], _drawerNoticeActiveIndex, _drawerNoticeListCache.length, accentColor, true);
+        });
+      }, 3500);
+    };
+
+    restartTimer();
+  }
+
+  function renderShopeeDrawerOrderNoticeHtml(rule, curQty, accentColor, maxOrderInfoArg = null, isMaxOrderVisibleArg = false) {
+    const notices = buildShopeeDrawerOrderNotices(rule, curQty, maxOrderInfoArg, isMaxOrderVisibleArg);
+    const safeColor = accentColor || 'var(--color-primary)';
+    if (!notices.length) {
+      return `<div id="shopee-drawer-order-notice" class="px-3 pb-1.5 pt-0 flex items-center justify-between gap-2 shrink-0 bg-white hidden"><div id="drawer-max-order-text" class="drawer-order-notice-content flex-1 min-w-0 text-[11px] leading-tight font-normal line-clamp-2 transition-opacity duration-200" style="color: ${safeColor}; opacity: 1;"></div><div class="drawer-notice-dots-slot shrink-0"></div></div>`;
+    }
+    const sig = notices.map(n => `${n.type}:${n.text}`).join('||');
+    if (sig !== _drawerNoticeSignature) {
+      _drawerNoticeSignature = sig;
+      _drawerNoticeActiveIndex = 0;
+    } else if (_drawerNoticeActiveIndex >= notices.length) {
+      _drawerNoticeActiveIndex = 0;
+    }
+    _drawerNoticeListCache = notices;
+    const current = notices[_drawerNoticeActiveIndex] || notices[0];
+    const textColor = current.type === 'info' ? '#64748b' : safeColor;
+    const isMulti = notices.length >= 2;
+    return `
+      <div id="shopee-drawer-order-notice" class="px-3 pb-1.5 pt-0 flex items-center justify-between gap-2 shrink-0 bg-white ${isMulti ? 'min-h-[2.6em] h-[2.6em] cursor-pointer select-none' : ''}" title="${isMulti ? 'Klik untuk melihat info berikutnya' : ''}">
+        <div id="drawer-max-order-text" class="drawer-order-notice-content flex-1 min-w-0 text-[11px] leading-tight font-normal line-clamp-2 transition-opacity duration-200" style="color: ${textColor}; opacity: 1;">
+          ${current.text}
+        </div>
+        <div class="drawer-notice-dots-slot shrink-0">${renderDrawerNoticeDotsHtml(notices.length, _drawerNoticeActiveIndex, safeColor)}</div>
+      </div>
+    `;
+  }
+
+  function updateShopeeDrawerOrderNotice(rule, curQty, accentColor, maxOrderInfoArg = null, isMaxOrderVisibleArg = null) {
     const noticeContainers = document.querySelectorAll('#shopee-drawer-order-notice');
     if (!noticeContainers.length) return;
-    const notice = buildShopeeDrawerOrderNotice(rule, curQty);
+
+    let effectiveMaxInfo = maxOrderInfoArg;
+    let effectiveMaxVisible = isMaxOrderVisibleArg;
+    if (effectiveMaxInfo === null || effectiveMaxVisible === null) {
+      const validMats = (materialsState || []).filter(m => m && m.name && m.name.trim() !== '');
+      const hasVariations = Boolean(primaryState.has_variants && validMats.length > 0);
+      const isAllSelected = hasVariations ? checkAllVariationsSelected() : true;
+      effectiveMaxInfo = resolveProductMaxOrderInfo(primaryState, {
+        tier1: previewTestState.selectedTier1Id,
+        tier2: previewTestState.selectedTier2Id,
+        tier3: previewTestState.selectedTier3Id,
+        tier4: previewTestState.selectedTier4Id
+      }, { requireSelection: hasVariations && !isAllSelected });
+      effectiveMaxVisible = Boolean(
+        (!hasVariations || isAllSelected) &&
+        effectiveMaxInfo &&
+        effectiveMaxInfo.status !== 'unlimited' &&
+        effectiveMaxInfo.status !== 'configuration_invalid' &&
+        effectiveMaxInfo.status !== 'selection_required' &&
+        effectiveMaxInfo.displayText &&
+        effectiveMaxInfo.displayText.trim() !== ''
+      );
+    }
+
+    const notices = buildShopeeDrawerOrderNotices(rule, curQty, effectiveMaxInfo, effectiveMaxVisible);
     const safeColor = accentColor || 'var(--color-primary)';
+
     noticeContainers.forEach(container => {
-      const contentEl = container.querySelector('.drawer-order-notice-content') || container;
-      if (notice) {
-        contentEl.style.color = safeColor;
-        contentEl.innerHTML = notice;
+      if (notices.length > 0) {
+        const isMulti = notices.length >= 2;
         container.classList.remove('hidden');
+        container.classList.toggle('min-h-[2.6em]', isMulti);
+        container.classList.toggle('h-[2.6em]', isMulti);
+        container.classList.toggle('cursor-pointer', isMulti);
+        container.classList.toggle('select-none', isMulti);
+        container.setAttribute('title', isMulti ? 'Klik untuk melihat info berikutnya' : '');
+        const sig = notices.map(n => `${n.type}:${n.text}`).join('||');
+        const idx = (sig === _drawerNoticeSignature && _drawerNoticeActiveIndex < notices.length) ? _drawerNoticeActiveIndex : 0;
+        applyDrawerNoticeSlide(container, notices[idx], idx, notices.length, safeColor, false);
       } else {
-        contentEl.innerHTML = '';
+        const contentEl = container.querySelector('.drawer-order-notice-content');
+        const dotsWrap = container.querySelector('.drawer-notice-dots-slot');
+        if (contentEl) contentEl.innerHTML = '';
+        if (dotsWrap) dotsWrap.innerHTML = '';
         container.classList.add('hidden');
+        container.classList.remove('min-h-[2.6em]', 'h-[2.6em]', 'cursor-pointer', 'select-none');
       }
     });
+
+    startDrawerNoticeRotationIfNeeded(notices, safeColor);
   }
 
   function renderDrawerFooterActionsHtml(actionType, isSubmitDisabled, isStockOutBlocked, accentColor) {
@@ -11230,11 +11402,13 @@ const ProductForm = (() => {
       tier2: previewTestState.selectedTier2Id,
       tier3: previewTestState.selectedTier3Id,
       tier4: previewTestState.selectedTier4Id
-    });
+    }, { requireSelection: hasVariations && !isAllVariationsSelected });
     const isMaxOrderVisible = Boolean(
+      (!hasVariations || isAllVariationsSelected) &&
       maxOrderInfo &&
       maxOrderInfo.status !== 'unlimited' &&
       maxOrderInfo.status !== 'configuration_invalid' &&
+      maxOrderInfo.status !== 'selection_required' &&
       maxOrderInfo.displayText &&
       maxOrderInfo.displayText.trim() !== ''
     );
@@ -11277,18 +11451,16 @@ const ProductForm = (() => {
         <div class="text-xs font-normal text-slate-600 mb-1.5">${escapeHtml(dimLabel)}</div>
         ${dimSuggestionsHtml}
         <div class="flex items-center gap-2">
-          <div class="dim-input-box drawer-dim-input-box flex-1 min-w-0 flex items-stretch rounded-lg border border-slate-300 bg-white overflow-hidden focus-within:border-[var(--mini-pdp-accent-color,#059669)] focus-within:ring-1 focus-within:ring-[var(--mini-pdp-accent-color,#059669)] transition">
+          <div class="dim-input-box drawer-dim-input-box flex-1 min-w-0 flex items-stretch rounded-lg border border-slate-300 bg-white overflow-hidden transition">
             <div class="relative flex-1 min-w-0 bg-transparent">
-              <input type="number" step="any" min="0.01" id="input-shopee-dim-p" placeholder=" " value="${escapeHtml(dimLengthVal)}" class="peer input-shopee-dim-p w-full h-10 pt-4 pb-1 px-2.5 text-xs font-semibold text-slate-800 bg-transparent border-0 outline-none shadow-none appearance-none" />
-              <label for="input-shopee-dim-p" class="pointer-events-none absolute left-2.5 top-1 text-[10px] font-medium text-slate-400 transition-all peer-placeholder-shown:top-1/2 peer-placeholder-shown:-translate-y-1/2 peer-placeholder-shown:text-xs peer-placeholder-shown:font-normal peer-focus:top-1 peer-focus:translate-y-0 peer-focus:text-[10px] peer-focus:font-medium">Panjang</label>
+              <input type="number" step="any" min="0.01" id="input-shopee-dim-p" placeholder="Panjang" value="${escapeHtml(dimLengthVal)}" class="input-shopee-dim-p w-full h-9 py-2 px-2.5 text-xs font-semibold text-slate-800 placeholder:font-normal placeholder:text-slate-400 bg-transparent border-0 outline-none shadow-none appearance-none" />
             </div>
             <span class="border-l border-slate-200 bg-slate-100 px-2.5 flex items-center justify-center text-xs font-semibold text-slate-600 shrink-0 select-none">${displayUnit}</span>
           </div>
           <span class="text-slate-400 font-semibold shrink-0">×</span>
-          <div class="dim-input-box drawer-dim-input-box flex-1 min-w-0 flex items-stretch rounded-lg border border-slate-300 bg-white overflow-hidden focus-within:border-[var(--mini-pdp-accent-color,#059669)] focus-within:ring-1 focus-within:ring-[var(--mini-pdp-accent-color,#059669)] transition">
+          <div class="dim-input-box drawer-dim-input-box flex-1 min-w-0 flex items-stretch rounded-lg border border-slate-300 bg-white overflow-hidden transition">
             <div class="relative flex-1 min-w-0 bg-transparent">
-              <input type="number" step="any" min="0.01" id="input-shopee-dim-l" placeholder=" " value="${escapeHtml(dimWidthVal)}" class="peer input-shopee-dim-l w-full h-10 pt-4 pb-1 px-2.5 text-xs font-semibold text-slate-800 bg-transparent border-0 outline-none shadow-none appearance-none" />
-              <label for="input-shopee-dim-l" class="pointer-events-none absolute left-2.5 top-1 text-[10px] font-medium text-slate-400 transition-all peer-placeholder-shown:top-1/2 peer-placeholder-shown:-translate-y-1/2 peer-placeholder-shown:text-xs peer-placeholder-shown:font-normal peer-focus:top-1 peer-focus:translate-y-0 peer-focus:text-[10px] peer-focus:font-medium">Lebar</label>
+              <input type="number" step="any" min="0.01" id="input-shopee-dim-l" placeholder="Lebar" value="${escapeHtml(dimWidthVal)}" class="input-shopee-dim-l w-full h-9 py-2 px-2.5 text-xs font-semibold text-slate-800 placeholder:font-normal placeholder:text-slate-400 bg-transparent border-0 outline-none shadow-none appearance-none" />
             </div>
             <span class="border-l border-slate-200 bg-slate-100 px-2.5 flex items-center justify-center text-xs font-semibold text-slate-600 shrink-0 select-none">${displayUnit}</span>
           </div>
@@ -11491,7 +11663,7 @@ const ProductForm = (() => {
     const accentColor = activeCardColors.btnColor;
     const drawerPriceColor = activeCardColors.priceColor;
 
-    const orderNoticeHtml = renderShopeeDrawerOrderNoticeHtml(rule, curQty, accentColor);
+    const orderNoticeHtml = renderShopeeDrawerOrderNoticeHtml(rule, curQty, accentColor, maxOrderInfo, isMaxOrderVisible);
 
     const noneItem = validExtras.find(ex => ex.is_default_none);
     const noneId = noneItem?.id;
@@ -11643,14 +11815,6 @@ const ProductForm = (() => {
             <div id="drawer-selected-options-descriptions" class="hidden"></div>
           `}
 
-          <!-- Maksimal Pembelian -->
-          <div id="drawer-max-order-section" class="px-3 py-2 border-t border-slate-100 bg-white shrink-0 ${isMaxOrderVisible ? '' : 'hidden'}">
-            <div class="text-[11px] font-semibold text-slate-500 mb-0.5">Maksimal Pembelian</div>
-            <div id="drawer-max-order-text" class="text-xs text-slate-700 leading-snug font-normal">
-              ${escapeHtml(isMaxOrderVisible ? maxOrderInfo.displayText : '')}
-            </div>
-          </div>
-
           <div class="p-3 flex items-center justify-between shrink-0 bg-white">
             <span class="text-xs font-bold text-slate-700">Jumlah Pesanan</span>
             <div class="drawer-qty-stepper inline-flex items-center rounded-none border-0 overflow-hidden bg-slate-100 shadow-none">
@@ -11792,14 +11956,6 @@ const ProductForm = (() => {
             </div>
           </div>
 
-          <!-- Maksimal Pembelian -->
-          <div id="drawer-max-order-section" class="px-3 py-2 border-t border-slate-100 bg-white shrink-0 ${isMaxOrderVisible ? '' : 'hidden'}">
-            <div class="text-[11px] font-semibold text-slate-500 mb-0.5">Maksimal Pembelian</div>
-            <div id="drawer-max-order-text" class="text-xs text-slate-700 leading-snug font-normal">
-              ${escapeHtml(isMaxOrderVisible ? maxOrderInfo.displayText : '')}
-            </div>
-          </div>
-
           <div class="p-3 pt-2 border-t border-slate-100 flex items-center justify-between shrink-0 bg-white">
             <span class="text-xs font-bold text-slate-700">Jumlah Pesanan</span>
             <div class="drawer-qty-stepper inline-flex items-center rounded-none border-0 overflow-hidden bg-slate-100 shadow-none">
@@ -11824,6 +11980,7 @@ const ProductForm = (() => {
   function closeShopeeCheckoutDrawer() {
     previewTestState.isDrawerOpen = false;
     previewTestState._isDrawerOpeningStart = false;
+    clearDrawerNoticeRotateTimer();
     if (shopeeDrawerCloseTimer) {
       clearTimeout(shopeeDrawerCloseTimer);
       shopeeDrawerCloseTimer = null;
@@ -12318,6 +12475,7 @@ const ProductForm = (() => {
     previewTestState._isDrawerOpeningStart = !isAlreadyOpen;
     updateProductCardLivePreview();
     previewTestState._isDrawerOpeningStart = false;
+    startDrawerNoticeRotationIfNeeded(_drawerNoticeListCache, resolveActiveCardColors().btnColor);
 
     if (!isAlreadyOpen) {
       document.querySelectorAll('.mini-pdp-drawer-root').forEach(root => {
@@ -12381,11 +12539,13 @@ const ProductForm = (() => {
       tier2: previewTestState.selectedTier2Id,
       tier3: previewTestState.selectedTier3Id,
       tier4: previewTestState.selectedTier4Id
-    });
+    }, { requireSelection: hasVariations && !isAllVariationsSelected });
     const isMaxOrderVisible = Boolean(
+      (!hasVariations || isAllVariationsSelected) &&
       maxOrderInfo &&
       maxOrderInfo.status !== 'unlimited' &&
       maxOrderInfo.status !== 'configuration_invalid' &&
+      maxOrderInfo.status !== 'selection_required' &&
       maxOrderInfo.displayText &&
       maxOrderInfo.displayText.trim() !== ''
     );
@@ -12629,11 +12789,10 @@ const ProductForm = (() => {
       }
     });
 
-    updateShopeeDrawerOrderNotice(rule, curQty, accentColor);
+    updateShopeeDrawerOrderNotice(rule, curQty, accentColor, maxOrderInfo, isMaxOrderVisible);
     updateShopeeDrawerSubmitButtonState(rule, curQty, accentColor);
 
     updateDrawerSelectedOptionsDescriptions();
-    updateDrawerMaxOrderDisplay();
   }
 
   function bindMiniPdpInteractiveEvents() {
@@ -21454,7 +21613,7 @@ const ProductForm = (() => {
         const t1Label = getVariationLabel('tier1', 'Variasi 1');
         choices.push({
           id: 'tier1',
-          label: `Variasi 1: ${t1Label}`
+          label: t1Label
         });
       }
 
@@ -21464,7 +21623,7 @@ const ProductForm = (() => {
         const t2Label = getVariationLabel('main', 'Variasi 2');
         choices.push({
           id: 'main',
-          label: `Variasi 2: ${t2Label}`
+          label: t2Label
         });
       }
 
@@ -21474,7 +21633,7 @@ const ProductForm = (() => {
         const t3Label = getVariationLabel('extra_1', 'Variasi 3');
         choices.push({
           id: 'extra_1',
-          label: `Variasi 3: ${t3Label}`
+          label: t3Label
         });
       }
 
@@ -21484,7 +21643,7 @@ const ProductForm = (() => {
         const t4Label = getVariationLabel('extra_2', 'Variasi 4');
         choices.push({
           id: 'extra_2',
-          label: `Variasi 4: ${t4Label}`
+          label: t4Label
         });
       }
     }
@@ -21604,11 +21763,11 @@ const ProductForm = (() => {
   }
 
   function getTierDisplayName(tierKey) {
-    if (tierKey === 'tier1') return `Variasi 1: ${getVariationLabel('tier1', 'Variasi 1')}`;
-    if (tierKey === 'main') return `Variasi 2: ${getVariationLabel('main', 'Variasi 2')}`;
-    if (tierKey === 'extra_1') return `Variasi 3: ${getVariationLabel('extra_1', 'Variasi 3')}`;
-    if (tierKey === 'extra_2') return `Variasi 4: ${getVariationLabel('extra_2', 'Variasi 4')}`;
-    if (tierKey === 'extra_3') return `Layanan Extras: ${getVariationLabel('extra_3', 'Layanan Extras')}`;
+    if (tierKey === 'tier1') return getVariationLabel('tier1', 'Variasi 1');
+    if (tierKey === 'main') return getVariationLabel('main', 'Variasi 2');
+    if (tierKey === 'extra_1') return getVariationLabel('extra_1', 'Variasi 3');
+    if (tierKey === 'extra_2') return getVariationLabel('extra_2', 'Variasi 4');
+    if (tierKey === 'extra_3') return getVariationLabel('extra_3', 'Layanan Extras');
     return tierKey;
   }
 
@@ -26024,6 +26183,9 @@ const ProductForm = (() => {
     modal.classList.add('hidden');
   }
 
+  // Referensi module-scope agar saveMaxOrderModal() dapat me-refresh tabel matriks variasi
+  let _refreshCombinationMatrixTableRef = null;
+
   function saveMaxOrderModal() {
     if (currentModalContext === 'variant_per_order') {
       const qtyInp = document.getElementById('modal-input-variant-per-order-qty');
@@ -26042,8 +26204,8 @@ const ProductForm = (() => {
         primaryState.max_order_type = 'per_order';
       }
       closeMaxOrderModal(false);
-      if (typeof refreshCombinationMatrixTable === 'function') {
-        refreshCombinationMatrixTable();
+      if (typeof _refreshCombinationMatrixTableRef === 'function') {
+        _refreshCombinationMatrixTableRef();
       }
       updateProductCardLivePreview();
       return;
@@ -26099,8 +26261,8 @@ const ProductForm = (() => {
       });
 
       closeMaxOrderModal(false);
-      if (typeof refreshCombinationMatrixTable === 'function') {
-        refreshCombinationMatrixTable();
+      if (typeof _refreshCombinationMatrixTableRef === 'function') {
+        _refreshCombinationMatrixTableRef();
       }
       updateProductCardLivePreview();
       return;
@@ -26203,8 +26365,8 @@ const ProductForm = (() => {
       });
     }
 
-    if (typeof refreshCombinationMatrixTable === 'function') {
-      refreshCombinationMatrixTable();
+    if (typeof _refreshCombinationMatrixTableRef === 'function') {
+      _refreshCombinationMatrixTableRef();
     }
 
     const sumEl = document.getElementById('max-order-summary-text');
@@ -26291,9 +26453,6 @@ const ProductForm = (() => {
         if (mode === 'unlimited') {
           mat.max_order = null;
           mat.is_unlimited_max_order = true;
-          if (primaryState.max_order_type === 'per_period') {
-            primaryState.max_order_type = 'per_order';
-          }
           const lbl = triggerBtn.querySelector('.combo-max-order-label');
           if (lbl) lbl.textContent = 'Tanpa Batas';
           updateProductCardLivePreview();
@@ -32979,6 +33138,8 @@ PANDUAN & KETENTUAN PEMESANAN:
           autoScrollVariationTableToRight();
         }, 250);
       };
+
+      _refreshCombinationMatrixTableRef = refreshCombinationMatrixTable;
 
       function refreshCombinationMatrixTable(options = {}) {
         const section = document.getElementById('combination-matrix-section');

@@ -109,19 +109,15 @@ const AdminApp = (() => {
         icon.classList.toggle('bi-fullscreen-exit', isFs);
         icon.classList.toggle('bi-arrows-fullscreen', !isFs);
       }
-      btn.setAttribute('title', isFs ? 'Geser dari tepi atas untuk keluar dari layar penuh.' : 'Layar Penuh');
-      btn.setAttribute('aria-label', isFs ? 'Geser dari tepi atas untuk keluar dari layar penuh.' : 'Toggle Layar Penuh');
+      btn.setAttribute('title', isFs ? 'Keluar Layar Penuh' : 'Layar Penuh');
+      btn.setAttribute('aria-label', isFs ? 'Keluar Layar Penuh' : 'Toggle Layar Penuh');
 
       if (isFs) {
         btn.classList.add('hidden');
-        if (!wasFullscreen && typeof showToast === 'function') {
-          showToast('Geser dari tepi atas untuk keluar dari layar penuh.', 'info');
-        }
       } else {
         btn.classList.remove('hidden');
         syncScrollVisibility();
       }
-      wasFullscreen = isFs;
     };
 
     btn.addEventListener('click', (e) => {
