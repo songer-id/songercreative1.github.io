@@ -3,7 +3,7 @@
 
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
@@ -11,8 +11,10 @@
   <meta name="description"
     content="Panel Seller Center & Mesin POS Kasir Offline, Kalkulator Harga, Manajemen Produk, Kategori, Promo, dan Cetak Struk Thermal 58mm/80mm.">
 
-  <!-- Dynamic Favicon -->
+  <!-- Dynamic Favicon & PWA Standalone Manifest -->
   <link rel="icon" type="image/png" id="app-favicon" href="assets/images/songer-logo.png">
+  <meta name="theme-color" content="#33b589">
+  <link rel="manifest" href="./manifest.json">
 
   <!-- Google Fonts: Inter & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -55,11 +57,11 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
 
   <!-- Custom Stylesheet (Dedicated Admin & POS Stylesheet) -->
-  <link rel="stylesheet" href="css/admin.css?v=202612192008">
-  <link rel="stylesheet" href="css/theme-editor.css?v=202612192008">
+  <link rel="stylesheet" href="css/admin.css?v=202612201127">
+  <link rel="stylesheet" href="css/theme-editor.css?v=202612201127">
 </head>
 
-<body class="bg-slate-50 text-slate-800 font-sans antialiased h-screen overflow-hidden">
+<body class="bg-slate-50 text-slate-800 font-sans antialiased h-screen mobile-dvh-shell overflow-hidden">
 
   <!-- ========================================================================
        1. LOGIN OVERLAY (DINONAKTIFKAN SEMENTARA - AUTO LOGIN)
@@ -146,11 +148,11 @@
   <!-- ========================================================================
        ADMIN LAYOUT SHELL (FULL-HEIGHT SIDEBAR DARI ATAS KE BAWAH)
        ======================================================================== -->
-  <div class="flex h-screen w-screen overflow-hidden bg-[#f8fafc]">
+  <div class="flex h-screen mobile-dvh-shell w-screen overflow-hidden bg-[#f8fafc]">
 
     <!-- 1. SIDEBAR PUTIH BERSIH DOKANI-STYLE (FULL HEIGHT) -->
     <aside id="admin-main-sidebar"
-      class="admin-sidebar-hover-expand h-screen shrink-0 bg-white border-r border-slate-200/90 flex flex-col justify-between z-[70] fixed inset-y-0 left-0 transform -translate-x-full lg:static lg:translate-x-0 lg:relative shadow-2xl lg:shadow-none select-none overflow-x-hidden">
+      class="admin-sidebar-hover-expand h-screen mobile-dvh-shell shrink-0 bg-white border-r border-slate-200/90 flex flex-col justify-between z-[70] fixed inset-y-0 left-0 transform -translate-x-full lg:static lg:translate-x-0 lg:relative shadow-2xl lg:shadow-none select-none overflow-x-hidden">
 
       <!-- Expanded Sidebar Header (Logo Songer Creative + Close X Button) -->
       <div class="sidebar-header-expanded h-16 shrink-0 p-3.5 border-b border-slate-200 flex items-center justify-between">
@@ -376,7 +378,7 @@
     </aside>
 
     <!-- 2. AREA KANAN (TOPBAR DI ATAS + KONTEN DI BAWAH) -->
-    <div class="flex-1 flex flex-col h-screen min-w-0 overflow-hidden">
+    <div class="flex-1 flex flex-col h-screen mobile-dvh-shell min-w-0 overflow-hidden">
       <!-- TOPBAR HEADER -->
       <header id="admin-main-topbar"
         class="h-16 shrink-0 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between z-40">
@@ -813,21 +815,28 @@
   <div id="toast-container" class="fixed top-6 right-6 z-50 flex flex-col gap-2 pointer-events-none max-w-sm w-full">
   </div>
 
+  <!-- FAB Toggle Fullscreen (Khusus Mobile) -->
+  <button type="button" id="btn-mobile-fullscreen-toggle"
+    aria-label="Toggle Layar Penuh" title="Layar Penuh"
+    class="md:hidden fixed right-3 bottom-20 z-50 w-10 h-10 rounded-full bg-slate-900/80 hover:bg-slate-900 text-white shadow-lg flex items-center justify-center backdrop-blur-sm transition active:scale-95 cursor-pointer">
+    <i id="icon-mobile-fullscreen-toggle" class="bi bi-arrows-fullscreen text-sm"></i>
+  </button>
+
   <!-- ========================================================================
        APPLICATION SCRIPTS (IN STRICT ORDER)
        ======================================================================== -->
-  <script src="js/utils.js?v=202612192008"></script>
-  <script src="src/lib/invoice/invoice-generator.js?v=202612192008"></script>
-  <script src="js/db.js?v=202612192008"></script>
-  <script src="js/pricing-calculator.js?v=202612192008"></script>
-  <script src="js/category-manager.js?v=202612192008"></script>
-  <script src="js/promo-manager.js?v=202612192008"></script>
-  <script src="js/review-manager.js?v=202612192008"></script>
-  <script src="js/variation-engine.js?v=202612192008"></script>
-  <script src="js/product-form.js?v=202612192008"></script>
-  <script src="js/product-list.js?v=202612192008"></script>
-  <script src="js/customer-manager.js?v=202612192008"></script>
-  <script src="js/admin-app.js?v=202612192008"></script>
+  <script src="js/utils.js?v=202612201127"></script>
+  <script src="src/lib/invoice/invoice-generator.js?v=202612201127"></script>
+  <script src="js/db.js?v=202612201127"></script>
+  <script src="js/pricing-calculator.js?v=202612201127"></script>
+  <script src="js/category-manager.js?v=202612201127"></script>
+  <script src="js/promo-manager.js?v=202612201127"></script>
+  <script src="js/review-manager.js?v=202612201127"></script>
+  <script src="js/variation-engine.js?v=202612201127"></script>
+  <script src="js/product-form.js?v=202612201127"></script>
+  <script src="js/product-list.js?v=202612201127"></script>
+  <script src="js/customer-manager.js?v=202612201127"></script>
+  <script src="js/admin-app.js?v=202612201127"></script>
 
 </body>
 

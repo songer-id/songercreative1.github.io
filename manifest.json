@@ -1,0 +1,20 @@
+{
+  "name": "Songer Creative",
+  "short_name": "Songer POS",
+  "start_url": "./admin.html",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#33b589",
+  "icons": [
+    {
+      "src": "./assets/images/songer-logo.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "./assets/images/songer-logo.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

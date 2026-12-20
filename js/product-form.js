@@ -3895,7 +3895,7 @@ const ProductForm = (() => {
     }
 
     container.innerHTML = `
-      <div class="w-full max-w-none space-y-0 pb-24 sm:pb-12" id="product-form-wrapper" data-step="${currentStep}">
+      <div class="w-full max-w-none space-y-0 pb-36 sm:pb-12" id="product-form-wrapper" data-step="${currentStep}" style="-webkit-overflow-scrolling: touch;">
 
         <!-- FORM MAIN CONTAINER WITH RIGHT PADDING WHEN PREVIEW SIDEBAR IS OPEN -->
         <div class="w-full relative">
@@ -4497,7 +4497,7 @@ const ProductForm = (() => {
               </div>
 
               <!-- TOMBOL AKSI BAWAH STEP 1 -->
-              <div id="step1-footer-actions" class="step1-footer-actions product-form-footer-actions bg-white rounded-lg border-0 shadow-none p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
+              <div id="step1-footer-actions" class="step1-footer-actions product-form-footer-actions bg-white rounded-lg border-0 shadow-none p-3.5 sm:p-4 flex flex-col sm:flex-row flex-wrap sm:items-center sm:justify-between gap-2 sm:gap-3" style="padding-bottom: max(1rem, env(safe-area-inset-bottom));">
                 <button type="button" id="btn-step-1-cancel" class="w-full sm:w-auto justify-center px-5 py-2.5 border-0 rounded-md text-xs font-semibold hover:bg-slate-50 transition cursor-pointer flex items-center gap-1.5" style="background-color: #ffffff; color: var(--color-primary);">
                   <i class="bi bi-x-lg"></i>
                   <span>Batal</span>
@@ -21152,7 +21152,7 @@ const ProductForm = (() => {
         `}
 
         <!-- TOMBOL AKSI BAWAH STEP 2: KEMBALI, SIMPAN DRAF, SIMPAN PRODUK -->
-        <div id="step2-footer-actions" class="product-form-footer-actions step2-footer-actions bg-white rounded-lg border-0 shadow-none py-2.5 px-3 sm:p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
+        <div id="step2-footer-actions" class="product-form-footer-actions step2-footer-actions bg-white rounded-lg border-0 shadow-none py-2.5 px-3 sm:p-4 flex flex-col sm:flex-row flex-wrap sm:items-center sm:justify-between gap-2 sm:gap-3" style="padding-bottom: max(1rem, env(safe-area-inset-bottom));">
           <button type="button" id="btn-step-2-prev" class="w-full sm:w-auto justify-center px-5 py-2.5 border-0 rounded-md text-xs font-semibold hover:bg-slate-50 transition flex items-center gap-2 cursor-pointer" style="background-color: #ffffff; color: var(--color-primary);">
             <i class="bi bi-arrow-left"></i>
             <span>${formMode === 'edit' ? 'Batal / Kembali ke Daftar' : 'Kembali'}</span>

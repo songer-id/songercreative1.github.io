@@ -5002,3 +5002,33 @@ body.is-editor-typing #btn-fab-live-preview {
     justify-content: center !important;
   }
 }
+
+/* ==========================================================================
+   MOBILE VIEWPORT 100dvh, TOUCH SCROLL, & SAFE-AREA FOOTER (ISOLATED BLOCK)
+   ========================================================================== */
+#admin-main-viewport,
+#product-form-wrapper {
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 767.98px) {
+  .mobile-dvh-shell {
+    height: 100vh !important;
+    height: 100dvh !important;
+  }
+
+  #step1-footer-actions,
+  #step2-footer-actions,
+  .product-form-footer-actions {
+    flex-wrap: wrap !important;
+    gap: 0.5rem !important;
+    padding-bottom: max(1rem, env(safe-area-inset-bottom)) !important;
+  }
+}
+
+@media (max-width: 639.98px) {
+  #product-form-wrapper {
+    padding-bottom: 9rem !important; /* pb-36 agar tombol bawah bebas dari toolbar Chrome */
+    -webkit-overflow-scrolling: touch;
+  }
+}

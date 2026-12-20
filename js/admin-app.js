@@ -70,7 +70,51 @@ const AdminApp = (() => {
     syncHeaderAndTheme();
     bindLoginEvents();
     bindEvents();
+    bindMobileFullscreenToggle();
     navigate(initialView);
+  }
+
+  function bindMobileFullscreenToggle() {
+    const btn = document.getElementById('btn-mobile-fullscreen-toggle');
+    if (!btn || btn.dataset.fsBound === 'true') return;
+    btn.dataset.fsBound = 'true';
+    const icon = document.getElementById('icon-mobile-fullscreen-toggle') || btn.querySelector('i');
+
+    const syncIcon = () => {
+      if (!icon) return;
+      const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+      icon.classList.toggle('bi-fullscreen-exit', isFs);
+      icon.classList.toggle('bi-arrows-fullscreen', !isFs);
+      btn.setAttribute('title', isFs ? 'Keluar Layar Penuh' : 'Layar Penuh');
+      btn.setAttribute('aria-label', isFs ? 'Keluar Layar Penuh' : 'Toggle Layar Penuh');
+    };
+
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      try {
+        const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+        if (!isFs) {
+          const req = document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen;
+          if (typeof req === 'function') {
+            const res = req.call(document.documentElement);
+            if (res && typeof res.catch === 'function') res.catch(() => {});
+          }
+        } else {
+          const exit = document.exitFullscreen || document.webkitExitFullscreen;
+          if (typeof exit === 'function') {
+            const res = exit.call(document);
+            if (res && typeof res.catch === 'function') res.catch(() => {});
+          }
+        }
+      } catch (err) {
+        // Abaikan jika browser menolak mode fullscreen
+      }
+      setTimeout(syncIcon, 50);
+    });
+
+    document.addEventListener('fullscreenchange', syncIcon);
+    document.addEventListener('webkitfullscreenchange', syncIcon);
+    syncIcon();
   }
 
   function showLoginScreen() {
