@@ -5033,11 +5033,12 @@ body.is-editor-typing #btn-fab-live-preview {
   }
 }
 
-/* Sejajarkan #btn-mobile-fullscreen-toggle horizontal di kiri #btn-fab-live-preview (tanpa mengubah FAB Pratinjau) */
+/* Sejajarkan #btn-mobile-fullscreen-toggle horizontal di kanan #btn-fab-live-preview (tanpa mengubah FAB Pratinjau) */
 @media (max-width: 1023.98px) {
   #btn-mobile-fullscreen-toggle {
     bottom: 1rem !important;
     right: 0.75rem !important;
+    left: auto !important;
     height: 2.125rem !important; /* 34px sejajar tinggi FAB Pratinjau */
     width: 2.25rem !important;   /* 36px proporsional */
     border-radius: 0.5rem !important; /* rounded-lg sama dengan FAB Pratinjau */
@@ -5045,6 +5046,17 @@ body.is-editor-typing #btn-fab-live-preview {
   }
 
   body:has(#view-product-form:not(.hidden) #btn-fab-live-preview) #btn-mobile-fullscreen-toggle {
-    right: calc(50% + 60px) !important; /* ~10px gap di sebelah kiri FAB Pratinjau yang terpusat */
+    left: calc(50% + 60px) !important; /* ~10px gap di sebelah kanan FAB Pratinjau yang terpusat */
+    right: auto !important;
+  }
+
+  body:has(#editor-prod-desc:focus) #btn-mobile-fullscreen-toggle,
+  body:has(.rich-text-editor-container:focus-within) #btn-mobile-fullscreen-toggle,
+  body.is-editor-typing #btn-mobile-fullscreen-toggle {
+    opacity: 0 !important;
+    pointer-events: none !important;
+    visibility: hidden !important;
+    transform: translateY(12px) !important;
+    transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s ease !important;
   }
 }

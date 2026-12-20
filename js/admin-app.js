@@ -79,21 +79,55 @@ const AdminApp = (() => {
     if (!btn || btn.dataset.fsBound === 'true') return;
     btn.dataset.fsBound = 'true';
     const icon = document.getElementById('icon-mobile-fullscreen-toggle') || btn.querySelector('i');
+    let wasFullscreen = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
 
-    const syncIcon = () => {
-      if (!icon) return;
-      const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
-      icon.classList.toggle('bi-fullscreen-exit', isFs);
-      icon.classList.toggle('bi-arrows-fullscreen', !isFs);
-      btn.setAttribute('title', isFs ? 'Keluar Layar Penuh' : 'Layar Penuh');
-      btn.setAttribute('aria-label', isFs ? 'Keluar Layar Penuh' : 'Toggle Layar Penuh');
+    const isFullscreenActive = () => Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+
+    const syncScrollVisibility = () => {
+      if (isFullscreenActive()) {
+        btn.classList.add('hidden');
+        return;
+      }
+      btn.classList.remove('hidden');
+
+      const vp = document.getElementById('admin-main-viewport') || document.documentElement;
+      const distFromBottom = vp.scrollHeight - vp.scrollTop - vp.clientHeight;
+      const fab = document.getElementById('btn-fab-live-preview');
+      const isFabHiddenByScroll = Boolean(fab && fab.classList.contains('opacity-0'));
+      const isTyping = document.body.classList.contains('is-editor-typing');
+
+      if (distFromBottom < 100 || isFabHiddenByScroll || isTyping) {
+        btn.classList.add('opacity-0', 'pointer-events-none');
+      } else {
+        btn.classList.remove('opacity-0', 'pointer-events-none');
+      }
+    };
+
+    const syncState = () => {
+      const isFs = isFullscreenActive();
+      if (icon) {
+        icon.classList.toggle('bi-fullscreen-exit', isFs);
+        icon.classList.toggle('bi-arrows-fullscreen', !isFs);
+      }
+      btn.setAttribute('title', isFs ? 'Geser dari tepi atas untuk keluar dari layar penuh.' : 'Layar Penuh');
+      btn.setAttribute('aria-label', isFs ? 'Geser dari tepi atas untuk keluar dari layar penuh.' : 'Toggle Layar Penuh');
+
+      if (isFs) {
+        btn.classList.add('hidden');
+        if (!wasFullscreen && typeof showToast === 'function') {
+          showToast('Geser dari tepi atas untuk keluar dari layar penuh.', 'info');
+        }
+      } else {
+        btn.classList.remove('hidden');
+        syncScrollVisibility();
+      }
+      wasFullscreen = isFs;
     };
 
     btn.addEventListener('click', (e) => {
       e.preventDefault();
       try {
-        const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
-        if (!isFs) {
+        if (!isFullscreenActive()) {
           const req = document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen;
           if (typeof req === 'function') {
             const res = req.call(document.documentElement);
@@ -109,12 +143,17 @@ const AdminApp = (() => {
       } catch (err) {
         // Abaikan jika browser menolak mode fullscreen
       }
-      setTimeout(syncIcon, 50);
+      setTimeout(syncState, 50);
     });
 
-    document.addEventListener('fullscreenchange', syncIcon);
-    document.addEventListener('webkitfullscreenchange', syncIcon);
-    syncIcon();
+    document.addEventListener('fullscreenchange', syncState);
+    document.addEventListener('webkitfullscreenchange', syncState);
+
+    const mainVp = document.getElementById('admin-main-viewport');
+    if (mainVp) mainVp.addEventListener('scroll', syncScrollVisibility, { passive: true });
+    window.addEventListener('scroll', syncScrollVisibility, { passive: true });
+
+    syncState();
   }
 
   function showLoginScreen() {
