@@ -1,0 +1,2 @@
+window.APP_VERSION = '1.0.2';
+window.APP_BUILD = '202612211105';

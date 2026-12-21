@@ -9688,7 +9688,11 @@ const ProductForm = (() => {
     }
 
     let maxOrder = Infinity;
-    if (selectedMat && selectedMat.max_order !== undefined && selectedMat.max_order !== null && selectedMat.max_order !== '') {
+    if (selectedMat && selectedMat.max_order_type === 'per_period' && selectedMat.max_order_period?.max_qty && parseInt(selectedMat.max_order_period.max_qty) > 0) {
+      maxOrder = parseInt(selectedMat.max_order_period.max_qty);
+    } else if (selectedMat && selectedMat.max_order_type === 'unlimited') {
+      maxOrder = Infinity;
+    } else if (selectedMat && selectedMat.max_order !== undefined && selectedMat.max_order !== null && selectedMat.max_order !== '') {
       if (selectedMat.max_order === 'Tanpa Batas' || selectedMat.max_order === 'Unlimited') {
         maxOrder = Infinity;
       } else if (parseInt(selectedMat.max_order) > 0) {
@@ -9878,19 +9882,9 @@ const ProductForm = (() => {
     }
 
     // KASUS 2: PRODUK DENGAN VARIASI
-    // 2.A. Mode Per Periode — Global Akumulatif
-    if (prod.max_order_type === 'per_period') {
-      if (opts && opts.requireSelection && (!selectionsArg || !selectionsArg.tier1)) {
-        return {
-          status: 'selection_required',
-          max_qty: null,
-          displayText: '',
-          periodInfo: null,
-          combinationText: null
-        };
-      }
-      const period = prod.max_order_period || {};
-      const maxQty = parseInt(period.max_qty || prod.max_order_qty || prod.max_order, 10);
+    function buildPerPeriodResult(periodObj, fallbackQty = null, combinationText = null) {
+      const period = periodObj || {};
+      const maxQty = parseInt(period.max_qty || fallbackQty, 10);
       const days = parseInt(period.days, 10);
       const startDate = period.start_date || '';
       const periodType = period.period_type || 'non_recurring';
@@ -9902,12 +9896,11 @@ const ProductForm = (() => {
           max_qty: null,
           displayText: 'Pengaturan periode maksimal pembelian belum lengkap.',
           periodInfo: null,
-          combinationText: null
+          combinationText
         };
       }
 
       const formattedStart = formatDisplayDateDDMMYYYY(startDate);
-
       if (periodType === 'non_recurring') {
         const singleCycleEnd = addDaysToDate(parseDisplayDateToISO(startDate), Math.max(1, days) - 1);
         const formattedEnd = formatDisplayDateDDMMYYYY(singleCycleEnd);
@@ -9925,7 +9918,7 @@ const ProductForm = (() => {
             formatted_end_date: formattedEnd,
             formatted_end_date_indo: formattedEndIndo
           },
-          combinationText: null
+          combinationText
         };
       } else {
         if (!endDate) {
@@ -9934,7 +9927,7 @@ const ProductForm = (() => {
             max_qty: null,
             displayText: 'Tanggal berakhir periode berulang belum ditentukan.',
             periodInfo: null,
-            combinationText: null
+            combinationText
           };
         }
         const formattedEnd = formatDisplayDateDDMMYYYY(endDate);
@@ -9952,15 +9945,58 @@ const ProductForm = (() => {
             formatted_end_date: formattedEnd,
             formatted_end_date_indo: formattedEndIndo
           },
-          combinationText: null
+          combinationText
         };
       }
     }
 
+    // Prioritaskan aturan per-baris (mat.max_order_type) bila variasi 1 sudah dipilih
+    const selObjInit = selectionsArg || {};
+    const selT1Init = selObjInit.tier1 !== undefined ? selObjInit.tier1 : (previewTestState?.selectedTier1Id || null);
+    if (selT1Init) {
+      const selectedMatObj = validMaterials.find(m => m.id === selT1Init);
+      if (selectedMatObj && selectedMatObj.max_order_type === 'per_period' && selectedMatObj.max_order_period) {
+        return buildPerPeriodResult(selectedMatObj.max_order_period, selectedMatObj.max_order, selectedMatObj.name || null);
+      }
+      if (selectedMatObj && selectedMatObj.max_order_type === 'unlimited') {
+        return {
+          status: 'unlimited',
+          max_qty: null,
+          displayText: '',
+          periodInfo: null,
+          combinationText: selectedMatObj.name || null
+        };
+      }
+      if (selectedMatObj && selectedMatObj.max_order_type === 'per_order' && parseInt(selectedMatObj.max_order, 10) > 0) {
+        const rowQty = parseInt(selectedMatObj.max_order, 10);
+        return {
+          status: 'per_order_specific',
+          max_qty: rowQty,
+          displayText: `Maksimal pembelian produk ini adalah ${rowQty} produk per pesanan.`,
+          periodInfo: null,
+          combinationText: selectedMatObj.name || null
+        };
+      }
+    }
+
+    // 2.A. Mode Per Periode — Global Akumulatif (kompatibilitas data lama)
+    if (prod.max_order_type === 'per_period') {
+      if (opts && opts.requireSelection && (!selectionsArg || !selectionsArg.tier1)) {
+        return {
+          status: 'selection_required',
+          max_qty: null,
+          displayText: '',
+          periodInfo: null,
+          combinationText: null
+        };
+      }
+      return buildPerPeriodResult(prod.max_order_period, prod.max_order_qty || prod.max_order, null);
+    }
+
     // 2.B. Mode Per Pesanan atau Tanpa Batas
-    const hasSpecificMat = validMaterials.some(m => m.max_order !== null && m.max_order !== undefined && m.max_order !== '' && m.max_order !== 'Tanpa Batas' && m.max_order !== 'Unlimited' && !isNaN(Number(m.max_order)));
+    const hasSpecificMat = validMaterials.some(m => m.max_order_type === 'per_period' || (m.max_order !== null && m.max_order !== undefined && m.max_order !== '' && m.max_order !== 'Tanpa Batas' && m.max_order !== 'Unlimited' && !isNaN(Number(m.max_order))));
     const hasCombinationRules = Array.isArray(prod.combination_rules) && prod.combination_rules.some(r => r && r.max_order !== undefined && r.max_order !== null && r.max_order !== '');
-    const isAllMatUnlimited = validMaterials.every(m => Boolean(m.is_unlimited_max_order || m.max_order === null || m.max_order === 'Tanpa Batas' || m.max_order === 'Unlimited'));
+    const isAllMatUnlimited = validMaterials.every(m => m.max_order_type !== 'per_period' && Boolean(m.is_unlimited_max_order || m.max_order === null || m.max_order === 'Tanpa Batas' || m.max_order === 'Unlimited'));
 
     const isModeUmum = (prod.max_order_type === 'per_order' && prod.max_order_qty && parseInt(prod.max_order_qty) > 0 && !hasSpecificMat && !hasCombinationRules);
 
@@ -10084,13 +10120,18 @@ const ProductForm = (() => {
             }
 
             const names = [m.name, v2?.name, v3?.name, v4?.name].filter(Boolean);
+            if (m.max_order_type === 'per_period' && m.max_order_period && parseInt(m.max_order_period.max_qty, 10) > 0) {
+              combMax = parseInt(m.max_order_period.max_qty, 10);
+            }
             allCombos.push({
               t1Id,
               t2Id,
               t3Id,
               t4Id,
               names,
-              max_order: combMax
+              max_order: combMax,
+              max_order_type: m.max_order_type || null,
+              max_order_period: m.max_order_period || null
             });
           });
         });
@@ -10155,6 +10196,10 @@ const ProductForm = (() => {
       const chosen = matchingCombos[0];
       const comboText = chosen.names.join(' \u2013 ');
       const isMultiTier = chosen.names.length > 1;
+
+      if (chosen.max_order_type === 'per_period' && chosen.max_order_period) {
+        return buildPerPeriodResult(chosen.max_order_period, chosen.max_order, comboText);
+      }
 
       if (chosen.max_order === Infinity) {
         return {
@@ -10669,70 +10714,120 @@ const ProductForm = (() => {
     });
   }
 
-  // State Rotasi Pemberitahuan Aturan Pesanan di Footer Drawer
-  let _drawerNoticeRotateTimer = null;
-  let _drawerNoticeFadeTimer = null;
-  let _drawerNoticeActiveIndex = 0;
+  // State cache kompatibilitas (tanpa timer rotasi / dot carousel)
   let _drawerNoticeListCache = [];
-  let _drawerNoticeSignature = '';
 
   function clearDrawerNoticeRotateTimer() {
-    if (_drawerNoticeRotateTimer) {
-      clearInterval(_drawerNoticeRotateTimer);
-      _drawerNoticeRotateTimer = null;
-    }
-    if (_drawerNoticeFadeTimer) {
-      clearTimeout(_drawerNoticeFadeTimer);
-      _drawerNoticeFadeTimer = null;
-    }
+    // No-op: rotasi carousel telah diganti menjadi Inline Rule Strip statis
   }
 
-  // Kumpulkan seluruh pemberitahuan aktif dengan urutan prioritas:
-  // 1) Error / batas tercapai / aturan wajib (Kelipatan, Min. Order)
-  // 2) Info ketentuan Max. Order (hanya bila variasi relevan sudah dipilih / tanpa variasi)
-  // 3) Info promo grosir
+  function startDrawerNoticeRotationIfNeeded() {
+    // No-op: Inline Rule Strip tampil statis tanpa dot maupun interval rotasi
+  }
+
+  function formatCompactWholesaleSummary(tiers) {
+    const valid = (Array.isArray(tiers) ? tiers : [])
+      .map(t => ({
+        min_qty: parseInt(t.min_qty, 10) || 0,
+        max_qty: (t.max_qty !== null && t.max_qty !== undefined && t.max_qty !== '' && parseInt(t.max_qty, 10) > 0) ? parseInt(t.max_qty, 10) : null,
+        discount: parseFloat(t.price || t.discount || 0)
+      }))
+      .filter(t => t.min_qty > 0 && t.discount > 0)
+      .sort((a, b) => a.min_qty - b.min_qty);
+
+    if (!valid.length) return '';
+    const segments = valid.slice(0, 3).map((t, i) => {
+      const range = t.max_qty ? `${t.min_qty}–${t.max_qty} pcs` : `${t.min_qty}+ pcs`;
+      return `${range} Rp${Math.round(t.discount).toLocaleString('id-ID')}`;
+    });
+    return `Grosir: ${segments.join(' · ')}`;
+  }
+
+  // Kumpulkan seluruh aturan/pemberitahuan aktif untuk Inline Rule Strip statis:
+  // Prioritas: 1) Error/pelanggaran -> 2) Info aturan wajib & promo grosir
   function buildShopeeDrawerOrderNotices(rule, curQty, maxOrderInfoArg = null, isMaxOrderVisibleArg = false) {
     const notices = [];
     const minOrder = rule?.min_order || 1;
     const maxOrder = (rule?.max_order !== undefined && rule?.max_order !== null) ? rule.max_order : Infinity;
-    const stepMult = rule?.order_multiple || 1;
-    const wholesaleTiers = (rule?.wholesale_tiers && rule.wholesale_tiers.length > 0)
-      ? rule.wholesale_tiers
-      : (primaryState.has_wholesale && Array.isArray(primaryState.wholesale_tiers) ? primaryState.wholesale_tiers : []);
+    const rawStepMult = (rule && rule.order_multiple !== undefined)
+      ? rule.order_multiple
+      : (primaryState.has_order_multiple ? (rule?.mat?.order_multiple_value || primaryState.order_multiple_value || 1) : 1);
+    const stepMult = Math.max(1, parseInt(rawStepMult, 10) || 1);
+    const isWholesaleAllowed = (rule && typeof rule.has_wholesale === 'boolean')
+      ? rule.has_wholesale
+      : Boolean(primaryState.has_wholesale);
+    const wholesaleTiers = !isWholesaleAllowed
+      ? []
+      : ((rule?.wholesale_tiers && rule.wholesale_tiers.length > 0)
+          ? rule.wholesale_tiers
+          : (Array.isArray(primaryState.wholesale_tiers) ? primaryState.wholesale_tiers : []));
 
-    // 1. Prioritas Error / Batas Wajib
+    const kelipatanFullMsg = stepMult > 1
+      ? `Jumlah pesanan wajib kelipatan ${stepMult} Pcs. (Cth: ${stepMult},${stepMult * 2},${stepMult * 3}. dst).`
+      : '';
+
+    // 1. Prioritas Error / Pelanggaran Qty
     if (maxOrder !== Infinity && curQty >= maxOrder) {
-      notices.push({ type: 'error', text: 'Pembelian telah mencapai batas maksimum!' });
+      notices.push({
+        type: 'error',
+        kind: 'max_reached',
+        text: 'Pembelian telah mencapai batas maksimum!',
+        shortText: 'Pembelian telah mencapai batas maksimum!'
+      });
     }
     if (stepMult > 1 && (curQty % stepMult !== 0)) {
-      const nextValid = Math.ceil(curQty / stepMult) * stepMult;
-      const examples = [nextValid, nextValid + stepMult, nextValid + (2 * stepMult), nextValid + (3 * stepMult)].join(',');
-      notices.push({ type: 'error', text: `Jumlah pesanan wajib kelipatan ${stepMult} Pcs. Mohon sesuaikan jumlah pesanan (Cth: ${examples}, dst).` });
+      notices.push({ type: 'error', kind: 'multiple_error', text: kelipatanFullMsg, shortText: kelipatanFullMsg });
     }
     if (minOrder > 1 && curQty < minOrder) {
-      notices.push({ type: 'error', text: `Minimum pembelian produk ini ${minOrder} pcs. Mohon penuhi jumlah minimum sebelum checkout.` });
+      const msg = `Minimum pembelian produk ini ${minOrder} pcs. Mohon penuhi jumlah minimum sebelum checkout.`;
+      notices.push({ type: 'error', kind: 'min_error', text: msg, shortText: msg });
     }
 
-    // 2. Info Ketentuan Max. Order (muncul hanya jika variasi sudah terpilih atau produk tanpa variasi)
+    // 2. Aturan Wajib Max. Order (hanya muncul bila variasi relevan sudah dipilih / produk tanpa variasi)
     if (isMaxOrderVisibleArg && maxOrderInfoArg && maxOrderInfoArg.displayText && maxOrderInfoArg.displayText.trim() !== '') {
-      notices.push({ type: 'info', text: escapeHtml(maxOrderInfoArg.displayText.trim()) });
+      const fullMaxText = escapeHtml(maxOrderInfoArg.displayText.trim());
+      let shortMaxText = fullMaxText;
+      if (maxOrderInfoArg.periodInfo && maxOrderInfoArg.periodInfo.days && maxOrderInfoArg.max_qty) {
+        shortMaxText = `Maks. ${maxOrderInfoArg.max_qty} pcs/${maxOrderInfoArg.periodInfo.days} hari`;
+      } else if (maxOrderInfoArg.max_qty) {
+        shortMaxText = `Maks. ${maxOrderInfoArg.max_qty} pcs/pesanan`;
+      }
+      notices.push({ type: 'info', kind: 'max_rule', text: fullMaxText, shortText: shortMaxText });
     }
 
-    // 3. Info Promo Harga Grosir
-    if (primaryState.has_wholesale && Array.isArray(wholesaleTiers) && wholesaleTiers.length > 0) {
+    // 3. Aturan Wajib Kelipatan Order
+    if (stepMult > 1) {
+      notices.push({
+        type: 'info',
+        kind: 'multiple_rule',
+        text: kelipatanFullMsg,
+        shortText: `Kelipatan ${stepMult} pcs`
+      });
+    }
+
+    // 4. Info Promo Harga Grosir
+    if (isWholesaleAllowed && Array.isArray(wholesaleTiers) && wholesaleTiers.length > 0) {
       const validTiers = wholesaleTiers
         .map(t => ({
-          min_qty: parseInt(t.min_qty) || 0,
+          min_qty: parseInt(t.min_qty, 10) || 0,
+          max_qty: (t.max_qty !== null && t.max_qty !== undefined && t.max_qty !== '' && parseInt(t.max_qty, 10) > 0) ? parseInt(t.max_qty, 10) : null,
           discount: parseFloat(t.price || t.discount || 0)
         }))
         .filter(t => t.min_qty > 0 && t.discount > 0)
         .sort((a, b) => a.min_qty - b.min_qty);
 
       if (validTiers.length > 0) {
-        const nextTier = validTiers.find(t => curQty < t.min_qty);
-        if (nextTier) {
-          notices.push({ type: 'promo', text: `Dapatkan Potongan Rp${Math.round(nextTier.discount).toLocaleString('id-ID')} untuk pesanan diatas ${nextTier.min_qty}.` });
-        }
+        const nextTier = validTiers.find(t => curQty < t.min_qty) || validTiers[0];
+        const fullPromoText = `Dapatkan Potongan Rp${Math.round(nextTier.discount).toLocaleString('id-ID')} untuk pesanan diatas ${nextTier.min_qty}.`;
+        const shortPromoText = `Grosir mulai ${nextTier.min_qty} pcs (Rp${Math.round(nextTier.discount).toLocaleString('id-ID')})`;
+        const multiTierPromoLine = formatCompactWholesaleSummary(validTiers);
+        notices.push({
+          type: 'promo',
+          kind: 'wholesale',
+          text: fullPromoText,
+          shortText: shortPromoText,
+          promoLine: multiTierPromoLine || shortPromoText
+        });
       }
     }
 
@@ -10745,118 +10840,96 @@ const ProductForm = (() => {
     return notices.length > 0 ? notices[0].text : null;
   }
 
-  function renderDrawerNoticeDotsHtml(count, activeIdx, accentColor) {
-    if (count < 2) return '';
+  function renderInlineRuleStripInnerHtml(notices, accentColor) {
     const safeColor = accentColor || 'var(--color-primary)';
+    if (!Array.isArray(notices) || notices.length === 0) return '';
+
+    // 1. Prioritas Error / Pelanggaran: 1 baris tegas berwarna merah
+    const errorNotice = notices.find(n => n.type === 'error');
+    if (errorNotice) {
+      return `<div class="text-[11px] font-medium leading-snug text-red-600">${errorNotice.text}</div>`;
+    }
+
+    const infoItems = notices.filter(n => n.type !== 'error');
+    if (infoItems.length === 0) return '';
+
+    // 2. Hanya 1 kondisi aktif: teks lengkap tanpa disingkat
+    if (infoItems.length === 1) {
+      const item = infoItems[0];
+      const colorStyle = item.type === 'promo'
+        ? `color: var(--mini-pdp-accent-color, ${safeColor});`
+        : 'color: #64748b;';
+      return `<div class="text-[11px] font-normal leading-snug break-words" style="${colorStyle}">${item.text}</div>`;
+    }
+
+    // 3. 2 kondisi aktif: format ringkas dipisah ' | ' (boleh membungkus rapi maks 2 baris tanpa truncate)
+    if (infoItems.length === 2) {
+      const parts = infoItems.map(item => {
+        const colorStyle = item.type === 'promo'
+          ? `color: var(--mini-pdp-accent-color, ${safeColor});`
+          : 'color: #475569;';
+        return `<span style="${colorStyle}">${item.shortText}</span>`;
+      });
+      return `<div class="text-[10.5px] font-normal leading-tight text-slate-600 break-words">${parts.join('<span class="text-slate-300 mx-1.5">|</span>')}</div>`;
+    }
+
+    // 4. 3+ kondisi aktif: wajib tampil 2 baris statis dengan teks diperkecil otomatis (tanpa truncate)
+    const mandatoryItems = infoItems.filter(n => n.type === 'info');
+    const promoItems = infoItems.filter(n => n.type === 'promo');
+    const line1 = mandatoryItems.map(n => n.shortText).join('<span class="text-slate-300 mx-1">|</span>');
+    const line2 = promoItems.map(p => p.promoLine || p.shortText).join('<span class="text-slate-300 mx-1">|</span>');
     return `
-      <div class="drawer-notice-dots flex items-center gap-1 shrink-0 pl-1" aria-label="Indikator pesan">
-        ${Array.from({ length: count }).map((_, i) => `
-          <button type="button" class="btn-drawer-notice-dot w-1.5 h-1.5 rounded-full transition-all cursor-pointer border-0 p-0 ${i === activeIdx ? 'w-3 opacity-100' : 'opacity-35 hover:opacity-70'}" data-dot-idx="${i}" style="background-color: ${safeColor};" title="Pesan ${i + 1} dari ${count}"></button>
-        `).join('')}
+      <div class="space-y-0.5 text-[10px] max-[379px]:text-[9.5px] leading-tight font-normal break-words">
+        ${line1 ? `<div class="text-slate-600">${line1}</div>` : ''}
+        ${line2 ? `<div style="color: var(--mini-pdp-accent-color, ${safeColor});">${line2}</div>` : ''}
       </div>
     `;
   }
 
-  function applyDrawerNoticeSlide(container, noticeObj, activeIdx, total, accentColor, animate = false) {
-    const contentEl = container.querySelector('.drawer-order-notice-content');
-    const dotsWrap = container.querySelector('.drawer-notice-dots-slot');
-    if (!contentEl) return;
-    const safeColor = accentColor || 'var(--color-primary)';
-    const textColor = (noticeObj && noticeObj.type === 'error') ? safeColor : (noticeObj && noticeObj.type === 'info' ? '#64748b' : safeColor);
-
-    const updateContent = () => {
-      contentEl.style.color = textColor;
-      contentEl.innerHTML = noticeObj ? noticeObj.text : '';
-      if (dotsWrap) {
-        dotsWrap.innerHTML = renderDrawerNoticeDotsHtml(total, activeIdx, safeColor);
-      }
-      contentEl.style.opacity = '1';
-    };
-
-    if (animate) {
-      contentEl.style.opacity = '0';
-      if (_drawerNoticeFadeTimer) clearTimeout(_drawerNoticeFadeTimer);
-      _drawerNoticeFadeTimer = setTimeout(updateContent, 180);
-    } else {
-      updateContent();
-    }
-  }
-
-  function startDrawerNoticeRotationIfNeeded(notices, accentColor) {
-    clearDrawerNoticeRotateTimer();
-    const sig = notices.map(n => `${n.type}:${n.text}`).join('||');
-    if (sig !== _drawerNoticeSignature) {
-      _drawerNoticeSignature = sig;
-      _drawerNoticeActiveIndex = 0;
-    } else if (_drawerNoticeActiveIndex >= notices.length) {
-      _drawerNoticeActiveIndex = 0;
-    }
-    _drawerNoticeListCache = notices;
-
-    const containers = document.querySelectorAll('#shopee-drawer-order-notice');
-    if (!containers.length || notices.length === 0) return;
-
-    containers.forEach(c => {
-      c.onclick = (e) => {
-        if (_drawerNoticeListCache.length < 2) return;
-        const dotBtn = e.target.closest('.btn-drawer-notice-dot');
-        if (dotBtn) {
-          e.stopPropagation();
-          const idx = parseInt(dotBtn.getAttribute('data-dot-idx'), 10);
-          if (!isNaN(idx) && idx >= 0 && idx < _drawerNoticeListCache.length) {
-            _drawerNoticeActiveIndex = idx;
-          }
-        } else {
-          _drawerNoticeActiveIndex = (_drawerNoticeActiveIndex + 1) % _drawerNoticeListCache.length;
-        }
-        document.querySelectorAll('#shopee-drawer-order-notice').forEach(el => {
-          applyDrawerNoticeSlide(el, _drawerNoticeListCache[_drawerNoticeActiveIndex], _drawerNoticeActiveIndex, _drawerNoticeListCache.length, accentColor, true);
-        });
-        restartTimer();
-      };
-    });
-
-    const restartTimer = () => {
-      if (_drawerNoticeRotateTimer) clearInterval(_drawerNoticeRotateTimer);
-      if (_drawerNoticeListCache.length < 2 || !previewTestState.isDrawerOpen) return;
-      _drawerNoticeRotateTimer = setInterval(() => {
-        if (!previewTestState.isDrawerOpen || !document.querySelector('#shopee-drawer-order-notice')) {
-          clearDrawerNoticeRotateTimer();
-          return;
-        }
-        _drawerNoticeActiveIndex = (_drawerNoticeActiveIndex + 1) % _drawerNoticeListCache.length;
-        document.querySelectorAll('#shopee-drawer-order-notice').forEach(el => {
-          applyDrawerNoticeSlide(el, _drawerNoticeListCache[_drawerNoticeActiveIndex], _drawerNoticeActiveIndex, _drawerNoticeListCache.length, accentColor, true);
-        });
-      }, 3500);
-    };
-
-    restartTimer();
+  function resolveDrawerMaxOrderVisibility() {
+    const validMats = (materialsState || []).filter(m => m && m.name && m.name.trim() !== '');
+    const hasVariations = Boolean(primaryState.has_variants && validMats.length > 0);
+    const isAllSelected = hasVariations ? checkAllVariationsSelected() : true;
+    const maxInfo = resolveProductMaxOrderInfo(primaryState, {
+      tier1: previewTestState.selectedTier1Id,
+      tier2: previewTestState.selectedTier2Id,
+      tier3: previewTestState.selectedTier3Id,
+      tier4: previewTestState.selectedTier4Id
+    }, { requireSelection: hasVariations && !isAllSelected });
+    const isVisible = Boolean(
+      (!hasVariations || isAllSelected) &&
+      maxInfo &&
+      maxInfo.status !== 'unlimited' &&
+      maxInfo.status !== 'configuration_invalid' &&
+      maxInfo.status !== 'selection_required' &&
+      maxInfo.displayText &&
+      maxInfo.displayText.trim() !== ''
+    );
+    return { hasVariations, isAllSelected, maxInfo, isVisible };
   }
 
   function renderShopeeDrawerOrderNoticeHtml(rule, curQty, accentColor, maxOrderInfoArg = null, isMaxOrderVisibleArg = false) {
-    const notices = buildShopeeDrawerOrderNotices(rule, curQty, maxOrderInfoArg, isMaxOrderVisibleArg);
-    const safeColor = accentColor || 'var(--color-primary)';
-    if (!notices.length) {
-      return `<div id="shopee-drawer-order-notice" class="px-3 pb-1.5 pt-0 flex items-center justify-between gap-2 shrink-0 bg-white hidden"><div id="drawer-max-order-text" class="drawer-order-notice-content flex-1 min-w-0 text-[11px] leading-tight font-normal line-clamp-2 transition-opacity duration-200" style="color: ${safeColor}; opacity: 1;"></div><div class="drawer-notice-dots-slot shrink-0"></div></div>`;
-    }
-    const sig = notices.map(n => `${n.type}:${n.text}`).join('||');
-    if (sig !== _drawerNoticeSignature) {
-      _drawerNoticeSignature = sig;
-      _drawerNoticeActiveIndex = 0;
-    } else if (_drawerNoticeActiveIndex >= notices.length) {
-      _drawerNoticeActiveIndex = 0;
-    }
+    const resolved = (maxOrderInfoArg === null)
+      ? resolveDrawerMaxOrderVisibility()
+      : {
+          hasVariations: Boolean(primaryState.has_variants && (materialsState || []).some(m => m && m.name && m.name.trim() !== '')),
+          isAllSelected: checkAllVariationsSelected(),
+          maxInfo: maxOrderInfoArg,
+          isVisible: isMaxOrderVisibleArg
+        };
+    const shouldHideUntilSelected = resolved.hasVariations && !resolved.isAllSelected;
+
+    const notices = shouldHideUntilSelected ? [] : buildShopeeDrawerOrderNotices(rule, curQty, resolved.maxInfo, resolved.isVisible);
     _drawerNoticeListCache = notices;
-    const current = notices[_drawerNoticeActiveIndex] || notices[0];
-    const textColor = current.type === 'info' ? '#64748b' : safeColor;
-    const isMulti = notices.length >= 2;
+    const innerHtml = renderInlineRuleStripInnerHtml(notices, accentColor);
+    if (!innerHtml) {
+      return `<div id="shopee-drawer-order-notice" class="px-3 pb-1.5 pt-0 shrink-0 bg-white hidden"><div id="drawer-max-order-text" class="drawer-order-notice-content w-full min-w-0"></div></div>`;
+    }
     return `
-      <div id="shopee-drawer-order-notice" class="px-3 pb-1.5 pt-0 flex items-center justify-between gap-2 shrink-0 bg-white ${isMulti ? 'min-h-[2.6em] h-[2.6em] cursor-pointer select-none' : ''}" title="${isMulti ? 'Klik untuk melihat info berikutnya' : ''}">
-        <div id="drawer-max-order-text" class="drawer-order-notice-content flex-1 min-w-0 text-[11px] leading-tight font-normal line-clamp-2 transition-opacity duration-200" style="color: ${textColor}; opacity: 1;">
-          ${current.text}
+      <div id="shopee-drawer-order-notice" class="px-3 pb-1.5 pt-0 shrink-0 bg-white">
+        <div id="drawer-max-order-text" class="drawer-order-notice-content w-full min-w-0">
+          ${innerHtml}
         </div>
-        <div class="drawer-notice-dots-slot shrink-0">${renderDrawerNoticeDotsHtml(notices.length, _drawerNoticeActiveIndex, safeColor)}</div>
       </div>
     `;
   }
@@ -10865,55 +10938,30 @@ const ProductForm = (() => {
     const noticeContainers = document.querySelectorAll('#shopee-drawer-order-notice');
     if (!noticeContainers.length) return;
 
-    let effectiveMaxInfo = maxOrderInfoArg;
-    let effectiveMaxVisible = isMaxOrderVisibleArg;
-    if (effectiveMaxInfo === null || effectiveMaxVisible === null) {
-      const validMats = (materialsState || []).filter(m => m && m.name && m.name.trim() !== '');
-      const hasVariations = Boolean(primaryState.has_variants && validMats.length > 0);
-      const isAllSelected = hasVariations ? checkAllVariationsSelected() : true;
-      effectiveMaxInfo = resolveProductMaxOrderInfo(primaryState, {
-        tier1: previewTestState.selectedTier1Id,
-        tier2: previewTestState.selectedTier2Id,
-        tier3: previewTestState.selectedTier3Id,
-        tier4: previewTestState.selectedTier4Id
-      }, { requireSelection: hasVariations && !isAllSelected });
-      effectiveMaxVisible = Boolean(
-        (!hasVariations || isAllSelected) &&
-        effectiveMaxInfo &&
-        effectiveMaxInfo.status !== 'unlimited' &&
-        effectiveMaxInfo.status !== 'configuration_invalid' &&
-        effectiveMaxInfo.status !== 'selection_required' &&
-        effectiveMaxInfo.displayText &&
-        effectiveMaxInfo.displayText.trim() !== ''
-      );
-    }
+    const resolved = (maxOrderInfoArg === null || isMaxOrderVisibleArg === null)
+      ? resolveDrawerMaxOrderVisibility()
+      : {
+          hasVariations: Boolean(primaryState.has_variants && (materialsState || []).some(m => m && m.name && m.name.trim() !== '')),
+          isAllSelected: checkAllVariationsSelected(),
+          maxInfo: maxOrderInfoArg,
+          isVisible: isMaxOrderVisibleArg
+        };
 
-    const notices = buildShopeeDrawerOrderNotices(rule, curQty, effectiveMaxInfo, effectiveMaxVisible);
-    const safeColor = accentColor || 'var(--color-primary)';
+    const shouldHideUntilSelected = resolved.hasVariations && !resolved.isAllSelected;
+    const notices = shouldHideUntilSelected ? [] : buildShopeeDrawerOrderNotices(rule, curQty, resolved.maxInfo, resolved.isVisible);
+    _drawerNoticeListCache = notices;
+    const innerHtml = renderInlineRuleStripInnerHtml(notices, accentColor);
 
     noticeContainers.forEach(container => {
-      if (notices.length > 0) {
-        const isMulti = notices.length >= 2;
+      const contentEl = container.querySelector('.drawer-order-notice-content') || container;
+      if (innerHtml) {
+        contentEl.innerHTML = innerHtml;
         container.classList.remove('hidden');
-        container.classList.toggle('min-h-[2.6em]', isMulti);
-        container.classList.toggle('h-[2.6em]', isMulti);
-        container.classList.toggle('cursor-pointer', isMulti);
-        container.classList.toggle('select-none', isMulti);
-        container.setAttribute('title', isMulti ? 'Klik untuk melihat info berikutnya' : '');
-        const sig = notices.map(n => `${n.type}:${n.text}`).join('||');
-        const idx = (sig === _drawerNoticeSignature && _drawerNoticeActiveIndex < notices.length) ? _drawerNoticeActiveIndex : 0;
-        applyDrawerNoticeSlide(container, notices[idx], idx, notices.length, safeColor, false);
       } else {
-        const contentEl = container.querySelector('.drawer-order-notice-content');
-        const dotsWrap = container.querySelector('.drawer-notice-dots-slot');
-        if (contentEl) contentEl.innerHTML = '';
-        if (dotsWrap) dotsWrap.innerHTML = '';
+        contentEl.innerHTML = '';
         container.classList.add('hidden');
-        container.classList.remove('min-h-[2.6em]', 'h-[2.6em]', 'cursor-pointer', 'select-none');
       }
     });
-
-    startDrawerNoticeRotationIfNeeded(notices, safeColor);
   }
 
   function renderDrawerFooterActionsHtml(actionType, isSubmitDisabled, isStockOutBlocked, accentColor) {
@@ -11433,8 +11481,8 @@ const ProductForm = (() => {
       return `
               <button
                 type="button"
-                class="btn-preview-dim-suggestion px-2.5 py-1 rounded-md text-xs font-semibold border transition cursor-pointer outline-none focus:outline-none ${isMatch ? 'text-white border-transparent' : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'}"
-                style="${isMatch ? 'background-color: var(--color-primary) !important;' : ''}"
+                class="btn-preview-dim-suggestion px-2.5 py-1 rounded-md text-xs font-semibold border transition cursor-pointer outline-none focus:outline-none ${isMatch ? 'text-white border-transparent' : 'bg-white border-slate-300 text-slate-700 hover:border-slate-400'}"
+                style="${isMatch ? 'background-color: var(--mini-pdp-accent-color, #33b589) !important; border-color: var(--mini-pdp-accent-color, #33b589) !important;' : ''}"
                 data-p="${s.p}"
                 data-l="${s.l}"
               >
@@ -11451,16 +11499,16 @@ const ProductForm = (() => {
         <div class="text-xs font-normal text-slate-600 mb-1.5">${escapeHtml(dimLabel)}</div>
         ${dimSuggestionsHtml}
         <div class="flex items-center gap-2">
-          <div class="dim-input-box drawer-dim-input-box flex-1 min-w-0 flex items-stretch rounded-lg border border-slate-300 bg-white overflow-hidden transition">
+          <div class="dim-input-box drawer-dim-input-box flex-1 min-w-0 flex items-stretch rounded-lg border border-slate-300 bg-white overflow-hidden focus-within:outline-none focus-within:ring-0 focus-within:border-slate-300 transition">
             <div class="relative flex-1 min-w-0 bg-transparent">
-              <input type="number" step="any" min="0.01" id="input-shopee-dim-p" placeholder="Panjang" value="${escapeHtml(dimLengthVal)}" class="input-shopee-dim-p w-full h-9 py-2 px-2.5 text-xs font-semibold text-slate-800 placeholder:font-normal placeholder:text-slate-400 bg-transparent border-0 outline-none shadow-none appearance-none" />
+              <input type="number" step="any" min="0.01" id="input-shopee-dim-p" placeholder="Panjang" value="${escapeHtml(dimLengthVal)}" class="input-shopee-dim-p w-full h-9 py-2 px-2.5 text-xs font-semibold text-slate-800 placeholder:font-normal placeholder:text-slate-400 focus:placeholder-transparent bg-transparent border-0 outline-none focus:outline-none focus:ring-0 focus:border-0 shadow-none appearance-none" />
             </div>
             <span class="border-l border-slate-200 bg-slate-100 px-2.5 flex items-center justify-center text-xs font-semibold text-slate-600 shrink-0 select-none">${displayUnit}</span>
           </div>
           <span class="text-slate-400 font-semibold shrink-0">×</span>
-          <div class="dim-input-box drawer-dim-input-box flex-1 min-w-0 flex items-stretch rounded-lg border border-slate-300 bg-white overflow-hidden transition">
+          <div class="dim-input-box drawer-dim-input-box flex-1 min-w-0 flex items-stretch rounded-lg border border-slate-300 bg-white overflow-hidden focus-within:outline-none focus-within:ring-0 focus-within:border-slate-300 transition">
             <div class="relative flex-1 min-w-0 bg-transparent">
-              <input type="number" step="any" min="0.01" id="input-shopee-dim-l" placeholder="Lebar" value="${escapeHtml(dimWidthVal)}" class="input-shopee-dim-l w-full h-9 py-2 px-2.5 text-xs font-semibold text-slate-800 placeholder:font-normal placeholder:text-slate-400 bg-transparent border-0 outline-none shadow-none appearance-none" />
+              <input type="number" step="any" min="0.01" id="input-shopee-dim-l" placeholder="Lebar" value="${escapeHtml(dimWidthVal)}" class="input-shopee-dim-l w-full h-9 py-2 px-2.5 text-xs font-semibold text-slate-800 placeholder:font-normal placeholder:text-slate-400 focus:placeholder-transparent bg-transparent border-0 outline-none focus:outline-none focus:ring-0 focus:border-0 shadow-none appearance-none" />
             </div>
             <span class="border-l border-slate-200 bg-slate-100 px-2.5 flex items-center justify-center text-xs font-semibold text-slate-600 shrink-0 select-none">${displayUnit}</span>
           </div>
@@ -13625,28 +13673,35 @@ const ProductForm = (() => {
           };
         });
 
-        // Saran Ukuran Chip Click di dalam Drawer
+        // Saran Ukuran Chip Click di dalam Drawer (Toggle 2x klik / Unselect)
         container.querySelectorAll('.btn-preview-dim-suggestion').forEach(btn => {
           btn.onclick = (e) => {
             e.stopPropagation();
             const p = btn.getAttribute('data-p');
             const l = btn.getAttribute('data-l');
-            previewTestState.dimLength = p;
-            previewTestState.dimWidth = l;
+            const isAlreadySelected = (parseFloat(previewTestState.dimLength) === parseFloat(p)) && (parseFloat(previewTestState.dimWidth) === parseFloat(l));
+            const nextP = isAlreadySelected ? '' : p;
+            const nextL = isAlreadySelected ? '' : l;
+
+            previewTestState.dimLength = nextP;
+            previewTestState.dimWidth = nextL;
             previewTestState.dimError = false;
 
-            container.querySelectorAll('.input-shopee-dim-p').forEach(inp => { inp.value = p; });
-            container.querySelectorAll('.input-shopee-dim-l').forEach(inp => { inp.value = l; });
+            container.querySelectorAll('.input-shopee-dim-p').forEach(inp => { inp.value = nextP; });
+            container.querySelectorAll('.input-shopee-dim-l').forEach(inp => { inp.value = nextL; });
 
             container.querySelectorAll('.btn-preview-dim-suggestion').forEach(b => {
-              if (b.getAttribute('data-p') === p && b.getAttribute('data-l') === l) {
+              const isTarget = !isAlreadySelected && b.getAttribute('data-p') === p && b.getAttribute('data-l') === l;
+              if (isTarget) {
                 b.classList.add('text-white', 'border-transparent');
-                b.classList.remove('bg-white', 'border-slate-200', 'text-slate-700');
-                b.style.backgroundColor = 'var(--color-primary)';
+                b.classList.remove('bg-white', 'border-slate-300', 'text-slate-700', 'border-slate-200');
+                b.style.backgroundColor = 'var(--mini-pdp-accent-color, #33b589)';
+                b.style.borderColor = 'var(--mini-pdp-accent-color, #33b589)';
               } else {
                 b.classList.remove('text-white', 'border-transparent');
-                b.classList.add('bg-white', 'border-slate-200', 'text-slate-700');
+                b.classList.add('bg-white', 'border-slate-300', 'text-slate-700');
                 b.style.backgroundColor = '';
+                b.style.borderColor = '';
               }
             });
 
@@ -24552,7 +24607,7 @@ const ProductForm = (() => {
                 <div class="flex items-center justify-start sm:justify-end flex-wrap gap-x-4 gap-y-1.5 pt-1">
                   <label class="inline-flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-600">
                     <input type="radio" name="stock_mode_${tier}" value="unlimited" class="radio-stock-mode accent-emerald-600" data-tier="${tier}" ${stockMode === 'unlimited' ? 'checked' : ''}>
-                    <span>Unlimited</span>
+                    <span>Semua stok Unlimited</span>
                   </label>
                   <label class="inline-flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-600">
                     <input type="radio" name="stock_mode_${tier}" value="same" class="radio-stock-mode accent-emerald-600" data-tier="${tier}" ${stockMode === 'same' ? 'checked' : ''}>
@@ -24644,7 +24699,7 @@ const ProductForm = (() => {
                 <div class="flex items-center justify-start sm:justify-end flex-wrap gap-x-4 gap-y-1.5 pt-1">
                   <label class="inline-flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-600">
                     <input type="radio" name="stock_mode_extra_3" value="unlimited" class="radio-stock-mode accent-emerald-600" data-tier="extra_3" ${stockMode === 'unlimited' ? 'checked' : ''}>
-                    <span>Unlimited</span>
+                    <span>Semua stok Unlimited</span>
                   </label>
                   <label class="inline-flex items-center gap-1.5 cursor-pointer text-[11px] text-slate-600">
                     <input type="radio" name="stock_mode_extra_3" value="same" class="radio-stock-mode accent-emerald-600" data-tier="extra_3" ${stockMode === 'same' ? 'checked' : ''}>
@@ -26123,6 +26178,7 @@ const ProductForm = (() => {
   function openVariantPerPeriodModal(matId) {
     const modal = document.getElementById('modal-max-order-config');
     if (!modal) return;
+    const mat = materialsState.find(m => m.id === matId);
 
     currentModalContext = 'variant_per_period';
     currentModalTargetMatId = matId;
@@ -26133,10 +26189,14 @@ const ProductForm = (() => {
     const body = document.getElementById('modal-max-order-body');
 
     if (titleEl) titleEl.textContent = 'Maksimal Jumlah Pembelian';
-    if (subtitleEl) subtitleEl.textContent = 'Pengaturan Periode (Berlaku untuk seluruh variasi)';
+    if (subtitleEl) subtitleEl.textContent = mat ? `Variasi: ${mat.name || 'Opsi'} (Pengaturan Periode)` : 'Pengaturan Periode';
     if (modesContainer) modesContainer.classList.add('hidden');
 
-    modalDraftPeriod = primaryState.max_order_period ? JSON.parse(JSON.stringify(primaryState.max_order_period)) : {
+    const periodSource = (mat && mat.max_order_period)
+      ? mat.max_order_period
+      : ((!mat || !mat.max_order_type) && primaryState.max_order_type === 'per_period' ? primaryState.max_order_period : null);
+
+    modalDraftPeriod = periodSource ? JSON.parse(JSON.stringify(periodSource)) : {
       start_date: '',
       max_qty: '',
       days: '',
@@ -26197,11 +26257,10 @@ const ProductForm = (() => {
       }
       const mat = materialsState.find(m => m.id === currentModalTargetMatId);
       if (mat) {
+        mat.max_order_type = 'per_order';
         mat.max_order = val;
+        mat.max_order_period = null;
         mat.is_unlimited_max_order = false;
-      }
-      if (primaryState.max_order_type === 'per_period') {
-        primaryState.max_order_type = 'per_order';
       }
       closeMaxOrderModal(false);
       if (typeof _refreshCombinationMatrixTableRef === 'function') {
@@ -26244,21 +26303,20 @@ const ProductForm = (() => {
         }
       }
 
-      primaryState.max_order_type = 'per_period';
-      primaryState.max_order = maxQty;
-      primaryState.max_order_qty = maxQty;
-      primaryState.is_unlimited_max_order = false;
-      primaryState.max_order_period = {
-        start_date: sDateISO,
-        max_qty: maxQty,
-        days: days,
-        period_type: pType,
-        end_date: pType === 'recurring' ? endDateISO : ''
-      };
-      materialsState.forEach(m => {
-        m.max_order = null;
-        m.is_unlimited_max_order = false;
-      });
+      // Simpan Per Periode HANYA pada baris variasi (mat) yang sedang diedit
+      const mat = materialsState.find(m => m.id === currentModalTargetMatId);
+      if (mat) {
+        mat.max_order_type = 'per_period';
+        mat.max_order_period = {
+          start_date: sDateISO,
+          max_qty: maxQty,
+          days: days,
+          period_type: pType,
+          end_date: pType === 'recurring' ? endDateISO : ''
+        };
+        mat.is_unlimited_max_order = false;
+        mat.max_order = null;
+      }
 
       closeMaxOrderModal(false);
       if (typeof _refreshCombinationMatrixTableRef === 'function') {
@@ -26404,9 +26462,13 @@ const ProductForm = (() => {
     dropdown._trigger = triggerBtn;
     dropdown.className = 'sc-combo-max-order-dropdown fixed z-[99999] bg-white border border-slate-200 rounded-lg shadow-xl py-1 w-36 text-xs font-medium text-slate-800 select-none';
 
-    const isTanpaBatas = Boolean(mat.is_unlimited_max_order || mat.max_order === 'Tanpa Batas' || mat.max_order === 'Unlimited');
-    const isPerPesanan = Boolean(!isTanpaBatas && mat.max_order !== null && mat.max_order !== undefined && mat.max_order !== '' && !isNaN(Number(mat.max_order)) && primaryState.max_order_type !== 'per_period');
-    const isPerPeriode = Boolean(primaryState.max_order_type === 'per_period');
+    const effectiveType = mat.max_order_type
+      || (primaryState.max_order_type === 'per_period' ? 'per_period' : '')
+      || ((mat.is_unlimited_max_order || mat.max_order === 'Tanpa Batas' || mat.max_order === 'Unlimited') ? 'unlimited' : '')
+      || ((mat.max_order !== null && mat.max_order !== undefined && mat.max_order !== '' && !isNaN(Number(mat.max_order))) ? 'per_order' : '');
+    const isTanpaBatas = (effectiveType === 'unlimited');
+    const isPerPesanan = (effectiveType === 'per_order');
+    const isPerPeriode = (effectiveType === 'per_period');
 
     dropdown.innerHTML = `
       <button type="button" class="btn-opt-combo-max w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center justify-between text-slate-700 cursor-pointer transition" data-mode="unlimited">
@@ -26451,7 +26513,9 @@ const ProductForm = (() => {
         closeComboMaxOrderDropdown();
 
         if (mode === 'unlimited') {
+          mat.max_order_type = 'unlimited';
           mat.max_order = null;
+          mat.max_order_period = null;
           mat.is_unlimited_max_order = true;
           const lbl = triggerBtn.querySelector('.combo-max-order-label');
           if (lbl) lbl.textContent = 'Tanpa Batas';
@@ -27121,7 +27185,14 @@ const ProductForm = (() => {
 
       function renderCombinationMaxOrderCell(matItem) {
         let displayLabel = 'Pilih';
-        if (primaryState.max_order_type === 'per_period') {
+        const rowType = matItem.max_order_type || '';
+        if (rowType === 'per_period') {
+          displayLabel = 'Per Periode';
+        } else if (rowType === 'unlimited') {
+          displayLabel = 'Tanpa Batas';
+        } else if (rowType === 'per_order') {
+          displayLabel = 'Per Pesanan';
+        } else if (primaryState.max_order_type === 'per_period') {
           displayLabel = 'Per Periode';
         } else if (matItem.is_unlimited_max_order || matItem.max_order === 'Tanpa Batas' || matItem.max_order === 'Unlimited') {
           displayLabel = 'Tanpa Batas';
@@ -28008,11 +28079,21 @@ const ProductForm = (() => {
     if (curMode !== 'unlimited' && curMode !== 'same') return false;
 
     const list = (tier === 'tier1') ? materialsState : finishingsState[tier];
+    const rowIdx = rowEl ? parseInt(rowEl.getAttribute('data-idx'), 10) : NaN;
+    const rowId = rowEl ? rowEl.getAttribute('data-id') : null;
+    const isFirstRow = rowIdx === 0 || (Array.isArray(list) && list.length > 0 && rowId && String(list[0].id) === String(rowId));
+    // Dalam mode "Semua Stok Sama", baris opsi pertama (index 0) adalah sumber nilai bersama:
+    // klik/fokus pada baris opsi 1 TIDAK boleh melepas mode 'same'.
+    if (curMode === 'same' && isFirstRow) {
+      return false;
+    }
+
     if (Array.isArray(list)) {
       if (curMode === 'unlimited') {
         list.forEach(item => {
           if (item && !item.is_default_none && item.name && item.name.trim() !== '') {
             item.stock = null;
+            item._stock_from_unlimited = true;
           }
         });
       } else if (curMode === 'same' && list.length > 0) {
@@ -28044,12 +28125,11 @@ const ProductForm = (() => {
       if (curValLow === 'unlimited' || curValLow === 'tanpa batas') {
         stockInp.value = '';
         if (rowEl && Array.isArray(list)) {
-          const rowId = rowEl.getAttribute('data-id');
-          const rowIdx = parseInt(rowEl.getAttribute('data-idx'), 10);
           const targetItem = list.find(x => String(x.id) === String(rowId)) || (!isNaN(rowIdx) ? list[rowIdx] : null);
           if (targetItem) {
             targetItem.stock = '';
             targetItem._prev_stock = '';
+            delete targetItem._stock_from_unlimited;
           }
         }
       }
@@ -28075,7 +28155,7 @@ const ProductForm = (() => {
 
     const firstPrice = materialsState[0]?.price ?? '';
     const firstCost = materialsState[0]?.cost_price ?? '';
-    const firstStock = materialsState[0]?.stock ?? '';
+    const firstStock = materialsState[0]?.stock !== undefined ? materialsState[0].stock : '';
 
     return materialsState.map((mat, idx) => {
       const placeholderName = `Opsi ${idx + 1}`;
@@ -28202,7 +28282,7 @@ const ProductForm = (() => {
 
     const firstPrice = list[0]?.price ?? '';
     const firstCost = list[0]?.cost_price ?? '';
-    const firstStock = list[0]?.stock ?? '';
+    const firstStock = list[0]?.stock !== undefined ? list[0].stock : '';
 
     // Khusus Layanan Extras (Di Luar Qty) - 6 Bagian sesuai Gambar 5
     if (tier === 'extra_3') {
@@ -32074,6 +32154,9 @@ PANDUAN & KETENTUAN PEMESANAN:
                 list.forEach(item => {
                   if (item._prev_stock !== undefined) {
                     item.stock = item._prev_stock;
+                    delete item._stock_from_unlimited;
+                  } else if (currentMode === 'unlimited' && item.stock === null && !item.is_default_none) {
+                    item._stock_from_unlimited = true;
                   }
                 });
               }
@@ -32088,14 +32171,33 @@ PANDUAN & KETENTUAN PEMESANAN:
               }
               primaryState.stock_mode_tiers[tier] = val;
               if (val === 'same' && list && list.length > 0) {
-                const firstVal = list[0]?.stock !== undefined ? list[0].stock : '';
-                list.forEach((item, idx) => {
-                  if (idx > 0 && !item.is_default_none && item.name && item.name.trim() !== '') item.stock = firstVal;
-                });
+                const isFromUnlimited = (currentMode === 'unlimited') || Boolean(list[0]?._stock_from_unlimited);
+                if (isFromUnlimited) {
+                  // Pindah dari "Semua stok Unlimited" ke "Semua Stok Sama":
+                  // Reset stok agar kosong ('') / siap diisi angka, jangan warisi null / 'Unlimited'.
+                  list.forEach(item => {
+                    if (item && !item.is_default_none) {
+                      item.stock = '';
+                      delete item._stock_from_unlimited;
+                    }
+                  });
+                } else {
+                  const rawFirst = list[0]?.stock !== undefined ? list[0].stock : '';
+                  const isFirstUnlim = (rawFirst === null || (typeof rawFirst === 'string' && rawFirst.trim().toLowerCase() === 'unlimited'));
+                  const firstVal = isFirstUnlim ? null : rawFirst;
+                  if (isFirstUnlim && list[0]) list[0].stock = null;
+                  list.forEach((item, idx) => {
+                    if (idx > 0 && !item.is_default_none && item.name && item.name.trim() !== '') {
+                      item.stock = firstVal;
+                      delete item._stock_from_unlimited;
+                    }
+                  });
+                }
               } else if (val === 'unlimited' && list) {
                 list.forEach(item => {
                   if (!item.is_default_none && item.name && item.name.trim() !== '') {
                     item.stock = null;
+                    item._stock_from_unlimited = true;
                   }
                 });
               }
@@ -32229,6 +32331,7 @@ PANDUAN & KETENTUAN PEMESANAN:
               } else if (field === 'stock') {
                 item.stock = parseVariationStockInput(e.target.value);
                 item._prev_stock = item.stock;
+                delete item._stock_from_unlimited;
               } else {
                 item[field] = e.target.value;
               }
@@ -32402,14 +32505,20 @@ PANDUAN & KETENTUAN PEMESANAN:
               } else if (field === 'stock' && primaryState.stock_mode_tiers?.tier1 === 'same') {
                 const val = item.stock;
                 materialsState.forEach((m, mIdx) => {
-                  if (mIdx > 0 && m.name && m.name.trim() !== '') m.stock = val;
+                  if (mIdx > 0 && m.name && m.name.trim() !== '') {
+                    m.stock = val;
+                    delete m._stock_from_unlimited;
+                  }
                 });
                 container.querySelectorAll('.variation-option-row:not([data-idx="0"])').forEach(r => {
                   const rId = r.getAttribute('data-id');
                   const mItem = materialsState.find(m => String(m.id) === String(rId));
                   if (mItem && mItem.name && mItem.name.trim() !== '') {
                     const si = r.querySelector('input[data-field="stock"]');
-                    if (si) si.value = (val === null ? 'Unlimited' : val);
+                    if (si) {
+                      si.value = (val === null ? 'Unlimited' : val);
+                      validateOptionField(si, false);
+                    }
                   }
                 });
               }
@@ -32449,10 +32558,13 @@ PANDUAN & KETENTUAN PEMESANAN:
           };
         });
 
-        // Klik atau fokus pada kolom stok saat mode Unlimited / Semua Stok Sama aktif -> keluar ke mode individual siap edit/pilih
+        // Klik atau fokus pada kolom stok saat mode Unlimited aktif, atau baris opsi ke-2+ saat mode Semua Stok Sama aktif -> keluar ke mode individual siap edit/pilih
         container.querySelectorAll('input[data-field="stock"]').forEach(stockInp => {
           const rowEl = stockInp.closest('.variation-option-row');
           const onBreakGlobal = () => {
+            const curMode = primaryState.stock_mode_tiers?.tier1 || '';
+            const rIdx = rowEl ? parseInt(rowEl.getAttribute('data-idx'), 10) : NaN;
+            if (curMode === 'same' && rIdx === 0) return;
             breakGlobalStockModeOnRowInteract('tier1', rowEl, stockInp, container);
           };
           stockInp.addEventListener('mousedown', onBreakGlobal);
@@ -32643,6 +32755,7 @@ PANDUAN & KETENTUAN PEMESANAN:
               } else if (field === 'stock') {
                 item.stock = parseVariationStockInput(e.target.value);
                 item._prev_stock = item.stock;
+                delete item._stock_from_unlimited;
               } else {
                 item[field] = e.target.value;
               }
@@ -32804,14 +32917,20 @@ PANDUAN & KETENTUAN PEMESANAN:
               } else if (field === 'stock' && primaryState.stock_mode_tiers?.[tier] === 'same') {
                 const val = item.stock;
                 currentList.forEach((f, fIdx) => {
-                  if (fIdx > 0 && f.name && f.name.trim() !== '' && !f.is_default_none) f.stock = val;
+                  if (fIdx > 0 && f.name && f.name.trim() !== '' && !f.is_default_none) {
+                    f.stock = val;
+                    delete f._stock_from_unlimited;
+                  }
                 });
                 container.querySelectorAll('.variation-option-row:not([data-idx="0"])').forEach(r => {
                   const rId = r.getAttribute('data-id');
                   const fItem = currentList.find(f => String(f.id) === String(rId));
                   if (fItem && fItem.name && fItem.name.trim() !== '' && !fItem.is_default_none) {
                     const si = r.querySelector('input[data-field="stock"]');
-                    if (si) si.value = (val === null ? 'Unlimited' : val);
+                    if (si) {
+                      si.value = (val === null ? 'Unlimited' : val);
+                      validateOptionField(si, false);
+                    }
                     updateRowOptionGear(r, tier, rId);
                   }
                 });
@@ -32982,11 +33101,14 @@ PANDUAN & KETENTUAN PEMESANAN:
           };
         });
 
-        // Klik atau fokus pada kolom stok saat mode Unlimited / Semua Stok Sama aktif -> keluar ke mode individual siap edit/pilih
+        // Klik atau fokus pada kolom stok saat mode Unlimited aktif, atau baris opsi ke-2+ saat mode Semua Stok Sama aktif -> keluar ke mode individual siap edit/pilih
         container.querySelectorAll('input[data-field="stock"]').forEach(stockInp => {
           const rowEl = stockInp.closest('.variation-option-row');
           if (!rowEl || rowEl.classList.contains('default-none-row')) return;
           const onBreakGlobal = () => {
+            const curMode = primaryState.stock_mode_tiers?.[tier] || '';
+            const rIdx = parseInt(rowEl.getAttribute('data-idx'), 10);
+            if (curMode === 'same' && rIdx === 0) return;
             breakGlobalStockModeOnRowInteract(tier, rowEl, stockInp, container);
           };
           stockInp.addEventListener('mousedown', onBreakGlobal);
