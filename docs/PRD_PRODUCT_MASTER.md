@@ -3,7 +3,7 @@
 **Dokumen Acuan**: `docs/PRD_PRODUCT_MASTER.md`
 **Sistem**: Songer Creative Admin Panel, Buyer Store, POS Kasir, dan Ekosistem Multi-Tenant
 **Status Audit**: Selesai Diverifikasi Berdasarkan Kode Aktual (Code Freeze / Audit Only)
-**Terakhir Diperbarui**: 08 November 2026 (WIB)
+**Terakhir Diperbarui**: 21 Desember 2026 (WIB)
 **File Acuan Utama**: `js/product-form.js`, `js/db.js`, `admin.html`, `js/admin-app.js`, `js/buyer-store.js`, `js/pdp.js`, `js/pricing-calculator.js`, `js/category-manager.js`, `js/promo-manager.js`, `js/utils.js`, `prisma/schema.prisma`
 
 ---
@@ -202,12 +202,29 @@ Step 1 dimulai ketika admin membuka menu Tambah Produk atau Edit Produk:
      * Mengambil snapshot pembanding: `initialEditSnapshot = getNormalizedProductStateSnapshot()` untuk mendeteksi perubahan data saat pembatalan.
 
 ### 3.2. Gerbang Sekuensial Step 1 (Sequential Gating Workflow)
-Step 1 menerapkan pembukaan field bertahap (*progressive disclosure*) yang dikendalikan oleh fungsi `updateStep1SequentialGatingDOM()` (`js/product-form.js` baris 21933):
+Step 1 menerapkan pembukaan field bertahap (*progressive disclosure*) yang dikendalikan oleh fungsi `updateStep1SequentialGatingDOM()` (`js/product-form.js` baris 21933) bersama `updateStep1DynamicDescriptions()`:
+- **1. `Jenis Produk *` & Sub-pilihan `Detail Produk *` (`#section-step1-input1-type`)**:
+  * Pilihan utama tetap **`[Fisik] | [Non Fisik]`** (`primaryState.product_type`: `'physical'` / `'non_physical'`, kompatibel dengan nilai `'fisik'` / `'non_fisik'` melalui `normalizeProductTypeValue()` & `isNonPhysicalProductType()`).
+  * Ketika **`Non Fisik`** dipilih, tampil baris sub-pilihan **`Detail Produk *`** (`#section-step1-non-physical-subtype`) tepat di bawahnya: **`[Produk Digital] | [Jasa/Layanan]`** (`primaryState.non_physical_subtype`: `'digital'` | `'service'`).
+  * Saat **`Fisik`** dipilih, baris `Detail Produk *` disembunyikan.
+  * Kompatibilitas data lama: produk `non_physical` / `non_fisik` lama yang belum memiliki `non_physical_subtype` otomatis diperlakukan sebagai `'digital'` via `normalizeNonPhysicalSubtype()`.
+- **2. Dual `Nama Produk *` (`Etalase Toko` & `POS Kasir`, `#section-step1-input5-name`)**:
+  * Input `#input-prod-name` dipertahankan sebagai **`Etalase Toko`** (ID internal produk `currentEditingId` tetap ada dan tidak berubah).
+  * Input **`POS Kasir`** (`#input-prod-pos-name`, maks. 60 karakter) ditambahkan tepat di bawahnya bersama wadah chip saran `#pos-name-suggestions-wrapper`.
+  * **Generator Saran Otomatis Adaptif (`generatePosNameSuggestions()`)**: mendukung hingga **10 chip** (`MAX_SUGGESTIONS = 10`) terdeduplikasi — mencakup 1 kata inti setelah membuang awalan umum (`Cetak`, `Jual`, `Jasa`, `Promo`, `Paket`, `Custom`, dll.), 2 kata inti tanpa penghubung (`&`, `dan`, dll.), 2 kata pertama, 3 kata pertama, kombinasi kata inti relevan berikutnya, inisial singkat 2–5 huruf **UPPERCASE**, frasa **Title Case**, serta pengecekan bentrok terhadap nama produk/POS di `DB.getProducts()` (selain `currentEditingId`; nama sama tetap diizinkan, namun saran yang bentrok otomatis diberi varian bernomor urut `... 2`, `... 3`).
+  * **Kunci Manual Override (`primaryState.pos_name_manual_override`)**: bila belum override (`false`), perubahan pada `Etalase Toko` otomatis memperbarui `POS Kasir` ke saran pertama; begitu penjual mengetik manual di `POS Kasir` atau memilih chip saran, `pos_name_manual_override` dikunci ke `true` agar tidak tertimpa saat `Etalase Toko` diubah, dan hanya reset otomatis ke `false` apabila input `POS Kasir` dikosongkan.
+- **3. Rencana Lanjutan Percabangan Jenis Produk**:
+  * **Produk Fisik (Terkunci)**: Menggunakan alur stabil Step 2 — Max. Order per-baris (`mat`), Harga Grosir, Kelipatan Order, mode stok variasi (`Semua stok Unlimited` & `Semua Stok Sama`), input ukuran manual drawer, dan **Inline Rule Strip** `#shopee-drawer-order-notice`.
+  * **Produk Digital**: Memakai template detail standar (seperti Produk Fisik tanpa pengaturan pengiriman).
+  * **Jasa/Layanan**: Tahap berikutnya memakai label `Paket 1–5` / `[+ Variasi Paket]` dan fungsi render Detail Produk terpisah ala **Tab Fiverr**.
+
 ```mermaid
 graph TD
-    Start([Buka Form Step 1]) --> Step1_1[Pilih Jenis Produk / Layanan: Fisik vs Non Fisik]
+    Start([Buka Form Step 1]) --> Step1_1[Pilih Jenis Produk: Fisik vs Non Fisik]
     Step1_1 -- Belum Dipilih --> Gate1_Lock[Placeholder Terkunci: step1-gated-placeholder Aktif]
-    Step1_1 -- Terpilih: physical / non_physical --> Step1_2[Buka Kontainer: step1-unlocked-fields]
+    Step1_1 -- Terpilih: non_physical --> SubType[Buka Detail Produk: Produk Digital vs Jasa/Layanan]
+    Step1_1 -- Terpilih: physical --> Step1_2[Buka Kontainer: step1-unlocked-fields]
+    SubType --> Step1_2
 
     Step1_2 --> Step1_3[Pilihan: Tampilkan di Etalase Toko ON / OFF]
     Step1_3 -- Toggle ON (is_active: true) --> Step1_4[Wajib Memilih Model Kartu Produk: A, B, atau C]
@@ -218,7 +235,7 @@ graph TD
     BypassCard --> Step1_5
 
     Step1_5 --> Step1_6[Upload Foto Produk: Minimal 1 Cover Image]
-    Step1_5 --> Step1_7[Input Nama Produk: 5 s/d 150 Karakter]
+    Step1_5 --> Step1_7[Input Dual Nama Produk: Etalase Toko 5-150 Kar + POS Kasir & Chip Saran]
     Step1_5 --> Step1_8[Konfigurasi Label Khusus 1 & 2: Datalist Combobox]
 
     Step1_6 & Step1_7 & Step1_8 --> S1_Next{Klik Tombol 'Lanjut ke Step 2'}
@@ -231,10 +248,10 @@ Ketika tombol `#btn-step-1-next` diklik:
 1. Memanggil `goToStep(2)` (`js/product-form.js` baris 21736).
 2. Mengeksekusi `syncStateFromDOM()` untuk memastikan nilai yang tertulis di input sinkron dengan `primaryState`.
 3. Menjalankan validasi prasyarat Step 1:
-   - `primaryState.product_type` wajib bernilai `'physical'` atau `'non_physical'`.
+   - `primaryState.product_type` wajib dipilih (`'physical'` / `'non_physical'`, normalisasi kompatibel dengan `'fisik'` / `'non_fisik'`); bila `non_physical`, `non_physical_subtype` otomatis ternormalisasi ke `'digital'` atau `'service'`.
    - Jika `primaryState.is_active === true`, maka `primaryState.card_variant` tidak boleh kosong.
    - Jika `primaryState.is_active === true`, maka `primaryState.images` atau `image_url` wajib berisi minimal 1 foto.
-   - `primaryState.name` wajib diisi minimal 5 karakter (whitespace diabaikan).
+   - `primaryState.name` (`Etalase Toko`) wajib diisi minimal 5 karakter (whitespace diabaikan); `primaryState.pos_name` (`POS Kasir`) bersifat opsional dan tetap sinkron dengan `syncStateFromDOM()`.
    - Jika Model Kartu bukan 'B' dan label khusus diaktifkan: Label 1 wajib diisi, dan Label 1 tidak boleh sama dengan Label 2.
 4. Jika terdapat pelanggaran: memicu `showWizardErrorBanner(s1Errors)` dan melakukan *smooth scroll* serta *focus ring* merah pada elemen yang tidak valid.
 5. Jika valid: menyembunyikan banner error, menetapkan `currentStep = 2`, memanggil `updateStepVisibility()`, me-render markup Step 2 ke dalam `#step-pane-2`, menginisialisasi listener interaktif Step 2 via `bindStep2InteractiveEvents()`, dan mengaktifkan `initStep2SubnavObserver()`.
@@ -245,12 +262,13 @@ Ketika tombol `#btn-step-1-next` diklik:
 
 | No | Nama Fitur | Tujuan & Kegunaan | UI / UX Komponen | Selector ID / Class | Variabel State Terikat | Fungsi Pengelola | Event Pemicu | Validasi & Aturan Bisnis | Persistensi Data | Modul Dependensi |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 1 | Jenis Produk / Layanan | Membedakan alur barang fisik (memerlukan pengiriman) vs non-fisik (jasa/digital tanpa ekspedisi). | 2 Tombol Radio Card interaktif (*Fisik* & *Non Fisik*) dengan ikon Lucide. | `#product-type-selector-group`, `.btn-select-product-type` | `primaryState.product_type` | `bindFormEvents()` (L21846) | `click` pada button | Wajib dipilih salah satu (`'physical'` / `'non_physical'`). Default kosong saat buat baru. | Kolom `product_type` di tabel `products`. | Pengiriman Step 2, Storefront, POS Kasir. |
+| 1 | Jenis Produk / Layanan | Membedakan alur barang fisik (memerlukan pengiriman) vs non-fisik (produk digital / jasa tanpa ekspedisi). | 2 Radio Card (*Fisik* & *Non Fisik*). | `#product-type-selector-group`, `input[name="product_type_radio"]` | `primaryState.product_type` | `bindFormEvents()`, `normalizeProductTypeValue()` | `change` pada radio input | Wajib dipilih salah satu (`'physical'` / `'non_physical'`, kompatibel `'fisik'` / `'non_fisik'`). Default kosong saat buat baru. | Kolom `product_type` di tabel `products`. | Pengiriman Step 2, Sub-pilihan `Detail Produk *`, Storefront, POS Kasir. |
+| 1A | Detail Produk * (Sub-pilihan Non Fisik) | Membedakan *Produk Digital* (template detail standar tanpa pengiriman) dan *Jasa/Layanan* (rencana paket ala Tab Fiverr). | 2 Radio Card (*Produk Digital* & *Jasa/Layanan*), tampil tepat di bawah Jenis Produk saat `Non Fisik` aktif; sembunyi saat `Fisik`. | `#section-step1-non-physical-subtype`, `#non-physical-subtype-selector-group`, `input[name="non_physical_subtype_radio"]` | `primaryState.non_physical_subtype` | `updateStep1DynamicDescriptions()`, `normalizeNonPhysicalSubtype()` | `change` pada radio sub-pilihan | Nilai `'digital'` \| `'service'`. Produk `non_physical` / `non_fisik` lama tanpa subtype otomatis diperlakukan sebagai `'digital'`. | `primaryState.non_physical_subtype` (draf & form state). | Step 2 & detail produk non-fisik tahap lanjutan. |
 | 2 | Tampilkan di Etalase | Mengatur visibilitas produk di katalog pembeli (Storefront). Jika nonaktif, produk hanya untuk kasir POS. | Toggle switch modern dengan warna brand primer. | `#toggle-is-active-form` | `primaryState.is_active` | `bindFormEvents()` (L21846) | `change` pada checkbox | Boolean. Jika OFF, pemilihan model kartu dan upload foto cover tidak diwajibkan. | Kolom `is_active` di tabel `products`. | `buyer-store.js`, POS Kasir, PDP. |
 | 3 | Model Kartu Produk | Memilih layout pratinjau dan kartu etalase: Model A (Klasik/Cetak), Model B (Minimalis/Jasa), Model C (Detail/Retail). | 3 Radio Cards dengan preview thumbnail mini dan radio mark warna dinamis. | `#card-model-selector-group`, `input[name="card_variant_radio"]` | `primaryState.card_variant`, `primaryState.card_variant_override` | `bindFormEvents()`, `updateStep1DynamicDescriptions()` | `change` pada radio input | Wajib dipilih jika `is_active: true`. Model B otomatis menonaktifkan fitur label khusus. | Kolom `card_variant` di tabel `products`. | `buyer-store.js` (`renderCardVariantA/B/C`), Step 1 Live Preview. |
 | 4 | Galeri Foto Produk (10 Slot) | Upload gambar produk dengan auto kompresi Canvas dan rasio adaptif. | 10 slot grid foto responsif (3 kolom mobile, 5 desktop) dengan badge Cover & aksi geser/hapus. | `#gallery-slots-container`, `#input-prod-images-hidden`, `#input-prod-image` | `primaryState.images` (array), `primaryState.image_url` | `compressProductImage()` (L94), `refreshGalleryDOM()` | `change` pada file input, drag-and-drop | Maksimal 10 foto (sebelumnya 9). Kompresi senyap canvas ke WebP/JPEG kualitas 0.8 (max 1200px). Minimal 1 foto jika etalase ON. | Kolom `images` (array JSON) dan `image_url` di tabel `products`. | PDP gallery, Storefront card preview, Kasir POS thumbnail. |
 | 5 | Rasio Aspek Foto | Mengatur proporsi crop tampilan foto (1:1 Persegi, 4:3 Lanskap, atau 3:4 Potret). | Badge indikator rasio dinamis di atas slot foto. | `#gallery-ratio-badge`, `input[name="photo_aspect_ratio"]` | `primaryState.image_aspect_ratio` | `getActiveCardRatioInfo()` | `change` pada radio rasio | Model A: 1:1, Model B: 3:4, Model C: 4:3. Menyesuaikan CSS aspect ratio kontainer gambar. | Kolom `image_aspect_ratio` di tabel `products`. | `buyer-store.js`, Live Preview. |
-| 6 | Nama Produk | Identitas utama judul produk dagang. | Input teks dengan indikator counter panjang karakter `(0 / 150)`. | `#input-prod-name`, `#name-char-count`, `#name-min-length-error` | `primaryState.name` | `handleProductNameValidation()` (L21710) | `input`, `blur` pada input teks | Wajib diisi. Minimal 5 karakter, maksimal 150 karakter. Whitespace awal/akhir dibersihkan. | Kolom `name` di tabel `products`. | Seluruh modul (POS, PDP, Invoice, SEO, Search). |
+| 6 | Nama Produk * (`Etalase Toko` & `POS Kasir`) | Dual input nama: judul lengkap untuk *Etalase Toko* dan nama ringkas untuk *POS Kasir* / struk, dengan saran adaptif hingga 10 chip. | Input `#input-prod-name` (`0 / 150`), input `#input-prod-pos-name` (`0 / 60`), dan wadah chip `#pos-name-suggestions-wrapper` (`max-h-24 overflow-y-auto`); ID internal `currentEditingId` tidak berubah. | `#section-step1-input5-name`, `#input-prod-name`, `#input-prod-pos-name`, `#pos-name-suggestions-wrapper`, `.btn-pos-name-suggestion` | `primaryState.name`, `primaryState.pos_name`, `primaryState.pos_name_manual_override` | `handleProductNameValidation()`, `generatePosNameSuggestions()`, `syncPosNameSuggestionsFromEtalase()`, `refreshPosNameSuggestionChipsUI()` | `input`, `blur` pada input nama; `click` pada chip saran | `Etalase Toko` wajib 5–150 karakter. `POS Kasir` maks. 60 karakter; auto-fill saran ke-1 bila `!pos_name_manual_override`, terkunci saat diketik manual/pilih chip, reset saat dikosongkan. Generator maks. 10 chip Title Case + inisial UPPERCASE + varian bernomor (`... 2`, `... 3`) bila bentrok dengan produk lain (nama sama tetap diizinkan). | Kolom `name` di `products`; `pos_name` & `pos_name_manual_override` di state/draf. | Seluruh modul (POS, PDP, Invoice, Search, Daftar Produk). |
 | 7 | Toggle Label Khusus | Mengaktifkan/menonaktifkan pita label promo pada kartu (cth: "Best Seller", "Free Ongkir"). | Toggle switch ON/OFF. Otomatis disabled dan terkunci jika memilih Model Kartu B. Teks bantuan: "Isi minimal 1 label, atau nonaktifkan jika tidak digunakan." | `#toggle-enable-custom-labels`, `#label-custom-disabled-notice` | `primaryState.show_badge`, `primaryState.has_custom_labels` | `bindFormEvents()` | `change` pada checkbox | Boolean. Disabled permanen pada Model B karena kartu minimalis tidak memiliki badge banner. | Kolom `has_custom_labels` dan `show_badge` di `products`. | Storefront badges (`buyer-store.js`), Live Preview. |
 | 8 | Preset Label Khusus (Ditiadakan) | Bagian tombol pill chip preset instan (`#custom-labels-preset-group`, `.btn-preset-label-step1`) ditiadakan karena styling, radius, dan warna label khusus telah dikelola via Accordion Desain Kartu (Promo & Diskon), sedangkan saran teks label dikelola langsung melalui dropdown riwayat Combobox Datalist (`custom-labels-history-list`). | Dihapus / Tidak Diperlukan | - | `primaryState.custom_labels` | `updateCustomLabelsLockState()` | - | Pengisian teks label khusus dilakukan via input slot combobox 1 & 2. | Tersimpan ke dalam array `custom_labels` & riwayat datalist. | Accordion Desain Kartu, Live Preview badge. |
 | 9 | Input Label Khusus 1 | Teks badge banner kiri atas kartu etalase. | Input/Pilih Combobox (`.clean-datalist-popover`) dengan panah dropdown dan tombol bersihkan (✕). | `#input-custom-label-1`, `#char-count-label-1`, `#error-custom-label-1` | `primaryState.custom_labels[0]` | `bindCleanDatalistPopovers()` (L787) | `focus`, `input`, `click`, `blur` | Maksimal 15 karakter grapheme. Wajib jika toggle label aktif. Tidak boleh sama dengan Label 2. | Disimpan ke array `custom_labels` & riwayat datalist. | Storefront badge 1. |
@@ -1602,19 +1620,36 @@ Struktur variasi pada Songer Creative mengadopsi sistem hirarki 4 tingkat + 1 se
       - Test Suite: `scratch/test_task210c7fB_sales_design_color.js` (17 skenario / 19 assertion, 100% PASS, 0 FAIL).
       - Pengujian Regresi: Seluruh 9 test suite terdahulu (Task 6C, 7C, 7D, 6E-1, 6E-2, 6F-1, 6F-2, 7B) tetap 100% PASS tanpa regresi.
 
-### 7.2. Sistem Desain, Radius & Variabel Warna
-- **Radius Border Tegas**:
-  - Seluruh kartu seksi Step 2: `border-radius: 0.5rem !important;` (`rounded-lg` / 8px).
-  - Seluruh elemen kontrol input, tombol, select, chip pill: `border-radius: 0.375rem !important;` (`rounded-md` / 6px).
+### 7.2. Sistem Desain, Radius & Variabel Warna (Acuan Standar UI/UX "Tambah Produk")
+- **Card, Container & Surface**:
+  - Kontainer utama `#product-form-wrapper`: fluid (`w-full max-w-none`, `pb-6 sm:pb-12`).
+  - Card section Step 1–2 (`.step1-section-card`, `.step2-section-card`): flat putih (`bg-white rounded-lg border-0 shadow-none`, radius `8px`).
+  - Sub-panel / nested box (`.variation-card-block`, `#card-extra-service`): `bg-slate-50/70 rounded-lg border border-slate-300 shadow-none`.
+  - Footer aksi (`#step1-footer-actions`, `#step2-footer-actions`): `bg-white rounded-lg border-0 shadow-none` (tombol aksi utama memakai `btn-primary-brand` solid `--color-primary`).
+  - Modal dialog (`#modal-cancel-form-confirm`): `bg-white rounded-lg shadow-xl border border-slate-200`.
+  - Mobile bottom sheet (`#mobile-preview-sheet`): `bg-white rounded-t-2xl rounded-b-none shadow-2xl border-0 max-h-[88dvh]`.
   - Menghilangkan *nested double borders* di seluruh panel.
   - Kartu Produk: Menggunakan default `0px` (sudut tegas) dengan opsi kustomisasi lengkap `0px`, `4px`, `8px`, `16px`, `24px` (Task 2.9C).
-- **Variabel Warna Dinamis (Sistem Dual-Color Branding)**:
-  - Warna Primer (`var(--color-primary)`): Navbar, tab subnav aktif, tombol aksi utama (#btn-step-1-next, #btn-submit-product), focus ring, dan background footer 1.
-  - Warna Sekunder (`var(--color-secondary)`): Badge promo, bintang rating, background footer 2, tombol aksi beli cepat.
-  - Warna Hover & Subtle: `var(--color-primary-hover)`, `var(--color-primary-subtle)` (background lembut elemen aktif/terpilih).
+- **Input, Select & Textarea**:
+  - Tinggi `h-9 sm:h-10` (`36px`/`40px`), `rounded-md` (`6px`), `border border-slate-300`, focus mengikuti `--color-primary` & ring `--color-primary-subtle`.
+- **Button, Radio Card, Toggle & Chip**:
+  - Primary: `btn-primary-brand rounded-md text-xs font-bold text-white shadow-none` (tinggi `42px` di mobile `<640px`).
+  - Secondary/Ghost: `rounded-md text-xs font-semibold`, modal secondary `border border-slate-300 text-slate-700 hover:bg-slate-50`.
+  - Dashed Add (`#btn-enable-variants`): `rounded-md border border-dashed text-xs font-bold bg-white`.
+  - Radio Card: `rounded-md text-xs sm:text-[13px] font-semibold border border-slate-200` (aktif: `--color-primary` & `--color-primary-subtle`).
+  - Toggle Switch: `w-11 h-6 bg-slate-200 rounded-full` (ON: `--color-primary`).
+  - Chip Saran (`#pos-name-suggestions-wrapper`, chip ukuran): `px-2.5 py-1 rounded-md text-xs font-semibold border border-slate-300 bg-white text-slate-700`.
+- **Tipografi & Hierarki Teks**:
+  - Font sans `'Inter'`, mono `'JetBrains Mono'`.
+  - Judul section `h2`: `text-base sm:text-lg font-bold` (`--color-primary`).
+  - Label utama: `text-xs font-bold text-slate-800`; Sub-label: `text-xs font-semibold text-slate-700`; Helper: `text-xs text-slate-500`; Counter: `text-xs font-mono text-slate-400`; Error field: `text-[11px] font-semibold text-red-600`.
 - **Tipografi Tools Desain Kartu (SC-ADMIN-CARD-TOOLS-UI-12A)**:
   - Seluruh teks antarmuka tools desain kartu pada panel desktop dan drawer mobile (judul accordion, label input, HEX code, counter karakter, petunjuk) dikunci menggunakan ketebalan normal: `font-weight: 400 !important;` (tanpa bold/semibold liar).
   - Ukuran teks label mobile dikunci pada 11px dengan line-height 16px.
+- **Token CSS & Variabel Warna Dinamis (Sistem Dual-Color Branding)**:
+  - `--color-primary` (`#33b589`), `--color-primary-hover`, `--color-primary-subtle`, `--color-primary-contrast`, `--color-secondary` (`#f59e0b`), `--color-base` (`#f8fafc`), `--color-body-bg`, dan `--mini-pdp-accent-color`.
+  - Warna Primer (`var(--color-primary)`): Navbar, tab subnav aktif, tombol aksi utama (`#btn-step-1-next`, `#btn-submit-product`), focus ring, judul section, switch ON, radio card aktif, dan background footer 1.
+  - Warna Sekunder (`var(--color-secondary)`): Badge promo, bintang rating, background footer 2, tombol aksi beli cepat.
 
 ---
 
@@ -1640,8 +1675,9 @@ Berikut adalah inventaris teknis seluruh variabel state yang bekerja pada formul
 | `previewTestState` | `js/product-form.js` (L160) | Object | `{ selectedTier1Id, selectedTier2Id, qty: 1, ... }` | State pilihan simulasi interaktif pembeli saat menguji klik varian di pratinjau. | Klik pada chip pratinjau | Handler chip pratinjau live card | Drawer & PDP live simulation | Sementara (In-Memory) |
 | `has_variant_dimensions` | `js/product-form.js` (L1044) | Boolean | `false` | Menandai apakah berat dan dimensi diatur berbeda untuk tiap variasi produk di List Variasi Produk. | Toggle `#toggle-variant-dimensions` (Step 2 Pengiriman) | `setVariantDimensionsState()` | `renderCombinationMatrixTable()`, validasi, shipping | Disimpan di `shipping_config` & `products` |
 | `variant_dimensions` | `js/product-form.js` (L1045) | Object | `{}` | Menyimpan pemetaan data berat (gram) dan dimensi ($P \times L \times T$ cm) per varian berdasarkan `mat.id`. | Input kolom matriks `.combo-variant-weight-input` & `.combo-variant-dim-*` | `syncStateFromDOM()`, `oninput` | `renderCombinationMatrixTable()`, shipping calculation | Disimpan di tabel `products` di `js/db.js` |
-| `has_variant_dimensions` | `js/product-form.js` (L1044) | Boolean | `false` | Menandai apakah berat dan dimensi diatur berbeda untuk tiap variasi produk di List Variasi Produk. | Toggle `#toggle-variant-dimensions` (Step 2 Pengiriman) | `setVariantDimensionsState()` | `renderCombinationMatrixTable()`, validasi, shipping | Disimpan di `shipping_config` & `products` |
-| `variant_dimensions` | `js/product-form.js` (L1045) | Object | `{}` | Menyimpan pemetaan data berat (gram) dan dimensi ($P \times L \times T$ cm) per varian berdasarkan `mat.id`. | Input kolom matriks `.combo-variant-weight-input` & `.combo-variant-dim-*` | `syncStateFromDOM()`, `oninput` | `renderCombinationMatrixTable()`, shipping calculation | Disimpan di tabel `products` di `js/db.js` |
+| `primaryState.non_physical_subtype` | `js/product-form.js` (L1273) | String | `''` (`'digital'` fallback untuk `non_physical`) | Sub-pilihan `Detail Produk *` saat `product_type === 'non_physical'` (`'digital'` \| `'service'`). | Radio `non_physical_subtype_radio` / fallback data lama | `bindFormEvents()`, `loadProductForEdit()`, `syncStateFromDOM()` | `updateStep1DynamicDescriptions()`, rencana detail Jasa/Layanan | Disimpan di draf & state form |
+| `primaryState.pos_name` | `js/product-form.js` (L1260) | String | `''` | Nama produk singkat khusus tampilan POS Kasir & struk thermal (maks. 60 karakter). | Input `#input-prod-pos-name` / saran 1 `generatePosNameSuggestions()` | `syncPosNameSuggestionsFromEtalase()`, klik chip `.btn-pos-name-suggestion`, `syncStateFromDOM()` | `#input-prod-pos-name`, chip highlight, rencana tampilan `Daftar Produk` & POS | Disimpan di draf & state form |
+| `primaryState.pos_name_manual_override` | `js/product-form.js` (L1261) | Boolean | `false` | Kunci agar `POS Kasir` tidak tertimpa saat `Etalase Toko` diubah setelah seller mengetik manual atau memilih chip; reset ke `false` bila input dikosongkan. | Interaksi `#input-prod-pos-name` & klik chip | Event `input` `#input-prod-pos-name`, `bindPosNameSuggestionChipClicks()` | `syncPosNameSuggestionsFromEtalase()` | Disimpan di draf & state form |
 
 ---
 
@@ -1665,6 +1701,11 @@ Berikut adalah fungsi-fungsi kunci yang membentuk alur kerja modul produk:
 | `calculateProductPrice()` | `js/pricing-calculator.js` (L85) | `product` (Obj), `options` (Obj) | Object (Result) | Engine kalkulasi sentral: menghitung harga jual, modal HPP, margin keuntungan, subtotal, dan diskon untuk seluruh formula 1–7. | `updateProductCardLivePreview()`, `pdp.js`, `admin-app.js` (POS) | `calculateBilledArea()`, `formatIDR()` |
 | `createProduct()` | `js/db.js` (L2685) | `productData`, `materialsList`, `finishingsList` | Object (New Product) | Menyimpan data produk baru ke dalam tabel localStorage `songer_products`, `songer_materials`, dan `songer_finishings`. | `ProductForm.handleFormSubmit()` | `generateUUID()`, `saveCustomLabelToHistory()`, `saveFooterTextToHistory()` |
 | `updateProduct()` | `js/db.js` (L2903) | `id`, `productData`, `materialsList`, `finishingsList` | Object (Updated Product) | Memperbarui data produk lama yang ada di tabel localStorage secara menyeluruh. | `ProductForm.handleFormSubmit()` | `saveCustomLabelToHistory()`, `saveFooterTextToHistory()` |
+| `normalizeProductTypeValue()` & `isNonPhysicalProductType()` | `js/product-form.js` (L2763–L2776) | `rawType` (String) | String (`'physical'` \| `'non_physical'` \| `''`) / Boolean | Menormalkan nilai jenis produk (`physical`/`fisik` dan `non_physical`/`non_fisik`) untuk kompatibilitas mundur. | `renderForm()`, `isStep1Complete()`, `goToStep()`, `validateForm()`, `syncStateFromDOM()` | String normalization |
+| `normalizeNonPhysicalSubtype()` | `js/product-form.js` (L2778) | `rawSubtype`, `productType` | String (`'digital'` \| `'service'` \| `''`) | Memastikan produk `non_physical` lama tanpa subtype otomatis diperlakukan sebagai `'digital'`. | `loadProductForEdit()`, `loadDraftFromStorage()`, `updateStep1DynamicDescriptions()`, `syncStateFromDOM()` | `isNonPhysicalProductType()` |
+| `generatePosNameSuggestions()` | `js/product-form.js` (L2792) | `etalaseName`, `excludeProductId` | Array of Strings (maks. 10) | Menghasilkan hingga 10 saran nama POS Kasir terdeduplikasi (1 kata inti, 2 kata inti/pertama, 3 kata pertama, kombinasi relevan, inisial UPPERCASE, Title Case, dan varian bernomor `... 2`, `... 3` saat bentrok). | `renderPosNameSuggestionChipsHtml()`, `syncPosNameSuggestionsFromEtalase()`, `loadProductForEdit()` | `DB.getProducts()` |
+| `syncPosNameSuggestionsFromEtalase()` & `refreshPosNameSuggestionChipsUI()` | `js/product-form.js` (L2968–L3015) | `etalaseVal` (String) | `void` | Memperbarui input `POS Kasir` otomatis (jika `!pos_name_manual_override`) dan merender ulang chip saran di `#pos-name-suggestions-wrapper`. | Event `input` `#input-prod-name` & `#step2-input-name` | `generatePosNameSuggestions()`, `renderPosNameSuggestionChipsHtml()`, `bindPosNameSuggestionChipClicks()` |
+| `buildShopeeDrawerOrderNotices()` & `renderInlineRuleStripInnerHtml()` | `js/product-form.js` (L10748–L10891) | `rule`, `curQty`, `maxOrderInfoArg`, `isMaxOrderVisibleArg` / `notices`, `accentColor` | Array / String (HTML) | Menyusun dan merender `#shopee-drawer-order-notice` (maks. 2 baris statis, pengecilan teks otomatis saat 3+ kondisi, format dinamis `Kelipatan Order`). | `renderShopeeDrawerOrderNoticeHtml()`, `updateShopeeDrawerOrderNotice()` | `formatCompactWholesaleSummary()` |
 
 ---
 

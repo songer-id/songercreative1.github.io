@@ -1256,6 +1256,8 @@ const ProductForm = (() => {
     custom_specs: [],
     size_guide: null,
     name: '',
+    pos_name: '',
+    pos_name_manual_override: false,
     condition: '',
     brand: '',
     product_origin: '',
@@ -1266,6 +1268,7 @@ const ProductForm = (() => {
     is_preorder: false,
     preorder_days: 7,
     product_type: '', // 'physical' | 'non_physical' - default '' pada create (wajib dipilih seller!)
+    non_physical_subtype: '', // 'digital' | 'service' - aktif saat product_type === 'non_physical'
     status: 'published', // 'published' | 'draft'
     is_active: true, // Tampilkan di Etalase Toko (default ON)
     has_shipping: true,
@@ -2760,10 +2763,262 @@ const ProductForm = (() => {
     }, 10);
   }
 
+  function normalizeProductTypeValue(rawType) {
+    const val = String(rawType || '').trim().toLowerCase();
+    if (val === 'non_physical' || val === 'non_fisik') return 'non_physical';
+    if (val === 'physical' || val === 'fisik') return 'physical';
+    return '';
+  }
+
+  function isNonPhysicalProductType(rawType) {
+    return normalizeProductTypeValue(rawType) === 'non_physical';
+  }
+
+  function normalizeNonPhysicalSubtype(rawSubtype, productType) {
+    if (!isNonPhysicalProductType(productType)) return '';
+    const sub = String(rawSubtype || '').trim().toLowerCase();
+    if (sub === 'service' || sub === 'jasa' || sub === 'layanan') return 'service';
+    return 'digital';
+  }
+
+  const POS_NAME_PREFIX_STOPWORDS = new Set([
+    'cetak', 'jual', 'jasa', 'promo', 'paket', 'custom', 'beli', 'order', 'pesan', 'layanan', 'produk', 'buat', 'bikin'
+  ]);
+
+  const POS_NAME_CONNECTOR_WORDS = new Set([
+    '&', 'dan', 'atau', 'serta', 'untuk', 'dengan', 'yang', 'di', 'ke', 'dari', 'and', 'or', 'for', 'with', '/', '-', '+'
+  ]);
+
+  function generatePosNameSuggestions(etalaseName, excludeProductId = currentEditingId) {
+    const MAX_SUGGESTIONS = 10;
+    const rawTokens = String(etalaseName || '').trim().split(/\s+/).filter(Boolean);
+    if (rawTokens.length === 0) return [];
+
+    // Bersihkan tanda baca ujung tiap kata, tetapi pertahankan token bermakna seperti A3+ / 280gr
+    const cleanToken = (tok) => String(tok || '').replace(/^[,.;:!?()"']+|[,.;:!?()"']+$/g, '').trim();
+    const toTitleCaseWord = (word) => String(word || '').replace(
+      /^([^a-zA-Z]*)([a-zA-Z])(.*)$/,
+      (_, pre, first, rest) => pre + first.toUpperCase() + rest.toLowerCase()
+    );
+    const toTitleCasePhrase = (phrase) => String(phrase || '')
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .map(toTitleCaseWord)
+      .join(' ');
+
+    const isConnectorToken = (tok) => {
+      const low = String(tok || '').trim().toLowerCase();
+      return !low || POS_NAME_CONNECTOR_WORDS.has(low) || /^[^a-zA-Z0-9]+$/.test(low);
+    };
+
+    const rawWords = rawTokens.map(cleanToken).filter(Boolean);
+    if (rawWords.length === 0) return [];
+
+    const meaningfulWords = rawWords.filter(w => !isConnectorToken(w));
+    const workingWords = meaningfulWords.length > 0 ? meaningfulWords : rawWords;
+
+    const makeInitials = (words) => {
+      const letters = words
+        .map(w => String(w || '').replace(/[^a-zA-Z0-9]/g, '').charAt(0))
+        .filter(Boolean)
+        .join('')
+        .toUpperCase();
+      return (letters.length >= 2 && letters.length <= 5) ? letters : '';
+    };
+
+    const coreWords = [...workingWords];
+    while (coreWords.length > 1) {
+      const firstClean = coreWords[0].toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (POS_NAME_PREFIX_STOPWORDS.has(firstClean)) {
+        coreWords.shift();
+      } else {
+        break;
+      }
+    }
+
+    const rawCandidates = [];
+    const pushCandidate = (text, isInitial = false) => {
+      const trimmed = String(text || '').trim();
+      if (!trimmed) return;
+      rawCandidates.push({ text: trimmed, isInitial });
+    };
+
+    if (workingWords.length === 1) {
+      pushCandidate(workingWords[0], false);
+    } else if (workingWords.length === 2) {
+      pushCandidate(workingWords.join(' '), false);
+      pushCandidate(coreWords.length === 1 ? coreWords[0] : workingWords[0], false);
+      const init2 = makeInitials(workingWords);
+      if (init2) pushCandidate(init2, true);
+    } else {
+      // 3 kata atau lebih:
+      // 1) 1 kata inti pertama (setelah buang awalan umum)
+      pushCandidate(coreWords[0], false);
+
+      // 2) 2 kata inti (tanpa kata penghubung)
+      if (coreWords.length >= 2) {
+        pushCandidate(coreWords.slice(0, 2).join(' '), false);
+      }
+
+      // 3) 2 kata pertama
+      pushCandidate(workingWords.slice(0, 2).join(' '), false);
+
+      // 4) 3 kata pertama
+      pushCandidate(workingWords.slice(0, 3).join(' '), false);
+
+      // 5) Kombinasi kata inti lain yang relevan (mis. Banner Outdoor, Banner Custom, kata ke-2 & ke-3, 3 kata inti)
+      for (let i = 2; i < coreWords.length && i < 6; i++) {
+        pushCandidate(`${coreWords[0]} ${coreWords[i]}`, false);
+      }
+      if (coreWords.length >= 3) {
+        pushCandidate(coreWords.slice(0, 3).join(' '), false);
+      }
+      if (workingWords.length >= 3) {
+        pushCandidate(workingWords.slice(1, 3).join(' '), false);
+      }
+
+      // 6) Inisial singkat (2–5 huruf, UPPERCASE)
+      const coreInit2 = makeInitials(coreWords.slice(0, 2));
+      if (coreInit2) pushCandidate(coreInit2, true);
+      const leadInit3 = makeInitials(workingWords.slice(0, 3));
+      if (leadInit3) pushCandidate(leadInit3, true);
+      const coreInit3 = makeInitials(coreWords.slice(0, 3));
+      if (coreInit3) pushCandidate(coreInit3, true);
+      const allCoreInit = makeInitials(coreWords);
+      if (allCoreInit) pushCandidate(allCoreInit, true);
+    }
+
+    // Kumpulkan nama produk & POS Kasir yang sudah dipakai produk lain
+    const usedNames = new Set();
+    try {
+      const existingProducts = (typeof DB !== 'undefined' && typeof DB.getProducts === 'function')
+        ? (DB.getProducts() || [])
+        : [];
+      existingProducts.forEach(p => {
+        if (!p || (excludeProductId && String(p.id) === String(excludeProductId))) return;
+        if (p.pos_name && String(p.pos_name).trim()) {
+          usedNames.add(String(p.pos_name).trim().toLowerCase());
+        }
+        if (p.name && String(p.name).trim()) {
+          usedNames.add(String(p.name).trim().toLowerCase());
+        }
+      });
+    } catch (_) { }
+
+    const finalSuggestions = [];
+    const seenLower = new Set();
+
+    for (let idx = 0; idx < rawCandidates.length; idx++) {
+      if (finalSuggestions.length >= MAX_SUGGESTIONS) break;
+      const cand = rawCandidates[idx];
+      const formattedBase = (cand.isInitial
+        ? cand.text.toUpperCase()
+        : toTitleCasePhrase(cand.text)
+      ).slice(0, 60).trim();
+
+      if (!formattedBase) continue;
+
+      let resolved = formattedBase;
+      if (usedNames.has(resolved.toLowerCase())) {
+        let suffixNum = 2;
+        while (
+          usedNames.has(`${formattedBase} ${suffixNum}`.toLowerCase()) ||
+          seenLower.has(`${formattedBase} ${suffixNum}`.toLowerCase())
+        ) {
+          suffixNum++;
+        }
+        resolved = `${formattedBase} ${suffixNum}`.slice(0, 60).trim();
+      }
+      const key = resolved.toLowerCase();
+      if (!seenLower.has(key)) {
+        seenLower.add(key);
+        finalSuggestions.push(resolved);
+      }
+    }
+
+    return finalSuggestions.slice(0, MAX_SUGGESTIONS);
+  }
+
+  function renderPosNameSuggestionChipsHtml(etalaseName = primaryState.name, currentPosName = primaryState.pos_name) {
+    const suggestions = generatePosNameSuggestions(etalaseName);
+    if (suggestions.length === 0) return '';
+    const activeLower = String(currentPosName || '').trim().toLowerCase();
+    return suggestions.map(sug => {
+      const isSelected = activeLower !== '' && activeLower === sug.toLowerCase();
+      return `
+        <button
+          type="button"
+          class="btn-pos-name-suggestion px-2.5 py-1 rounded-md text-xs font-semibold border transition cursor-pointer outline-none focus:outline-none ${isSelected ? 'border-emerald-500 bg-emerald-50/70 text-emerald-700 ring-1 ring-emerald-500' : 'bg-white border-slate-300 text-slate-700 hover:border-slate-400 hover:bg-slate-50'}"
+          data-value="${escapeHtml(sug)}"
+        >
+          ${escapeHtml(sug)}
+        </button>
+      `;
+    }).join('');
+  }
+
+  function updatePosNameCharCount(val) {
+    const countEl = document.getElementById('pos-name-char-count');
+    if (countEl) {
+      countEl.textContent = `${String(val || '').length} / 60`;
+    }
+  }
+
+  function refreshPosNameSuggestionChipsUI() {
+    const wrapper = document.getElementById('pos-name-suggestions-wrapper');
+    if (!wrapper) return;
+    const html = renderPosNameSuggestionChipsHtml(primaryState.name, primaryState.pos_name);
+    if (html) {
+      wrapper.innerHTML = html;
+      wrapper.classList.remove('hidden');
+      wrapper.classList.add('flex', 'flex-wrap', 'items-center', 'gap-1.5', 'pt-1', 'max-h-24', 'overflow-y-auto', 'pr-0.5');
+      bindPosNameSuggestionChipClicks();
+    } else {
+      wrapper.innerHTML = '';
+      wrapper.classList.add('hidden');
+      wrapper.classList.remove('flex', 'flex-wrap', 'items-center', 'gap-1.5', 'pt-1', 'max-h-24', 'overflow-y-auto', 'pr-0.5');
+    }
+  }
+
+  function bindPosNameSuggestionChipClicks() {
+    const wrapper = document.getElementById('pos-name-suggestions-wrapper');
+    if (!wrapper) return;
+    wrapper.querySelectorAll('.btn-pos-name-suggestion').forEach(btn => {
+      btn.onclick = () => {
+        const chosen = btn.getAttribute('data-value') || '';
+        primaryState.pos_name = chosen;
+        primaryState.pos_name_manual_override = true;
+        const posInp = document.getElementById('input-prod-pos-name');
+        if (posInp) {
+          posInp.value = chosen;
+        }
+        updatePosNameCharCount(chosen);
+        refreshPosNameSuggestionChipsUI();
+        saveDraftToStorage();
+      };
+    });
+  }
+
+  function syncPosNameSuggestionsFromEtalase(etalaseVal) {
+    const suggestions = generatePosNameSuggestions(etalaseVal);
+    if (!primaryState.pos_name_manual_override) {
+      const autoPosName = suggestions[0] || '';
+      primaryState.pos_name = autoPosName;
+      const posInp = document.getElementById('input-prod-pos-name');
+      if (posInp && posInp.value !== autoPosName) {
+        posInp.value = autoPosName;
+      }
+      updatePosNameCharCount(autoPosName);
+    }
+    refreshPosNameSuggestionChipsUI();
+  }
+
   // Kondisi Gerbang (Gating): Cek kelengkapan seluruh data wajib di Step 1
   function isStep1Complete() {
     // 1. Jenis Produk / Layanan (Fisik atau Non Fisik)
-    if (!primaryState.product_type || (primaryState.product_type !== 'physical' && primaryState.product_type !== 'non_physical')) {
+    const normType = normalizeProductTypeValue(primaryState.product_type);
+    if (!normType) {
       return false;
     }
     // 2. Model Kartu (Wajib jika toko aktif)
@@ -2872,6 +3127,8 @@ const ProductForm = (() => {
     previewTestState.dimError = false;
     primaryState = {
       name: '',
+      pos_name: '',
+      pos_name_manual_override: false,
       condition: '',
       brand: '',
       product_origin: '',
@@ -2885,6 +3142,7 @@ const ProductForm = (() => {
       is_preorder: false,
       preorder_days: 7,
       product_type: '', // Default '' (kosong, seller wajib memilih sendiri!)
+      non_physical_subtype: '', // 'digital' | 'service' saat product_type === 'non_physical'
       status: 'published',
       is_active: true, // Default Tampilkan di Etalase Toko = ON
       has_shipping: true,
@@ -3367,8 +3625,16 @@ const ProductForm = (() => {
               )
         );
 
+    const resolvedEditType = normalizeProductTypeValue(prod.product_type || 'physical') || 'physical';
+    const resolvedEditSubtype = normalizeNonPhysicalSubtype(prod.non_physical_subtype, resolvedEditType);
+    const resolvedEditPosName = (prod.pos_name && String(prod.pos_name).trim() !== '')
+      ? String(prod.pos_name).trim()
+      : (generatePosNameSuggestions(prod.name, prod.id)[0] || String(prod.name || '').trim().slice(0, 60));
+
     primaryState = {
       name: prod.name,
+      pos_name: resolvedEditPosName,
+      pos_name_manual_override: Boolean(prod.pos_name && String(prod.pos_name).trim() !== ''),
       condition: prod.condition || '',
       sku: prod.sku || '',
       barcode: prod.barcode || '',
@@ -3381,9 +3647,10 @@ const ProductForm = (() => {
       is_preorder: Boolean(prod.is_preorder),
       preorder_days: parseInt(prod.preorder_days) || 7,
       size_guide: prod.size_guide ? JSON.parse(JSON.stringify(prod.size_guide)) : null,
-      product_type: prod.product_type || 'physical',
+      product_type: resolvedEditType,
+      non_physical_subtype: resolvedEditSubtype,
       status: prod.status || 'published',
-      has_shipping: prod.has_shipping !== undefined ? Boolean(prod.has_shipping) : ((prod.product_type || 'physical') !== 'non_physical'),
+      has_shipping: prod.has_shipping !== undefined ? Boolean(prod.has_shipping) : (resolvedEditType !== 'non_physical'),
       show_shipping_for_non_physical: prod.show_shipping_for_non_physical || false,
       has_layer_3: false,
       show_badge: prod.card_variant === 'B' ? false : resolvedHasLabels,
@@ -3737,6 +4004,12 @@ const ProductForm = (() => {
       if (!hasContent) return false;
 
       Object.assign(primaryState, p);
+      if (primaryState.product_type) {
+        primaryState.product_type = normalizeProductTypeValue(primaryState.product_type) || primaryState.product_type;
+      }
+      primaryState.non_physical_subtype = normalizeNonPhysicalSubtype(p.non_physical_subtype, primaryState.product_type);
+      primaryState.pos_name = (p.pos_name !== undefined && p.pos_name !== null) ? String(p.pos_name) : '';
+      primaryState.pos_name_manual_override = Boolean(p.pos_name_manual_override && primaryState.pos_name.trim() !== '');
       if (p.sub_category_determined !== undefined) {
         primaryState.sub_category_determined = Boolean(p.sub_category_determined);
       } else if (p.category_id) {
@@ -3925,23 +4198,48 @@ const ProductForm = (() => {
                   </div>
                   <div class="grid grid-cols-2 gap-2.5" id="product-type-selector-group">
                     <!-- Fisik -->
-                    <label class="rounded-md text-center justify-center py-2.5 px-3 text-xs sm:text-[13px] font-semibold transition cursor-pointer flex items-center select-none border ${primaryState.product_type === 'physical' ? 'border-emerald-500 bg-emerald-50/70 text-emerald-700 ring-1 ring-emerald-500 radio-card-selected' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}">
-                      <input type="radio" name="product_type_radio" value="physical" ${primaryState.product_type === 'physical' ? 'checked' : ''} class="sr-only" />
+                    <label class="rounded-md text-center justify-center py-2.5 px-3 text-xs sm:text-[13px] font-semibold transition cursor-pointer flex items-center select-none border ${normalizeProductTypeValue(primaryState.product_type) === 'physical' ? 'border-emerald-500 bg-emerald-50/70 text-emerald-700 ring-1 ring-emerald-500 radio-card-selected' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}">
+                      <input type="radio" name="product_type_radio" value="physical" ${normalizeProductTypeValue(primaryState.product_type) === 'physical' ? 'checked' : ''} class="sr-only" />
                       <span>Fisik</span>
                     </label>
 
                     <!-- Non Fisik -->
-                    <label class="rounded-md text-center justify-center py-2.5 px-3 text-xs sm:text-[13px] font-semibold transition cursor-pointer flex items-center select-none border ${primaryState.product_type === 'non_physical' ? 'border-emerald-500 bg-emerald-50/70 text-emerald-700 ring-1 ring-emerald-500 radio-card-selected' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}">
-                      <input type="radio" name="product_type_radio" value="non_physical" ${primaryState.product_type === 'non_physical' ? 'checked' : ''} class="sr-only" />
+                    <label class="rounded-md text-center justify-center py-2.5 px-3 text-xs sm:text-[13px] font-semibold transition cursor-pointer flex items-center select-none border ${isNonPhysicalProductType(primaryState.product_type) ? 'border-emerald-500 bg-emerald-50/70 text-emerald-700 ring-1 ring-emerald-500 radio-card-selected' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}">
+                      <input type="radio" name="product_type_radio" value="non_physical" ${isNonPhysicalProductType(primaryState.product_type) ? 'checked' : ''} class="sr-only" />
                       <span>Non Fisik</span>
                     </label>
                   </div>
+
+                  <!-- Sub-pilihan Detail Produk * (Hanya tampil saat Non Fisik dipilih) -->
+                  <div id="section-step1-non-physical-subtype" class="${isNonPhysicalProductType(primaryState.product_type) ? 'space-y-2 pt-1.5' : 'hidden'}">
+                    <div>
+                      <label class="block text-xs font-bold text-slate-800">
+                        Detail Produk <span class="text-red-500">*</span>
+                      </label>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2.5" id="non-physical-subtype-selector-group">
+                      <!-- Produk Digital -->
+                      <label class="rounded-md text-center justify-center py-2.5 px-3 text-xs sm:text-[13px] font-semibold transition cursor-pointer flex items-center select-none border ${(primaryState.non_physical_subtype || 'digital') === 'digital' ? 'border-emerald-500 bg-emerald-50/70 text-emerald-700 ring-1 ring-emerald-500 radio-card-selected' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}">
+                        <input type="radio" name="non_physical_subtype_radio" value="digital" ${(primaryState.non_physical_subtype || 'digital') === 'digital' ? 'checked' : ''} class="sr-only" />
+                        <span>Produk Digital</span>
+                      </label>
+
+                      <!-- Jasa/Layanan -->
+                      <label class="rounded-md text-center justify-center py-2.5 px-3 text-xs sm:text-[13px] font-semibold transition cursor-pointer flex items-center select-none border ${primaryState.non_physical_subtype === 'service' ? 'border-emerald-500 bg-emerald-50/70 text-emerald-700 ring-1 ring-emerald-500 radio-card-selected' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}">
+                        <input type="radio" name="non_physical_subtype_radio" value="service" ${primaryState.non_physical_subtype === 'service' ? 'checked' : ''} class="sr-only" />
+                        <span>Jasa/Layanan</span>
+                      </label>
+                    </div>
+                  </div>
+
                   <!-- Deskripsi Dinamis Jenis Produk -->
                   <p id="product-type-dynamic-desc" class="text-xs text-slate-500 mt-1.5 leading-relaxed">
-                    ${primaryState.product_type === 'physical'
+                    ${normalizeProductTypeValue(primaryState.product_type) === 'physical'
         ? 'Produk fisik yang memerlukan stok dan pengiriman kurir.'
-        : (primaryState.product_type === 'non_physical'
-          ? 'Layanan jasa atau produk digital tanpa pengiriman fisik.'
+        : (isNonPhysicalProductType(primaryState.product_type)
+          ? (primaryState.non_physical_subtype === 'service'
+            ? 'Layanan jasa atau pengerjaan tanpa pengiriman fisik.'
+            : 'Produk digital atau unduhan tanpa pengiriman fisik.')
           : 'Pilih jenis produk untuk menentukan alur pengelolaan stok dan pengiriman.')}
                   </p>
                 </div>
@@ -4054,24 +4352,54 @@ const ProductForm = (() => {
                       </div>
                     </div>
 
-                    <!-- Input 5: Nama Produk * -->
-                    <div id="section-step1-input5-name" class="space-y-1.5">
+                    <!-- Input 5: Nama Produk * (Etalase Toko & POS Kasir) -->
+                    <div id="section-step1-input5-name" class="space-y-3">
                       <hr class="border-slate-100 mb-2" />
-                      <div class="flex items-center justify-between mb-1.5">
-                        <label for="input-prod-name" class="block text-xs font-bold text-slate-800">
+                      <div>
+                        <label class="block text-xs font-bold text-slate-800">
                           Nama Produk <span class="text-red-500">*</span>
                         </label>
-                        <span id="name-char-count" class="text-xs font-mono text-slate-400">0 / 150</span>
                       </div>
-                      <input
-                        type="text"
-                        id="input-prod-name"
-                        maxlength="150"
-                        value="${escapeHtml(primaryState.name)}"
-                        placeholder="Contoh: Kemeja Formal Pria Premium, Tumbler Stainless Steel, Paket Hampers Spesial"
-                        class="w-full px-3 h-9 sm:h-10 rounded-md border border-slate-300 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 text-slate-900 text-sm placeholder:text-sm placeholder:font-normal placeholder:text-slate-400 font-normal transition outline-none"
-                      />
-                      <p id="name-min-length-error" class="hidden text-[11px] font-semibold text-red-600 mt-1 flex items-center gap-1"><i class="bi bi-exclamation-circle-fill"></i><span>Nama produk minimal harus 5 karakter.</span></p>
+
+                      <!-- Sub-input 1: Etalase Toko -->
+                      <div class="space-y-1.5">
+                        <div class="flex items-center justify-between">
+                          <label for="input-prod-name" class="block text-xs font-semibold text-slate-700">
+                            Etalase Toko <span class="text-red-500">*</span>
+                          </label>
+                          <span id="name-char-count" class="text-xs font-mono text-slate-400">${(primaryState.name || '').length} / 150</span>
+                        </div>
+                        <input
+                          type="text"
+                          id="input-prod-name"
+                          maxlength="150"
+                          value="${escapeHtml(primaryState.name)}"
+                          placeholder="Contoh: Cetak Stiker Vinyl A3+ Waterproof, Kemeja Formal Pria Premium"
+                          class="w-full px-3 h-9 sm:h-10 rounded-md border border-slate-300 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 text-slate-900 text-sm placeholder:text-sm placeholder:font-normal placeholder:text-slate-400 font-normal transition outline-none"
+                        />
+                        <p id="name-min-length-error" class="hidden text-[11px] font-semibold text-red-600 mt-1 flex items-center gap-1"><i class="bi bi-exclamation-circle-fill"></i><span>Nama produk minimal harus 5 karakter.</span></p>
+                      </div>
+
+                      <!-- Sub-input 2: POS Kasir + Chip Saran Otomatis -->
+                      <div class="space-y-1.5" id="section-step1-pos-name">
+                        <div class="flex items-center justify-between">
+                          <label for="input-prod-pos-name" class="block text-xs font-semibold text-slate-700">
+                            POS Kasir
+                          </label>
+                          <span id="pos-name-char-count" class="text-xs font-mono text-slate-400">${(primaryState.pos_name || '').length} / 60</span>
+                        </div>
+                        <input
+                          type="text"
+                          id="input-prod-pos-name"
+                          maxlength="60"
+                          value="${escapeHtml(primaryState.pos_name || '')}"
+                          placeholder="Nama singkat untuk POS Kasir (otomatis atau pilih saran)"
+                          class="w-full px-3 h-9 sm:h-10 rounded-md border border-slate-300 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 text-slate-900 text-sm placeholder:text-sm placeholder:font-normal placeholder:text-slate-400 font-normal transition outline-none"
+                        />
+                        <div id="pos-name-suggestions-wrapper" class="${renderPosNameSuggestionChipsHtml(primaryState.name, primaryState.pos_name) ? 'flex flex-wrap items-center gap-1.5 pt-1 max-h-24 overflow-y-auto pr-0.5' : 'hidden'}">
+                          ${renderPosNameSuggestionChipsHtml(primaryState.name, primaryState.pos_name)}
+                        </div>
+                      </div>
                     </div>
 
                   </div>
@@ -29827,9 +30155,11 @@ PANDUAN & KETENTUAN PEMESANAN:
         }
 
         // 1. Jenis Produk (Fisik atau Non Fisik)
-        if (!primaryState.product_type || (primaryState.product_type !== 'physical' && primaryState.product_type !== 'non_physical')) {
+        if (!normalizeProductTypeValue(primaryState.product_type)) {
           const elProdType = document.getElementById('product-type-selector-group') || document.getElementById('section-step1-input1-type');
           addS1Error('Pilih Jenis Produk / Layanan terlebih dahulu (Fisik atau Non Fisik).', elProdType);
+        } else if (isNonPhysicalProductType(primaryState.product_type)) {
+          primaryState.non_physical_subtype = normalizeNonPhysicalSubtype(primaryState.non_physical_subtype, primaryState.product_type);
         }
 
         // 2. Model Kartu Produk (Hanya jika Etalase ON)
@@ -30095,12 +30425,44 @@ PANDUAN & KETENTUAN PEMESANAN:
 
     // Update Deskripsi Dinamis Step 1 (Jenis Produk & Model Kartu)
     function updateStep1DynamicDescriptions() {
+      const normType = normalizeProductTypeValue(primaryState.product_type);
+      const isNonPhys = isNonPhysicalProductType(primaryState.product_type);
+      if (isNonPhys) {
+        primaryState.non_physical_subtype = normalizeNonPhysicalSubtype(primaryState.non_physical_subtype, primaryState.product_type);
+      }
+
+      const subtypeSection = document.getElementById('section-step1-non-physical-subtype');
+      if (subtypeSection) {
+        if (isNonPhys) {
+          subtypeSection.classList.remove('hidden');
+          subtypeSection.classList.add('space-y-2', 'pt-1.5');
+        } else {
+          subtypeSection.classList.add('hidden');
+          subtypeSection.classList.remove('space-y-2', 'pt-1.5');
+        }
+      }
+
+      document.querySelectorAll('input[name="non_physical_subtype_radio"]').forEach(r => {
+        const shouldCheck = isNonPhys && r.value === (primaryState.non_physical_subtype || 'digital');
+        r.checked = shouldCheck;
+        const lbl = r.closest('label');
+        if (lbl) {
+          if (shouldCheck) {
+            lbl.className = 'border-emerald-500 bg-emerald-50/70 text-emerald-700 ring-1 ring-emerald-500 rounded-md text-center justify-center py-2.5 px-3 text-xs sm:text-[13px] font-semibold transition cursor-pointer flex items-center select-none radio-card-selected';
+          } else {
+            lbl.className = 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 rounded-md text-center justify-center py-2.5 px-3 text-xs sm:text-[13px] font-semibold transition cursor-pointer flex items-center select-none border';
+          }
+        }
+      });
+
       const typeDescEl = document.getElementById('product-type-dynamic-desc');
       if (typeDescEl) {
-        if (primaryState.product_type === 'physical') {
+        if (normType === 'physical') {
           typeDescEl.textContent = 'Produk fisik yang memerlukan stok dan pengiriman kurir.';
-        } else if (primaryState.product_type === 'non_physical') {
-          typeDescEl.textContent = 'Layanan jasa atau produk digital tanpa pengiriman fisik.';
+        } else if (isNonPhys) {
+          typeDescEl.textContent = primaryState.non_physical_subtype === 'service'
+            ? 'Layanan jasa atau pengerjaan tanpa pengiriman fisik.'
+            : 'Produk digital atau unduhan tanpa pengiriman fisik.';
         } else {
           typeDescEl.textContent = 'Pilih jenis produk untuk menentukan alur pengelolaan stok dan pengiriman.';
         }
@@ -31147,6 +31509,7 @@ PANDUAN & KETENTUAN PEMESANAN:
           const inputProdName = document.getElementById('input-prod-name');
           if (inputProdName) inputProdName.value = e.target.value;
           handleProductNameValidation(e.target.value, false);
+          syncPosNameSuggestionsFromEtalase(e.target.value);
           updateProductCardLivePreview();
           updateStep2CardGatingDOM();
         };
@@ -36160,8 +36523,11 @@ PANDUAN & KETENTUAN PEMESANAN:
     // Radio Jenis Produk (Fisik vs Non Fisik)
     document.querySelectorAll('input[name="product_type_radio"]').forEach(rad => {
       rad.addEventListener('change', (e) => {
-        primaryState.product_type = e.target.value;
-        primaryState.has_shipping = (primaryState.product_type !== 'non_physical');
+        primaryState.product_type = normalizeProductTypeValue(e.target.value) || e.target.value;
+        primaryState.has_shipping = !isNonPhysicalProductType(primaryState.product_type);
+        if (isNonPhysicalProductType(primaryState.product_type)) {
+          primaryState.non_physical_subtype = normalizeNonPhysicalSubtype(primaryState.non_physical_subtype, primaryState.product_type);
+        }
         const toggleShip = document.getElementById('toggle-shipping-enabled');
         if (toggleShip) {
           toggleShip.checked = primaryState.has_shipping;
@@ -36187,6 +36553,16 @@ PANDUAN & KETENTUAN PEMESANAN:
           }
         });
         updateStep1SequentialGatingDOM();
+        updateProductCardLivePreview();
+      });
+    });
+
+    // Radio Sub-pilihan Detail Produk Non Fisik (Produk Digital vs Jasa/Layanan)
+    document.querySelectorAll('input[name="non_physical_subtype_radio"]').forEach(rad => {
+      rad.addEventListener('change', (e) => {
+        primaryState.non_physical_subtype = normalizeNonPhysicalSubtype(e.target.value, 'non_physical');
+        updateStep1DynamicDescriptions();
+        saveDraftToStorage();
         updateProductCardLivePreview();
       });
     });
@@ -36219,7 +36595,7 @@ PANDUAN & KETENTUAN PEMESANAN:
       });
     });
 
-    // Step 1 Input Nama Produk
+    // Step 1 Input Nama Produk (Etalase Toko & POS Kasir)
     const step1NameInput = document.getElementById('input-prod-name');
     if (step1NameInput) {
       step1NameInput.addEventListener('input', (e) => {
@@ -36227,6 +36603,7 @@ PANDUAN & KETENTUAN PEMESANAN:
         const s2Inp = document.getElementById('step2-input-name');
         if (s2Inp) s2Inp.value = e.target.value;
         handleProductNameValidation(e.target.value, true);
+        syncPosNameSuggestionsFromEtalase(e.target.value);
         updateCustomLabelsLockState();
         updateProductCardLivePreview();
       });
@@ -36234,6 +36611,24 @@ PANDUAN & KETENTUAN PEMESANAN:
         handleProductNameValidation(e.target.value, true);
       });
     }
+
+    const step1PosNameInput = document.getElementById('input-prod-pos-name');
+    if (step1PosNameInput) {
+      step1PosNameInput.addEventListener('input', (e) => {
+        const val = e.target.value;
+        primaryState.pos_name = val;
+        if (val.trim() === '') {
+          // Reset manual override otomatis saat input POS Kasir dikosongkan
+          primaryState.pos_name_manual_override = false;
+        } else {
+          primaryState.pos_name_manual_override = true;
+        }
+        updatePosNameCharCount(val);
+        refreshPosNameSuggestionChipsUI();
+        saveDraftToStorage();
+      });
+    }
+    bindPosNameSuggestionChipClicks();
 
     // -------------------------------------------------------------
     // LOGIKA OTOMASI PENGUNCIAN & VALIDASI PANJANG LABEL KHUSUS (MAKSIMAL 3 LABEL / 1 BARIS)
@@ -36654,7 +37049,7 @@ PANDUAN & KETENTUAN PEMESANAN:
     // Kondisi Gerbang (Gating): Cek kelengkapan seluruh data wajib di Step 1
     function isStep1Complete() {
       // 1. Jenis Produk / Layanan (Fisik atau Non Fisik)
-      if (!primaryState.product_type || (primaryState.product_type !== 'physical' && primaryState.product_type !== 'non_physical')) {
+      if (!normalizeProductTypeValue(primaryState.product_type)) {
         return false;
       }
       // 2. Model Kartu (Wajib jika toko aktif)
@@ -38351,8 +38746,11 @@ PANDUAN & KETENTUAN PEMESANAN:
     // Product Type Radios (Fisik / Non Fisik)
     document.querySelectorAll('input[name="product_type_radio"]').forEach(r => {
       r.addEventListener('change', e => {
-        primaryState.product_type = e.target.value;
-        primaryState.has_shipping = (primaryState.product_type !== 'non_physical');
+        primaryState.product_type = normalizeProductTypeValue(e.target.value) || e.target.value;
+        primaryState.has_shipping = !isNonPhysicalProductType(primaryState.product_type);
+        if (isNonPhysicalProductType(primaryState.product_type)) {
+          primaryState.non_physical_subtype = normalizeNonPhysicalSubtype(primaryState.non_physical_subtype, primaryState.product_type);
+        }
         const toggleShip = document.getElementById('toggle-shipping-enabled');
         if (toggleShip) {
           toggleShip.checked = primaryState.has_shipping;
@@ -38991,14 +39389,27 @@ PANDUAN & KETENTUAN PEMESANAN:
   }
 
   function syncStateFromDOM() {
-    // Tipe Produk (Fisik vs Non-Fisik)
+    // Tipe Produk (Fisik vs Non-Fisik & Sub-pilihan)
     const productTypeRad = document.querySelector('input[name="product_type_radio"]:checked');
     if (productTypeRad && productTypeRad.value) {
-      primaryState.product_type = productTypeRad.value;
+      primaryState.product_type = normalizeProductTypeValue(productTypeRad.value) || productTypeRad.value;
+    }
+    if (isNonPhysicalProductType(primaryState.product_type)) {
+      const subTypeRad = document.querySelector('input[name="non_physical_subtype_radio"]:checked');
+      primaryState.non_physical_subtype = normalizeNonPhysicalSubtype(
+        subTypeRad ? subTypeRad.value : primaryState.non_physical_subtype,
+        primaryState.product_type
+      );
+    } else {
+      primaryState.non_physical_subtype = '';
     }
 
     // Step 1 & Step 2 Card 1: Info Produk
     primaryState.name = document.getElementById('step2-input-name')?.value || document.getElementById('input-prod-name')?.value || primaryState.name;
+    const posNameInp = document.getElementById('input-prod-pos-name');
+    if (posNameInp) {
+      primaryState.pos_name = posNameInp.value;
+    }
     const descEditorEl = document.getElementById('editor-prod-desc');
     const descTextareaEl = document.getElementById('input-prod-desc');
     if (descEditorEl) {
@@ -39827,8 +40238,10 @@ PANDUAN & KETENTUAN PEMESANAN:
     }
 
     // 1. Validasi Step 1: Informasi Pokok Produk
-    if (!primaryState.product_type || (primaryState.product_type !== 'physical' && primaryState.product_type !== 'non_physical')) {
+    if (!normalizeProductTypeValue(primaryState.product_type)) {
       addError('Pilih Jenis Produk / Layanan terlebih dahulu (Fisik atau Non Fisik).', document.getElementById('section-step1-input1-type') || document.getElementById('product-type-selector-group'));
+    } else if (isNonPhysicalProductType(primaryState.product_type)) {
+      primaryState.non_physical_subtype = normalizeNonPhysicalSubtype(primaryState.non_physical_subtype, primaryState.product_type);
     }
     if (primaryState.is_active && !primaryState.card_variant) {
       addError('Pilih Jenis Model Kartu Produk terlebih dahulu.', document.getElementById('section-step1-input3-cardmodel') || document.querySelector('input[name="card_variant_radio"]')?.closest('label'));

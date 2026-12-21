@@ -3373,17 +3373,33 @@ const AdminApp = (() => {
     const toast = document.createElement('div');
     const isSuccess = type === 'success';
     const isInfo = type === 'info';
+    const isWarning = type === 'warning';
 
-    toast.className = `flex items-center gap-3 px-4 py-3 rounded-2xl border shadow-xl text-xs font-semibold animate-slide-in pointer-events-auto transition-all duration-300 ${isSuccess
-        ? 'bg-slate-900 text-white border-emerald-500 shadow-emerald-950/20'
-        : isInfo
-          ? 'bg-slate-900 text-white border-slate-700 shadow-slate-950/20'
-          : 'bg-red-950 text-white border-red-600 shadow-red-950/20'
-      }`;
+    toast.className = `flex items-center gap-3 px-4 py-3 rounded-lg border shadow-lg text-xs font-semibold animate-slide-in pointer-events-auto transition-all duration-300 bg-white ${
+      isSuccess || isInfo
+        ? 'text-slate-800'
+        : isWarning
+          ? 'text-amber-800 border-amber-300'
+          : 'text-red-700 border-red-300'
+    }`;
+
+    if (isSuccess || isInfo) {
+      toast.style.borderColor = 'var(--color-primary)';
+    }
+
+    const iconName = isSuccess ? 'check-circle' : isInfo ? 'info' : isWarning ? 'alert-triangle' : 'alert-circle';
+    const iconColorAttr = (isSuccess || isInfo)
+      ? 'style="color: var(--color-primary);"'
+      : '';
+    const iconColorClass = isSuccess || isInfo
+      ? ''
+      : (isWarning ? 'text-amber-600' : 'text-red-600');
 
     toast.innerHTML = `
-      <i data-lucide="${isSuccess ? 'check-circle' : isInfo ? 'info' : 'alert-circle'}" class="w-4 h-4 ${isSuccess ? 'text-emerald-400' : isInfo ? 'text-blue-400' : 'text-red-400'} shrink-0"></i>
-      <span class="flex-1">${escapeHtml(message)}</span>
+      <span class="w-6 h-6 rounded-md flex items-center justify-center shrink-0 ${iconColorClass}" ${(isSuccess || isInfo) ? 'style="background-color: var(--color-primary-subtle); color: var(--color-primary);"' : (isWarning ? 'style="background-color: #fef3c7;"' : 'style="background-color: #fee2e2;"')}>
+        <i data-lucide="${iconName}" class="w-4 h-4 shrink-0" ${iconColorAttr}></i>
+      </span>
+      <span class="flex-1 leading-snug">${escapeHtml(message)}</span>
     `;
 
     container.appendChild(toast);

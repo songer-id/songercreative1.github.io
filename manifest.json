@@ -1,7 +1,7 @@
 {
   "name": "Songer Creative",
   "short_name": "Songer POS",
-  "version": "1.0.2",
+  "version": "1.0.12",
   "start_url": "./admin.html",
   "display": "standalone",
   "background_color": "#ffffff",

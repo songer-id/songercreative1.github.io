@@ -2701,6 +2701,21 @@ const DB = (() => {
     },
 
     // --- 3. PRODUCTS CRUD & RELATIONS ---
+    normalizeProductType(rawType) {
+      const val = String(rawType || '').trim().toLowerCase();
+      return (val === 'non_physical' || val === 'non_fisik') ? 'non_physical' : 'physical';
+    },
+
+    normalizeNonPhysicalSubtype(rawSubtype, normalizedType) {
+      if (normalizedType !== 'non_physical') return '';
+      const sub = String(rawSubtype || '').trim().toLowerCase();
+      return (sub === 'service' || sub === 'jasa' || sub === 'layanan') ? 'service' : 'digital';
+    },
+
+    normalizePosName(rawPosName) {
+      return typeof rawPosName === 'string' ? rawPosName.trim() : '';
+    },
+
     getProducts(tenantIdOrFilters = {}, filters = {}) {
       try {
         let targetFilters = {};
@@ -2772,10 +2787,16 @@ const DB = (() => {
           const images = Array.isArray(prod.images) && prod.images.length > 0
             ? prod.images
             : (prod.image_url ? [prod.image_url] : ['assets/images/logo-songer-creative.png']);
+          const normalizedProductType = this.normalizeProductType(prod.product_type);
+          const normalizedSubtype = this.normalizeNonPhysicalSubtype(prod.non_physical_subtype, normalizedProductType);
+          const normalizedPosName = this.normalizePosName(prod.pos_name);
 
           return {
             ...prod,
             name: prod.name || 'Produk Tanpa Nama',
+            pos_name: normalizedPosName,
+            product_type: normalizedProductType,
+            non_physical_subtype: normalizedSubtype,
             price: typeof prod.price === 'number' ? prod.price : (prodMats[0] ? prodMats[0].price : 25000),
             price_type: priceType,
             price_type_meta: prod.price_type_meta || PRICE_TYPES[priceType] || { code: 'Tipe ' + priceType, label: 'Tipe ' + priceType },
@@ -2816,9 +2837,27 @@ const DB = (() => {
         if (targetFilters.search && targetFilters.search.trim() !== '') {
           const q = targetFilters.search.toLowerCase().trim();
           list = list.filter(p =>
-            (p.name && p.name.toLowerCase().includes(q)) ||
-            (p.category_name && p.category_name.toLowerCase().includes(q))
+            (p.name && String(p.name).toLowerCase().includes(q)) ||
+            (p.pos_name && String(p.pos_name).toLowerCase().includes(q)) ||
+            (p.sku && String(p.sku).toLowerCase().includes(q)) ||
+            (p.barcode && String(p.barcode).toLowerCase().includes(q)) ||
+            (p.category_name && String(p.category_name).toLowerCase().includes(q))
           );
+        }
+        if (targetFilters.category_id && targetFilters.category_id !== 'all') {
+          list = list.filter(p => String(p.category_id || '') === String(targetFilters.category_id));
+        }
+        if (targetFilters.product_type && targetFilters.product_type !== 'all') {
+          const ptFilter = String(targetFilters.product_type).trim().toLowerCase();
+          if (ptFilter === 'physical' || ptFilter === 'fisik') {
+            list = list.filter(p => p.product_type === 'physical');
+          } else if (ptFilter === 'non_physical' || ptFilter === 'non_fisik') {
+            list = list.filter(p => p.product_type === 'non_physical');
+          } else if (ptFilter === 'digital' || ptFilter === 'non_physical:digital') {
+            list = list.filter(p => p.product_type === 'non_physical' && p.non_physical_subtype === 'digital');
+          } else if (ptFilter === 'service' || ptFilter === 'non_physical:service') {
+            list = list.filter(p => p.product_type === 'non_physical' && p.non_physical_subtype === 'service');
+          }
         }
         if (targetFilters.order_category && targetFilters.order_category !== 'all') {
           list = list.filter(p => p.order_category === targetFilters.order_category);
@@ -2833,20 +2872,32 @@ const DB = (() => {
         if (targetFilters.status && targetFilters.status !== 'all') {
           if (targetFilters.status === 'promo') {
             list = list.filter(p => p.has_monthly_discount);
-          } else {
-            const isAct = targetFilters.status === 'active';
-            list = list.filter(p => p.is_active === isAct);
+          } else if (targetFilters.status === 'draft') {
+            list = list.filter(p => p.status === 'draft');
+          } else if (targetFilters.status === 'pos_only') {
+            list = list.filter(p => p.is_active === false && p.status !== 'draft');
+          } else if (targetFilters.status === 'active') {
+            list = list.filter(p => p.is_active === true && p.status !== 'draft');
+          } else if (targetFilters.status === 'inactive') {
+            list = list.filter(p => p.is_active === false);
           }
         }
 
         const hasActiveFilter = (targetFilters.search && targetFilters.search.trim() !== '') ||
+          (targetFilters.category_id && targetFilters.category_id !== 'all') ||
+          (targetFilters.product_type && targetFilters.product_type !== 'all') ||
           (targetFilters.price_type && targetFilters.price_type !== 'all') ||
           (targetFilters.order_category && targetFilters.order_category !== 'all') ||
           (targetFilters.card_variant && targetFilters.card_variant !== 'all') ||
           (targetFilters.status && targetFilters.status !== 'all');
 
         if (!hasActiveFilter && list.length === 0) {
-          list = JSON.parse(JSON.stringify(DEMO_PRODUCTS_MASTER));
+          list = JSON.parse(JSON.stringify(DEMO_PRODUCTS_MASTER)).map(prod => ({
+            ...prod,
+            pos_name: this.normalizePosName(prod.pos_name),
+            product_type: this.normalizeProductType(prod.product_type),
+            non_physical_subtype: this.normalizeNonPhysicalSubtype(prod.non_physical_subtype, this.normalizeProductType(prod.product_type))
+          }));
         }
 
         return Array.isArray(list) ? list : JSON.parse(JSON.stringify(DEMO_PRODUCTS_MASTER));
@@ -2892,8 +2943,12 @@ const DB = (() => {
         ? product.images
         : (product.image_url ? [product.image_url] : []);
 
+      const normalizedType = this.normalizeProductType(product.product_type);
       const enriched = {
         ...product,
+        pos_name: this.normalizePosName(product.pos_name),
+        product_type: normalizedType,
+        non_physical_subtype: this.normalizeNonPhysicalSubtype(product.non_physical_subtype, normalizedType),
         images: images,
         image_url: images.length > 0 ? images[0] : (product.image_url || null),
         custom_labels: Array.isArray(product.custom_labels) ? product.custom_labels : (typeof product.custom_labels === 'string' && product.custom_labels.trim() ? product.custom_labels.split(',').map(s => s.trim()).filter(Boolean) : []),
@@ -2940,10 +2995,16 @@ const DB = (() => {
         ? productData.images
         : (productData.image_url ? [productData.image_url] : []);
 
+      const normalizedProductType = this.normalizeProductType(productData.product_type);
+      const normalizedSubtype = this.normalizeNonPhysicalSubtype(productData.non_physical_subtype, normalizedProductType);
+      const normalizedPosName = this.normalizePosName(productData.pos_name);
+
       const newProduct = {
         id: newId,
         name: productData.name.trim(),
-        product_type: productData.product_type || 'physical',
+        pos_name: normalizedPosName,
+        product_type: normalizedProductType,
+        non_physical_subtype: normalizedSubtype,
         status: productData.status || (productData.is_draft ? 'draft' : 'published'),
         pricing_model: productData.pricing_model || 'normal',
         has_variants: Boolean(productData.has_variants),
@@ -3176,10 +3237,20 @@ const DB = (() => {
         ? productData.images
         : (productData.image_url ? [productData.image_url] : (products[index].images || []));
 
+      const resolvedProductType = this.normalizeProductType(productData.product_type || products[index].product_type);
+      const resolvedSubtype = (productData.non_physical_subtype !== undefined)
+        ? this.normalizeNonPhysicalSubtype(productData.non_physical_subtype, resolvedProductType)
+        : this.normalizeNonPhysicalSubtype(products[index].non_physical_subtype, resolvedProductType);
+      const resolvedPosName = (productData.pos_name !== undefined && productData.pos_name !== null)
+        ? this.normalizePosName(productData.pos_name)
+        : this.normalizePosName(products[index].pos_name);
+
       const updatedProduct = {
         ...products[index],
         name: productData.name.trim(),
-        product_type: productData.product_type || products[index].product_type || 'physical',
+        pos_name: resolvedPosName,
+        product_type: resolvedProductType,
+        non_physical_subtype: resolvedSubtype,
         status: productData.status || (productData.is_draft ? 'draft' : (products[index].status || 'published')),
         pricing_model: productData.pricing_model || products[index].pricing_model || 'normal',
         has_variants: productData.has_variants !== undefined ? Boolean(productData.has_variants) : Boolean(products[index].has_variants),

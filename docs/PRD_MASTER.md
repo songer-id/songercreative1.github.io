@@ -3,7 +3,7 @@
 **Single Source of Truth (SSOT) & Technical Compass**  
 **Dokumen Acuan**: `docs/PRD_MASTER.md`  
 **Status Proyek**: Aktif - Tahap Pengembangan Menyeluruh  
-**Terakhir Diperbarui**: 29 Oktober 2026  
+**Terakhir Diperbarui**: 21 Desember 2026  
 
 ---
 
@@ -100,18 +100,37 @@ Dilarang memodifikasi atau menghilangkan fungsionalitas berikut:
 1. **3 Varian Kartu Produk Etalase**: Model A (Standard Cetak PxL), Model B (Portofolio/Jasa 1 Baris Tebal), dan Model C (Retail/Shopee-style dengan dual-footer badge & timer).
 2. **Galeri Foto 10 Slot**: Kompresi senyap HTML5 Canvas ke format WebP/JPEG (`quality: 0.8`), rasio foto 1:1 dan 4:3 instan, badge "Cover", serta tombol reordering.
 3. **Subnavbar Sticky Step 2**: Menempel rapat `top: 0` persis di bawah topbar admin, membentang penuh 100% *edge-to-edge* di mobile tanpa margin/padding bocor, dengan smooth scrolling ke seksi kartu.
-4. **Form Produk 2 Tahap (Progressive Gating)**: Step 1 (Pilihan Jenis Fisik/Non Fisik, Model Kartu A/B/C, Nama, Foto, 2 Label Khusus terkunci) dan Step 2 (6 Kartu Seksi dengan validasi harga HPP dan live preview).
+4. **Form Produk 2 Tahap (Progressive Gating)**: Step 1 (`Jenis Produk *` `[Fisik] | [Non Fisik]` dengan sub-pilihan `Detail Produk *` `[Produk Digital] | [Jasa/Layanan]` saat `Non Fisik` aktif, Model Kartu A/B/C, Dual `Nama Produk *` `Etalase Toko` & `POS Kasir` beserta chip saran otomatis, Foto, 2 Label Khusus terkunci) dan Step 2 (Produk Fisik terkunci dengan Max. Order per-baris, Harga Grosir, Kelipatan Order, mode stok variasi, input ukuran drawer, & Inline Rule Strip `#shopee-drawer-order-notice`; Produk Digital memakai template standar tanpa pengiriman; Jasa/Layanan direncanakan memakai `Paket 1–5` / `[+ Variasi Paket]` ala Tab Fiverr).
 5. **Kalkulator Harga Cetak Multi-Rumus**: PxL Meter Persegi (min. 1.0 m²), Bobot Kg, Volume Liter, KombStep (kelipatan kuantitas), dan Normal/KombF.
 6. **Antarmuka Kasir POS**: Touch grid katalog, filter kategori, keranjang belanja kasir, kalkulasi kembalian, cetak struk thermal 58mm/80mm, dan format invoice resmi.
 7. **Kustomizer Tema Visual**: Iframe live preview editor tema Shopify-style dengan sinkronisasi variabel CSS.
 
 ### 1.3. Standar Desain Mobile-First, Sistem Warna Dinamis & Standar Bahasa SaaS UX Writing
-- **Radius Border Tegas**:
-  * Seluruh kartu seksi / kontainer modul: `border-radius: 0.5rem !important;` (`rounded-lg` / 8px).
-  * Seluruh elemen kontrol (input teks, select dropdown, textarea, tombol button, pills chip): `border-radius: 0.375rem !important;` (`rounded-md` / 6px).
-  * Menghilangkan *nested double borders* (kotak di dalam kotak) pada tampilan mobile.
-- **Sistem Dual-Color Branding**:
-  * Warna Primer (`--color-primary`): Navbar, tab aktif, tombol utama, border aktif, focus ring.
+- **Standar Desain UI/UX Acuan "Tambah Produk" (`js/product-form.js` & `css/admin.css`)**:
+  * **Card, Container & Surface**:
+    - Kontainer utama `#product-form-wrapper`: fluid (`w-full max-w-none`, `pb-6 sm:pb-12`).
+    - Card section Step 1–2: flat putih (`bg-white rounded-lg border-0 shadow-none`, radius `8px`).
+    - Sub-panel / nested box (`.variation-card-block`, `#card-extra-service`): `bg-slate-50/70 rounded-lg border border-slate-300 shadow-none`.
+    - Footer aksi: `bg-white rounded-lg border-0 shadow-none` (desktop memakai CTA solid `--color-primary`).
+    - Modal dialog: `bg-white rounded-lg shadow-xl border border-slate-200`.
+    - Mobile bottom sheet: `bg-white rounded-t-2xl rounded-b-none shadow-2xl border-0 max-h-[88dvh]`.
+    - Menghilangkan *nested double borders* (kotak di dalam kotak) pada tampilan mobile.
+  * **Input, Select & Textarea**:
+    - Tinggi `h-9 sm:h-10` (`36px`/`40px`), `rounded-md` (`6px`), `border border-slate-300`, focus mengikuti `--color-primary` & ring `--color-primary-subtle`.
+  * **Button, Radio Card, Toggle & Chip**:
+    - Primary: `btn-primary-brand rounded-md text-xs font-bold text-white shadow-none` (`42px` di mobile).
+    - Secondary/Ghost: `rounded-md text-xs font-semibold`, modal secondary `border border-slate-300 text-slate-700 hover:bg-slate-50`.
+    - Dashed Add: `rounded-md border border-dashed text-xs font-bold bg-white`.
+    - Radio Card: `rounded-md text-xs sm:text-[13px] font-semibold border border-slate-200` (aktif: `--color-primary` & `--color-primary-subtle`).
+    - Toggle Switch: `w-11 h-6 bg-slate-200 rounded-full` (ON: `--color-primary`).
+    - Chip Saran: `px-2.5 py-1 rounded-md text-xs font-semibold border border-slate-300 bg-white text-slate-700`.
+  * **Tipografi & Hierarki Teks**:
+    - Font sans `'Inter'`, mono `'JetBrains Mono'`.
+    - Judul section `h2`: `text-base sm:text-lg font-bold` (`--color-primary`).
+    - Label utama: `text-xs font-bold text-slate-800`; Sub-label: `text-xs font-semibold text-slate-700`; Helper: `text-xs text-slate-500`; Counter: `text-xs font-mono text-slate-400`; Error field: `text-[11px] font-semibold text-red-600`.
+- **Token CSS & Sistem Dual-Color Branding**:
+  * Token CSS aktif: `--color-primary` (`#33b589`), `--color-primary-hover`, `--color-primary-subtle`, `--color-primary-contrast`, `--color-secondary` (`#f59e0b`), `--color-base` (`#f8fafc`), `--mini-pdp-accent-color`.
+  * Warna Primer (`--color-primary`): Navbar, tab aktif, tombol utama, border aktif, focus ring, judul section card.
   * Warna Sekunder / Aksen (`--color-secondary`): Tombol "Beli Sekarang", badge promo/diskon, bintang rating.
   * Warna Hover (`--color-primary-hover`, `--color-secondary-hover`) & Subtle (`--color-primary-subtle`, `--color-secondary-subtle`).
 - **Standar Bahasa Indonesia Baku & Ramah Pengguna Awam (SaaS UX Writing)**:
@@ -1580,6 +1599,18 @@ Menambahkan antarmuka formulir pengaturan terstruktur:
     - Pemulihan kontrol warna visual untuk Teks Terjual pada Tab Desain Kartu (Desktop `#cfg-sales-color` / `#cfg-sales-hex` dan Mobile `#cfg-sales-color-mob` / `#cfg-sales-hex-mob`), default `#64748b` (Slate-500), live preview Model A/B/C dengan inline styling dinamis, sanitasi HEX aman, dan persistensi penuh pada state, database, dan store pembeli (`buyer-store.js`) (Task 2.10C-7F-B).
     - Penyelarasan tata letak tombol aksi vertikal full-width pada mobile untuk Step 1 dan Step 2.
     - Penyelarasan pengujian regresi Playwright 100% PASS pada seluruh 10 test suite (Task 6C, 6D, 6E-1, 6E-2, 6F-1, 6F-2, 7B, 7C, 7D, 7E, 7F-B). Dokumentasi detail dipelihara di `docs/PRD_PRODUCT_MASTER.md`.
+  - [ ] **Penyeragaman UI/UX & Data "Daftar Produk" (`js/product-list.js`) Mengacu ke Standar "Tambah Produk"** (Spesifikasi lengkap di [PRD_PRODUCT_LIST.md](PRD_PRODUCT_LIST.md)):
+    - [ ] Ubah kontainer utama `max-w-7xl` menjadi fluid (`w-full max-w-none`).
+    - [ ] Ubah metric/filter/table cards & modal dari `rounded-2xl shadow-xs` menjadi `rounded-lg border-0 shadow-none` (`border-slate-200 shadow-none` untuk tabel/modal).
+    - [ ] Ubah seluruh tombol header, tab filter, & modal dari `rounded-xl shadow-md` menjadi `rounded-md shadow-none`.
+    - [ ] Ubah search input & filter `select` dari `rounded-xl border-slate-200` menjadi `h-9 rounded-md border-slate-300 focus:border-[var(--color-primary)]`.
+    - [ ] Seragamkan icon box metrik & thumbnail produk ke `rounded-lg` / `rounded-md` (hapus campuran `rounded-xl`).
+    - [ ] Seragamkan tombol aksi Edit/Hapus & badge ke `rounded-md border-slate-300`.
+    - [ ] Siapkan kolom Nama Produk di tabel untuk menampilkan `pos_name` (mis. label kecil `POS: ...` di bawah `prod.name` bila berbeda).
+  - [ ] **Step 1 Bercabang (`Jenis Produk *` & `Detail Produk *`) serta Dual `Nama Produk *`**:
+    - [x] Implementasi sub-pilihan `Detail Produk *` (`Produk Digital` vs `Jasa/Layanan`) saat `Non Fisik` dipilih + kompatibilitas data lama `'digital'`.
+    - [x] Implementasi dual input `Etalase Toko` & `POS Kasir` dengan generator saran adaptif maks. 10 chip (`generatePosNameSuggestions()`) dan kunci `pos_name_manual_override`.
+    - [ ] Tahap berikutnya: implementasi template detail `Jasa/Layanan` (`Paket 1–5` / `[+ Variasi Paket]` ala Tab Fiverr) sambil menjaga logika Step 2 `Produk Fisik` tetap terkunci.
   - [ ] Upgrade `js/product-form.js`: Input 4 tipe produk dan konfigurasi DP.
   - [ ] Upgrade `js/category-manager.js`: Input komisi affiliate per-kategori.
   - [ ] Pembuatan tampilan dan logika **Riwayat Mutasi Stok** (`#view-stock-mutation`) di `admin.html` dan `admin-app.js`.
