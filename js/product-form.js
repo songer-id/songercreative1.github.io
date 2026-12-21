@@ -3412,6 +3412,40 @@ const ProductForm = (() => {
     return false;
   }
 
+  function resolveFormReturnMenu(targetMenu) {
+    const rawMenu = (typeof ProductForm !== 'undefined' && ProductForm.lastActiveMenuBeforeForm)
+      ? String(ProductForm.lastActiveMenuBeforeForm).trim()
+      : '';
+    if (!rawMenu || ['create-product', 'create', 'edit-product', 'edit', 'list'].includes(rawMenu)) {
+      const fb = targetMenu ? String(targetMenu).trim() : '';
+      return (!fb || ['create-product', 'create', 'edit-product', 'edit', 'list'].includes(fb)) ? 'products' : fb;
+    }
+    return rawMenu;
+  }
+
+  function clearEditSnapshotAndReset() {
+    initialEditSnapshot = null;
+    currentEditingId = null;
+    formMode = 'create';
+    if (typeof ProductForm !== 'undefined') {
+      ProductForm.initialEditSnapshot = null;
+    }
+    resetFormState();
+  }
+
+  function navigateToFormReturnMenu(targetMenu) {
+    const menuToOpen = resolveFormReturnMenu(targetMenu);
+    if (typeof App !== 'undefined' && typeof App.navigate === 'function') {
+      App.navigate(menuToOpen);
+    } else if (typeof AdminApp !== 'undefined' && typeof AdminApp.navigate === 'function') {
+      AdminApp.navigate(menuToOpen);
+    } else if (typeof AdminApp !== 'undefined' && typeof AdminApp.navigateTo === 'function') {
+      AdminApp.navigateTo(menuToOpen);
+    } else {
+      window.location.hash = '#' + menuToOpen;
+    }
+  }
+
   function showCancelConfirmationModal(mode, targetMenu) {
     if (typeof closeAllCardPresetDropdowns === 'function') closeAllCardPresetDropdowns(false);
     let modal = document.getElementById('modal-cancel-form-confirm');
@@ -3474,48 +3508,29 @@ const ProductForm = (() => {
             localStorage.removeItem(DRAFT_STORAGE_KEY);
           } catch (e) { }
         }
-        resetFormState();
-        const menuToOpen = (typeof ProductForm !== 'undefined' && ProductForm.lastActiveMenuBeforeForm) ? ProductForm.lastActiveMenuBeforeForm : (targetMenu || 'products');
-        if (typeof App !== 'undefined' && typeof App.navigate === 'function') {
-          App.navigate(menuToOpen);
-        } else if (typeof AdminApp !== 'undefined' && typeof AdminApp.navigateTo === 'function') {
-          AdminApp.navigateTo(menuToOpen);
-        } else {
-          window.location.hash = '#' + menuToOpen;
-        }
+        clearEditSnapshotAndReset();
+        navigateToFormReturnMenu(targetMenu);
       };
     }
   }
 
   function handleFormCancel() {
     syncStateFromDOM();
-    const targetMenu = (typeof ProductForm !== 'undefined' && ProductForm.lastActiveMenuBeforeForm) ? ProductForm.lastActiveMenuBeforeForm : 'products';
+    const targetMenu = resolveFormReturnMenu('products');
 
     if (formMode === 'edit') {
       // SKENARIO B: EDIT PRODUK
       if (!hasEditProductChanged()) {
-        resetFormState();
-        if (typeof App !== 'undefined' && typeof App.navigate === 'function') {
-          App.navigate(targetMenu);
-        } else if (typeof AdminApp !== 'undefined' && typeof AdminApp.navigateTo === 'function') {
-          AdminApp.navigateTo(targetMenu);
-        } else {
-          window.location.hash = '#' + targetMenu;
-        }
+        clearEditSnapshotAndReset();
+        navigateToFormReturnMenu(targetMenu);
         return;
       }
       showCancelConfirmationModal('edit', targetMenu);
     } else {
       // SKENARIO A: TAMBAH PRODUK BARU
       if (!hasAnyNewProductData()) {
-        resetFormState();
-        if (typeof App !== 'undefined' && typeof App.navigate === 'function') {
-          App.navigate(targetMenu);
-        } else if (typeof AdminApp !== 'undefined' && typeof AdminApp.navigateTo === 'function') {
-          AdminApp.navigateTo(targetMenu);
-        } else {
-          window.location.hash = '#' + targetMenu;
-        }
+        clearEditSnapshotAndReset();
+        navigateToFormReturnMenu(targetMenu);
         return;
       }
       showCancelConfirmationModal('create', targetMenu);
@@ -3542,6 +3557,9 @@ const ProductForm = (() => {
     formMode = 'edit';
     currentEditingId = id;
     currentStep = 1;
+    if (typeof ProductForm !== 'undefined') {
+      ProductForm.lastActiveMenuBeforeForm = resolveFormReturnMenu('products');
+    }
     isPreviewTestMode = false;
     previewStep1Tab = 'preview';
     hasEnteredCardDesignTab = true;
@@ -21697,7 +21715,7 @@ const ProductForm = (() => {
         <div id="step2-footer-actions" class="product-form-footer-actions step2-footer-actions bg-white rounded-lg border-0 shadow-none py-2.5 px-3 sm:p-4 flex flex-col sm:flex-row flex-wrap sm:items-center sm:justify-between gap-2 sm:gap-3" style="padding-bottom: max(1rem, env(safe-area-inset-bottom));">
           <button type="button" id="btn-step-2-prev" class="w-full sm:w-auto justify-center px-5 py-2.5 border-0 rounded-md text-xs font-semibold hover:bg-slate-50 transition flex items-center gap-2 cursor-pointer" style="background-color: #ffffff; color: var(--color-primary);">
             <i class="bi bi-arrow-left"></i>
-            <span>${formMode === 'edit' ? 'Batal / Kembali ke Daftar' : 'Kembali'}</span>
+            <span>Kembali</span>
           </button>
 
           <div class="flex flex-col sm:flex-row items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
@@ -31456,17 +31474,10 @@ PANDUAN & KETENTUAN PEMESANAN:
           e.preventDefault();
           e.stopPropagation();
         }
-        if (formMode === 'edit') {
-          if (typeof App !== 'undefined' && typeof App.navigate === 'function') {
-            App.navigate('list');
-          } else if (typeof AdminApp !== 'undefined' && typeof AdminApp.navigateTo === 'function') {
-            AdminApp.navigateTo('products');
-          } else {
-            window.location.hash = '#products';
-          }
-        } else {
-          goToStep(1);
+        if (typeof syncStateFromDOM === 'function') {
+          try { syncStateFromDOM(); } catch (_) { }
         }
+        goToStep(1);
       };
 
       const btn2Prev = document.getElementById('btn-step-2-prev');
@@ -39105,22 +39116,15 @@ PANDUAN & KETENTUAN PEMESANAN:
         return;
       }
 
-      // 0b. Tombol Navigasi Kembali Step 2 & Kembali ke Daftar
+      // 0b. Tombol Navigasi Kembali Step 2 -> Kembali ke Step 1 (baik Tambah maupun Edit)
       const backStep2Btn = e.target.closest('#btn-step-2-prev');
       if (backStep2Btn) {
         e.preventDefault();
         e.stopPropagation();
-        if (formMode === 'edit') {
-          if (typeof App !== 'undefined' && typeof App.navigate === 'function') {
-            App.navigate('list');
-          } else if (typeof AdminApp !== 'undefined' && typeof AdminApp.navigateTo === 'function') {
-            AdminApp.navigateTo('products');
-          } else {
-            window.location.hash = '#products';
-          }
-        } else {
-          goToStep(1);
+        if (typeof syncStateFromDOM === 'function') {
+          try { syncStateFromDOM(); } catch (_) { }
         }
+        goToStep(1);
         return;
       }
 

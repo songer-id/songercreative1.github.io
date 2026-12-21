@@ -17,15 +17,8 @@ const AdminApp = (() => {
   let ordersChannelFilter = 'all';
   let activeDetailOrderId = null;
 
-  // POS Cashier State
-  let posCart = [];
-  let posCategoryFilter = 'ALL';
-  let posSearchQuery = '';
-  let posOrderPrefix = 'DnC'; // 'DnC' | 'CtK' | 'DsN' | 'SpL' | 'MANUAL'
-  let posAppliedVoucher = null;
-  let posVoucherDiscount = 0;
-  let posActiveProductForCalc = null;
-  let posActiveReceiptData = null;
+  // Thermal Receipt Preview State
+  let activeReceiptData = null;
 
   // Helper penentuan visibilitas tombol panah hero banner (< dan >)
   function shouldShowNavArrows(sliderType, showArrowsToggle) {
@@ -667,8 +660,7 @@ const AdminApp = (() => {
     if (navAccount) navAccount.addEventListener('click', () => handleNavClick('account'));
     if (navSettingsTheme) navSettingsTheme.addEventListener('click', (e) => { e.preventDefault(); window.open('theme-editor.html', '_blank'); });
     if (navSettingsPrint) navSettingsPrint.addEventListener('click', () => {
-      closeMobileSidebar();
-      openReceiptModal();
+      handleNavClick('settings');
     });
     if (navSettingsAi) navSettingsAi.addEventListener('click', () => handleNavClick('integrations-ai'));
 
@@ -692,6 +684,9 @@ const AdminApp = (() => {
             chevron.classList.toggle('rotate-180', isExpanded);
           }
         }
+        if (group === 'settings') {
+          navigate('settings');
+        }
       });
     });
 
@@ -702,15 +697,6 @@ const AdminApp = (() => {
         if (v) handleNavClick(v);
       });
     });
-
-    // POS Calculator Modal buttons
-    const btnCloseCalc = document.getElementById('btn-close-pos-calc');
-    const btnCancelCalc = document.getElementById('btn-cancel-pos-calc');
-    const btnConfirmCalc = document.getElementById('btn-confirm-pos-calc');
-
-    if (btnCloseCalc) btnCloseCalc.addEventListener('click', closePosCalculator);
-    if (btnCancelCalc) btnCancelCalc.addEventListener('click', closePosCalculator);
-    if (btnConfirmCalc) btnConfirmCalc.addEventListener('click', handleConfirmPosCalculator);
 
     // Thermal Receipt Modal buttons
     const btnCloseReceipt = document.getElementById('btn-close-receipt-modal');
@@ -778,7 +764,7 @@ const AdminApp = (() => {
       'reviews': document.getElementById('view-review-manager'),
       'theme-branding': document.getElementById('view-theme-branding') || document.getElementById('view-branding-hero'),
       'branding-hero': document.getElementById('view-theme-branding') || document.getElementById('view-branding-hero'),
-      'settings': document.getElementById('view-theme-branding') || document.getElementById('view-settings'),
+      'settings': document.getElementById('view-settings') || document.getElementById('view-theme-branding'),
       'integrations-ai': document.getElementById('view-integrations-ai'),
       'account': document.getElementById('view-account')
     };
@@ -886,6 +872,9 @@ const AdminApp = (() => {
     } else if (viewName === 'theme-branding' || viewName === 'branding-hero') {
       if (views['theme-branding']) views['theme-branding'].classList.remove('hidden');
       renderThemeBrandingView();
+    } else if (viewName === 'settings') {
+      if (views.settings) views.settings.classList.remove('hidden');
+      renderSettingsView();
     } else if (viewName === 'integrations-ai') {
       if (views['integrations-ai']) views['integrations-ai'].classList.remove('hidden');
       renderIntegrationsAiView();
@@ -923,6 +912,11 @@ const AdminApp = (() => {
     const storeVillage = settings.store_village || settings.village || '';
     const storePostalCode = settings.store_postal_code || '';
     const hasLocationConfigured = Boolean(storeCity.trim());
+
+    const storageInfo = (typeof DB !== 'undefined' && typeof DB.getStorageUsageInfo === 'function')
+      ? DB.getStorageUsageInfo()
+      : { usedMB: 0, quotaMB: 5, percent: 0 };
+    const isStorageHigh = storageInfo.percent >= 80;
 
     container.innerHTML = `
       <div class="max-w-4xl mx-auto space-y-6">
@@ -1293,7 +1287,6 @@ const AdminApp = (() => {
       { key: 'pos', el: navPos },
       { key: 'customers', el: navCustomers },
       { key: 'account', el: navAccount },
-      { key: 'settings', el: navSettingsTheme },
       { key: 'integrations-ai', el: navSettingsAi },
       { key: 'promos', el: navPromos },
       { key: 'vouchers', el: navVouchers },
@@ -1491,6 +1484,11 @@ const AdminApp = (() => {
     const description = options.description || 'Modul ini sedang dalam tahap penyesuaian agar selaras dengan struktur data produk baru. Seluruh data lokal Anda tetap aman tersimpan.';
     const iconClass = options.iconClass || 'bi-sliders2';
 
+    const storageInfo = (typeof DB !== 'undefined' && typeof DB.getStorageUsageInfo === 'function')
+      ? DB.getStorageUsageInfo()
+      : { usedMB: 0, quotaMB: 5, percent: 0 };
+    const isStorageHigh = storageInfo.percent >= 80;
+
     container.innerHTML = `
       <div class="max-w-2xl mx-auto py-8 sm:py-12">
         <div class="bg-white rounded-lg border border-slate-200 shadow-xs p-6 sm:p-8 text-center space-y-5">
@@ -1528,649 +1526,20 @@ const AdminApp = (() => {
 
   function renderPOSCashier() {
     const container = document.getElementById('pos-cashier-container');
+    if (typeof window.PosCashier !== 'undefined' && typeof window.PosCashier.render === 'function') {
+      window.PosCashier.render(container);
+      return;
+    }
     renderModulePlaceholder(container, {
       title: 'Kasir POS',
-      description: 'Modul Kasir POS sedang dalam tahap penyesuaian agar selaras dengan struktur data produk baru. Data produk dan transaksi lokal Anda tetap aman tersimpan.',
+      description: 'Modul Kasir POS sedang dimuat. Silakan muat ulang halaman bila tampilan belum muncul.',
       iconClass: 'bi-calculator-fill'
     });
   }
 
-  function renderPosProductsGrid() {
-    const grid = document.getElementById('pos-product-grid');
-    if (!grid) return;
-
-    let products = DB.getActiveProducts();
-
-    // Filter by Category
-    if (posCategoryFilter !== 'ALL') {
-      products = products.filter(p => p.category_id === posCategoryFilter);
-    }
-
-    // Filter by Search Query
-    if (posSearchQuery) {
-      products = products.filter(p =>
-        (p.name || '').toLowerCase().includes(posSearchQuery) ||
-        (p.order_category || '').toLowerCase().includes(posSearchQuery) ||
-        (p.description || '').toLowerCase().includes(posSearchQuery)
-      );
-    }
-
-    if (products.length === 0) {
-      grid.innerHTML = `
-        <div class="col-span-full py-12 text-center text-slate-400 bg-white rounded-2xl border border-dashed border-slate-200">
-          <i data-lucide="inbox" class="w-8 h-8 mx-auto mb-2 opacity-50"></i>
-          <p class="text-xs font-semibold">Tidak ada produk ditemukan di kategori ini.</p>
-        </div>
-      `;
-      if (window.lucide) window.lucide.createIcons();
-      return;
-    }
-
-    grid.innerHTML = products.map(prod => {
-      const priceText = formatProductDisplayPrice(prod);
-      const isCustomMeter = prod.price_type === 1; // Meteran PxL
-      const hasOptions = prod.options && prod.options.length > 0;
-
-      return `
-        <div class="pos-product-card bg-white rounded-2xl border border-slate-200 hover:border-emerald-500 hover:shadow-md transition p-2.5 flex flex-col justify-between cursor-pointer group" data-product-id="${prod.id}">
-          <div class="space-y-2">
-            <div class="aspect-square w-full rounded-xl overflow-hidden bg-slate-100 relative">
-              <img src="${escapeHtml(prod.image_url || 'assets/images/logo-songer-creative.png')}" alt="${escapeHtml(prod.name)}" class="w-full h-full object-cover group-hover:scale-105 transition duration-300" onerror="this.src='assets/images/logo-songer-creative.png'" />
-              <span class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md text-[9px] font-mono font-bold bg-slate-900/80 text-white backdrop-blur-xs">
-                ${escapeHtml(prod.order_category || 'Ctk')}
-              </span>
-              ${isCustomMeter ? `
-                <span class="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-md text-[9px] font-bold bg-emerald-600 text-white shadow-xs">
-                  Meteran PxL
-                </span>
-              ` : ''}
-            </div>
-            <div>
-              <h4 class="font-bold text-xs text-slate-800 line-clamp-2 leading-tight group-hover:text-emerald-700 transition">
-                ${escapeHtml(prod.name)}
-              </h4>
-            </div>
-          </div>
-
-          <div class="pt-2 mt-2 border-t border-slate-100 flex items-center justify-between">
-            <span class="font-mono font-extrabold text-xs text-emerald-700">
-              ${priceText}
-            </span>
-            <button type="button" class="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-700 group-hover:bg-emerald-600 group-hover:text-white flex items-center justify-center transition shadow-xs">
-              <i data-lucide="${isCustomMeter || hasOptions ? 'calculator' : 'plus'}" class="w-3.5 h-3.5"></i>
-            </button>
-          </div>
-        </div>
-      `;
-    }).join('');
-
-    // Bind card click event
-    const cards = grid.querySelectorAll('.pos-product-card');
-    cards.forEach(card => {
-      card.addEventListener('click', () => {
-        const prodId = card.getAttribute('data-product-id');
-        const prod = DB.getProductById(prodId);
-        if (!prod) return;
-
-        if (prod.price_type === 1 || (prod.options && prod.options.length > 0)) {
-          // Open custom meter / options calculator modal
-          openPosCalculator(prod);
-        } else {
-          // Direct add fixed price item to cashier cart
-          addFixedItemToCart(prod);
-        }
-      });
-    });
-
-    if (window.lucide) window.lucide.createIcons();
-  }
-
-  function formatProductDisplayPrice(prod) {
-    if (prod.price_type === 1) {
-      const minPrice = prod.materials && prod.materials.length > 0 ? Math.min(...prod.materials.map(m => m.price_per_m2)) : 25000;
-      return `Rp ${minPrice.toLocaleString('id-ID')}/m²`;
-    }
-    if (prod.price_type === 2 && prod.quantity_tiers && prod.quantity_tiers.length > 0) {
-      return `Rp ${prod.quantity_tiers[0].price_per_unit.toLocaleString('id-ID')}/lbr`;
-    }
-    if (prod.price_type === 3 && prod.options && prod.options.length > 0) {
-      return `Rp ${prod.options[0].price.toLocaleString('id-ID')}`;
-    }
-    if (prod.price_type === 4 && prod.packages && prod.packages.length > 0) {
-      return `Rp ${prod.packages[0].price.toLocaleString('id-ID')}`;
-    }
-    return `Rp ${(prod.price || 0).toLocaleString('id-ID')}`;
-  }
-
-  function addFixedItemToCart(prod) {
-    let unitPrice = prod.price || 0;
-    if (prod.price_type === 3 && prod.options && prod.options.length > 0) {
-      unitPrice = prod.options[0].price;
-    } else if (prod.price_type === 4 && prod.packages && prod.packages.length > 0) {
-      unitPrice = prod.packages[0].price;
-    } else if (prod.price_type === 2 && prod.quantity_tiers && prod.quantity_tiers.length > 0) {
-      unitPrice = prod.quantity_tiers[0].price_per_unit;
-    }
-
-    // Apply active monthly discount if any
-    let finalUnitPrice = unitPrice;
-    if (prod.has_monthly_discount && prod.discount_value > 0) {
-      if (prod.discount_type === 'percent') {
-        finalUnitPrice = Math.round(unitPrice * (1 - (prod.discount_value / 100)));
-      } else {
-        finalUnitPrice = Math.max(0, unitPrice - prod.discount_value);
-      }
-    }
-
-    // Check if already in cart
-    const existingIndex = posCart.findIndex(item => item.productId === prod.id && !item.isCustomMeter);
-    if (existingIndex > -1) {
-      posCart[existingIndex].qty += 1;
-      posCart[existingIndex].subtotal = posCart[existingIndex].qty * posCart[existingIndex].unitPrice;
-      posCart[existingIndex].total_cost = posCart[existingIndex].qty * (posCart[existingIndex].cost_price || Math.round(posCart[existingIndex].unitPrice * 0.6));
-    } else {
-      const baseCost = (typeof prod.cost_price === 'number' && prod.cost_price > 0)
-        ? prod.cost_price
-        : Math.round(finalUnitPrice * 0.6);
-      posCart.push({
-        id: generateUUID(),
-        productId: prod.id,
-        name: prod.name,
-        orderCategory: prod.order_category || 'Ctk',
-        specsText: 'Item Standar / Ready',
-        unitPrice: finalUnitPrice,
-        cost_price: baseCost,
-        total_cost: baseCost * 1,
-        qty: 1,
-        subtotal: finalUnitPrice,
-        isCustomMeter: false
-      });
-    }
-
-    renderPosCartItems();
-    updatePosFinancialSummary();
-    showToast(`"${prod.name}" ditambahkan ke keranjang kasir.`, 'success');
-  }
-
   // ----------------------------------------------------------------------------
-  // 6. POS CUSTOM CALCULATOR MODAL (PXL METERAN & FINISHING)
+  // 8. THERMAL RECEIPT GENERATOR (58MM & 80MM)
   // ----------------------------------------------------------------------------
-  function openPosCalculator(prod) {
-    posActiveProductForCalc = prod;
-
-    const modal = document.getElementById('modal-pos-calculator');
-    const titleEl = document.getElementById('pos-calc-modal-title');
-    const dimArea = document.getElementById('pos-calc-dimensions-area');
-    const matSelect = document.getElementById('pos-calc-material');
-    const finishSelect = document.getElementById('pos-calc-finishing');
-    const lengthInput = document.getElementById('pos-calc-length');
-    const widthInput = document.getElementById('pos-calc-width');
-    const qtyInput = document.getElementById('pos-calc-qty');
-
-    if (titleEl) titleEl.textContent = `Kalkulator: ${prod.name}`;
-
-    // Populate materials
-    if (matSelect) {
-      matSelect.innerHTML = '';
-      if (prod.materials && prod.materials.length > 0) {
-        prod.materials.forEach((m, idx) => {
-          const opt = document.createElement('option');
-          opt.value = idx;
-          opt.textContent = `${m.name} (+Rp ${m.price_per_m2.toLocaleString('id-ID')}/m²)`;
-          matSelect.appendChild(opt);
-        });
-      } else if (prod.options && prod.options.length > 0) {
-        prod.options.forEach((o, idx) => {
-          const opt = document.createElement('option');
-          opt.value = idx;
-          opt.textContent = `${o.name} (Rp ${o.price.toLocaleString('id-ID')})`;
-          matSelect.appendChild(opt);
-        });
-      } else {
-        const opt = document.createElement('option');
-        opt.value = 0;
-        opt.textContent = 'Standar Percetakan (Rp 30.000/m²)';
-        matSelect.appendChild(opt);
-      }
-    }
-
-    // Populate finishings
-    if (finishSelect) {
-      finishSelect.innerHTML = '';
-      if (prod.finishings && prod.finishings.length > 0) {
-        prod.finishings.forEach((f, idx) => {
-          const opt = document.createElement('option');
-          opt.value = idx;
-          opt.textContent = `${f.name} (+Rp ${f.price.toLocaleString('id-ID')})`;
-          finishSelect.appendChild(opt);
-        });
-      } else {
-        const opt1 = document.createElement('option');
-        opt1.value = 0;
-        opt1.textContent = 'Mata Ayam 4 Sudut (Gratis)';
-        finishSelect.appendChild(opt1);
-
-        const opt2 = document.createElement('option');
-        opt2.value = 5000;
-        opt2.textContent = 'Selongsong Kiri-Kanan (+Rp 5.000)';
-        finishSelect.appendChild(opt2);
-
-        const opt3 = document.createElement('option');
-        opt3.value = 10000;
-        opt3.textContent = 'Laminasi Doff/Glossy (+Rp 10.000)';
-        finishSelect.appendChild(opt3);
-      }
-    }
-
-    // Defaults
-    if (lengthInput) lengthInput.value = 100;
-    if (widthInput) widthInput.value = 100;
-    if (qtyInput) qtyInput.value = 1;
-
-    // Show dimensions input if meteran
-    if (dimArea) {
-      dimArea.style.display = prod.price_type === 1 ? 'grid' : 'none';
-    }
-
-    // Bind real-time calculation inside modal
-    [lengthInput, widthInput, qtyInput, matSelect, finishSelect].forEach(el => {
-      if (el) {
-        el.oninput = recalculateModalPreview;
-        el.onchange = recalculateModalPreview;
-      }
-    });
-
-    recalculateModalPreview();
-
-    if (modal) {
-      modal.classList.remove('hidden');
-    }
-  }
-
-  function closePosCalculator() {
-    const modal = document.getElementById('modal-pos-calculator');
-    if (modal) modal.classList.add('hidden');
-    posActiveProductForCalc = null;
-  }
-
-  function recalculateModalPreview() {
-    if (!posActiveProductForCalc) return;
-    const prod = posActiveProductForCalc;
-
-    const length = parseFloat(document.getElementById('pos-calc-length')?.value) || 100;
-    const width = parseFloat(document.getElementById('pos-calc-width')?.value) || 100;
-    const qty = parseInt(document.getElementById('pos-calc-qty')?.value, 10) || 1;
-    const matSelect = document.getElementById('pos-calc-material');
-    const finishSelect = document.getElementById('pos-calc-finishing');
-
-    const areaM2 = (length * width) / 10000;
-    const billableArea = Math.max(1.0, areaM2);
-
-    const areaLabel = document.getElementById('pos-calc-area-label');
-    if (areaLabel) {
-      areaLabel.textContent = `${areaM2.toFixed(2)} m² (Dihitung ${billableArea.toFixed(2)} m²)`;
-    }
-
-    let unitPrice = 0;
-    if (prod.price_type === 1) {
-      const matIdx = parseInt(matSelect?.value || '0', 10);
-      const matPrice = prod.materials && prod.materials[matIdx] ? prod.materials[matIdx].price_per_m2 : 30000;
-
-      const finIdx = parseInt(finishSelect?.value || '0', 10);
-      let finPrice = 0;
-      if (prod.finishings && prod.finishings[finIdx]) {
-        finPrice = prod.finishings[finIdx].price;
-      } else {
-        finPrice = parseInt(finishSelect?.value || '0', 10);
-      }
-
-      unitPrice = Math.round((billableArea * matPrice) + finPrice);
-    } else {
-      const matIdx = parseInt(matSelect?.value || '0', 10);
-      if (prod.options && prod.options[matIdx]) {
-        unitPrice = prod.options[matIdx].price;
-      } else {
-        unitPrice = prod.price || 50000;
-      }
-    }
-
-    const total = unitPrice * qty;
-    const previewTotal = document.getElementById('pos-calc-total-preview');
-    if (previewTotal) {
-      previewTotal.textContent = `Rp ${total.toLocaleString('id-ID')}`;
-    }
-  }
-
-  function handleConfirmPosCalculator() {
-    if (!posActiveProductForCalc) return;
-    const prod = posActiveProductForCalc;
-
-    const length = parseFloat(document.getElementById('pos-calc-length')?.value) || 100;
-    const width = parseFloat(document.getElementById('pos-calc-width')?.value) || 100;
-    const qty = parseInt(document.getElementById('pos-calc-qty')?.value, 10) || 1;
-    const matSelect = document.getElementById('pos-calc-material');
-    const finishSelect = document.getElementById('pos-calc-finishing');
-
-    const areaM2 = (length * width) / 10000;
-    const billableArea = Math.max(1.0, areaM2);
-
-    let unitPrice = 0;
-    let specsText = '';
-
-    if (prod.price_type === 1) {
-      const matIdx = parseInt(matSelect?.value || '0', 10);
-      const selectedMat = prod.materials && prod.materials[matIdx] ? prod.materials[matIdx] : { name: 'Standar Fleksi', price_per_m2: 30000 };
-
-      const finIdx = parseInt(finishSelect?.value || '0', 10);
-      let finName = 'Standar';
-      let finPrice = 0;
-      if (prod.finishings && prod.finishings[finIdx]) {
-        finName = prod.finishings[finIdx].name;
-        finPrice = prod.finishings[finIdx].price;
-      } else {
-        finName = finishSelect?.options[finishSelect.selectedIndex]?.text || 'Standar';
-        finPrice = parseInt(finishSelect?.value || '0', 10);
-      }
-
-      unitPrice = Math.round((billableArea * selectedMat.price_per_m2) + finPrice);
-      specsText = `${length}x${width}cm (${billableArea.toFixed(2)}m²) | ${selectedMat.name} | ${finName}`;
-
-      const matCostPerM2 = (typeof selectedMat.cost_price === 'number' && selectedMat.cost_price > 0)
-        ? selectedMat.cost_price
-        : Math.round((selectedMat.price_per_m2 || 30000) * 0.6);
-      const finCost = (prod.finishings && prod.finishings[finIdx] && typeof prod.finishings[finIdx].cost_price === 'number')
-        ? prod.finishings[finIdx].cost_price
-        : Math.round(finPrice * 0.5);
-      costPerUnit = Math.round((billableArea * matCostPerM2) + finCost);
-    } else {
-      const matIdx = parseInt(matSelect?.value || '0', 10);
-      if (prod.options && prod.options[matIdx]) {
-        unitPrice = prod.options[matIdx].price;
-        specsText = `Varian: ${prod.options[matIdx].name}`;
-        costPerUnit = (typeof prod.options[matIdx].cost_price === 'number' && prod.options[matIdx].cost_price > 0)
-          ? prod.options[matIdx].cost_price
-          : Math.round(unitPrice * 0.6);
-      } else {
-        unitPrice = prod.price || 50000;
-        specsText = 'Item Custom Spesifikasi';
-        costPerUnit = (typeof prod.cost_price === 'number' && prod.cost_price > 0)
-          ? prod.cost_price
-          : Math.round(unitPrice * 0.6);
-      }
-    }
-
-    const subtotal = unitPrice * qty;
-    const totalCost = costPerUnit * qty;
-
-    posCart.push({
-      id: generateUUID(),
-      productId: prod.id,
-      name: prod.name,
-      orderCategory: prod.order_category || 'Ctk',
-      specsText: specsText,
-      unitPrice: unitPrice,
-      cost_price: costPerUnit,
-      total_cost: totalCost,
-      qty: qty,
-      subtotal: subtotal,
-      isCustomMeter: prod.price_type === 1,
-      length: length,
-      width: width,
-      area: billableArea
-    });
-
-    closePosCalculator();
-    renderPosCartItems();
-    updatePosFinancialSummary();
-    showToast(`"${prod.name}" (${qty} pcs) berhasil ditambahkan ke keranjang kasir!`, 'success');
-  }
-
-  // ----------------------------------------------------------------------------
-  // 7. POS CART & FINANCIAL CALCULATIONS
-  // ----------------------------------------------------------------------------
-  function renderPosCartItems() {
-    const container = document.getElementById('pos-cart-items-container');
-    const countEl = document.getElementById('pos-cart-count');
-    if (!container) return;
-
-    if (countEl) countEl.textContent = posCart.length;
-
-    if (posCart.length === 0) {
-      container.innerHTML = `
-        <div class="py-8 text-center text-slate-400 bg-slate-50 rounded-2xl border border-dashed border-slate-200">
-          <i data-lucide="shopping-cart" class="w-6 h-6 mx-auto mb-1.5 opacity-40"></i>
-          <p class="text-[11px] font-medium">Keranjang kasir kosong.</p>
-          <span class="text-[10px] text-slate-400">Pilih produk di katalog sebelah kiri.</span>
-        </div>
-      `;
-      if (window.lucide) window.lucide.createIcons();
-      return;
-    }
-
-    container.innerHTML = posCart.map((item, index) => `
-      <div class="p-2.5 bg-slate-50 rounded-xl border border-slate-200 flex items-start justify-between gap-2 text-xs">
-        <div class="space-y-0.5 flex-1 min-w-0">
-          <div class="flex items-center gap-1.5">
-            <span class="font-bold text-slate-800 truncate">${escapeHtml(item.name)}</span>
-            <span class="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold bg-slate-200 text-slate-700">${escapeHtml(item.orderCategory)}</span>
-          </div>
-          <p class="text-[10px] text-slate-500 font-mono truncate">${escapeHtml(item.specsText)}</p>
-          <div class="font-mono text-[11px] font-bold text-emerald-700">
-            Rp ${item.unitPrice.toLocaleString('id-ID')} x ${item.qty} = <span class="font-black">Rp ${item.subtotal.toLocaleString('id-ID')}</span>
-          </div>
-        </div>
-
-        <!-- Qty Controls & Remove -->
-        <div class="flex items-center gap-1 shrink-0 pt-1">
-          <button type="button" class="pos-qty-minus w-6 h-6 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 flex items-center justify-center font-bold" data-index="${index}">-</button>
-          <span class="w-6 text-center font-mono font-bold text-xs">${item.qty}</span>
-          <button type="button" class="pos-qty-plus w-6 h-6 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 flex items-center justify-center font-bold" data-index="${index}">+</button>
-          <button type="button" class="pos-item-remove p-1 text-slate-400 hover:text-red-600 transition" data-index="${index}" title="Hapus Item">
-            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-          </button>
-        </div>
-      </div>
-    `).join('');
-
-    // Bind controls
-    container.querySelectorAll('.pos-qty-minus').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const idx = parseInt(btn.getAttribute('data-index'), 10);
-        if (posCart[idx]) {
-          if (posCart[idx].qty > 1) {
-            posCart[idx].qty -= 1;
-            posCart[idx].subtotal = posCart[idx].qty * posCart[idx].unitPrice;
-            posCart[idx].total_cost = posCart[idx].qty * (posCart[idx].cost_price || Math.round(posCart[idx].unitPrice * 0.6));
-          } else {
-            posCart.splice(idx, 1);
-          }
-          renderPosCartItems();
-          updatePosFinancialSummary();
-        }
-      });
-    });
-
-    container.querySelectorAll('.pos-qty-plus').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const idx = parseInt(btn.getAttribute('data-index'), 10);
-        if (posCart[idx]) {
-          posCart[idx].qty += 1;
-          posCart[idx].subtotal = posCart[idx].qty * posCart[idx].unitPrice;
-          posCart[idx].total_cost = posCart[idx].qty * (posCart[idx].cost_price || Math.round(posCart[idx].unitPrice * 0.6));
-          renderPosCartItems();
-          updatePosFinancialSummary();
-        }
-      });
-    });
-
-    container.querySelectorAll('.pos-item-remove').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const idx = parseInt(btn.getAttribute('data-index'), 10);
-        if (posCart[idx]) {
-          posCart.splice(idx, 1);
-          renderPosCartItems();
-          updatePosFinancialSummary();
-        }
-      });
-    });
-
-    if (window.lucide) window.lucide.createIcons();
-  }
-
-  function calculateSubtotal() {
-    return posCart.reduce((acc, item) => acc + (item.subtotal || 0), 0);
-  }
-
-  function calculateGrandTotal() {
-    const subtotal = calculateSubtotal();
-    return Math.max(0, subtotal - posVoucherDiscount);
-  }
-
-  function updatePosFinancialSummary() {
-    const subtotal = calculateSubtotal();
-    const grandTotal = calculateGrandTotal();
-
-    const subtotalEl = document.getElementById('pos-summary-subtotal');
-    if (subtotalEl) subtotalEl.textContent = `Rp ${subtotal.toLocaleString('id-ID')}`;
-
-    const discountRow = document.getElementById('pos-row-discount');
-    const discountEl = document.getElementById('pos-summary-discount');
-    if (posVoucherDiscount > 0) {
-      if (discountRow) discountRow.classList.remove('hidden');
-      if (discountEl) discountEl.textContent = `-Rp ${posVoucherDiscount.toLocaleString('id-ID')}`;
-    } else {
-      if (discountRow) discountRow.classList.add('hidden');
-    }
-
-    const grandTotalEl = document.getElementById('pos-summary-grand-total');
-    if (grandTotalEl) grandTotalEl.textContent = `Rp ${grandTotal.toLocaleString('id-ID')}`;
-
-    // Calculate change
-    const cashInput = document.getElementById('pos-cash-input');
-    const cashVal = parseFloat(cashInput?.value) || 0;
-    const change = cashVal - grandTotal;
-
-    const changeEl = document.getElementById('pos-change-display');
-    if (changeEl) {
-      if (cashVal === 0) {
-        changeEl.textContent = 'Rp0';
-        changeEl.className = 'font-mono font-black text-slate-700 text-sm';
-      } else if (change >= 0) {
-        changeEl.textContent = `Rp${change.toLocaleString('id-ID')}`;
-        changeEl.className = 'font-mono font-black text-emerald-700 text-sm';
-      } else {
-        changeEl.textContent = `Kurang Rp${Math.abs(change).toLocaleString('id-ID')}`;
-        changeEl.className = 'font-mono font-black text-red-600 text-sm';
-      }
-    }
-  }
-
-  function applyVoucherCode(code) {
-    const promos = DB.getPromos();
-    const vouchers = promos.vouchers || [];
-    const found = vouchers.find(v => v.code.toUpperCase() === code && v.is_active);
-
-    if (!found) {
-      showToast(`Voucher [${code}] tidak ditemukan atau sudah tidak aktif.`, 'error');
-      return;
-    }
-
-    const subtotal = calculateSubtotal();
-    if (found.min_purchase && subtotal < found.min_purchase) {
-      showToast(`Minimum belanja untuk voucher ini adalah Rp ${found.min_purchase.toLocaleString('id-ID')}`, 'error');
-      return;
-    }
-
-    let discount = 0;
-    if (found.discount_type === 'percent') {
-      discount = Math.round(subtotal * (found.discount_value / 100));
-      if (found.max_discount && discount > found.max_discount) {
-        discount = found.max_discount;
-      }
-    } else {
-      discount = found.discount_value;
-    }
-
-    posAppliedVoucher = found;
-    posVoucherDiscount = discount;
-
-    renderPOSCashier();
-    showToast(`Voucher [${code}] berhasil diterapkan! Hemat Rp ${discount.toLocaleString('id-ID')}`, 'success');
-  }
-
-  // ----------------------------------------------------------------------------
-  // 8. ORDER PROCESS & THERMAL RECEIPT GENERATOR (58MM & 80MM)
-  // ----------------------------------------------------------------------------
-  function handleProcessOrderAndPreviewReceipt() {
-    if (posCart.length === 0) {
-      showToast('Keranjang kasir masih kosong. Tambahkan produk terlebih dahulu.', 'error');
-      return;
-    }
-
-    const subtotal = calculateSubtotal();
-    const grandTotal = calculateGrandTotal();
-    const cashInput = document.getElementById('pos-cash-input');
-    const cashVal = parseFloat(cashInput?.value) || 0;
-
-    if (cashVal < grandTotal) {
-      showToast(`Uang tunai kurang! Total transaksi: Rp ${grandTotal.toLocaleString('id-ID')}, uang diterima: Rp ${cashVal.toLocaleString('id-ID')}`, 'error');
-      return;
-    }
-
-    const change = cashVal - grandTotal;
-    const custName = document.getElementById('pos-customer-name')?.value.trim() || 'Pelanggan Umum';
-    const custPhone = document.getElementById('pos-customer-phone')?.value.trim() || '-';
-    const settings = DB.getSettings();
-
-    // Generate Invoice Number via InvoiceGenerator
-    const currentCounter = DB.getNextOrderCounter();
-    const now = new Date();
-    const invoiceNumber = window.InvoiceGenerator
-      ? InvoiceGenerator.formatInvoiceNumber({
-        channel: 'B_POS',
-        labelCode: posOrderPrefix,
-        counter: currentCounter,
-        date: now
-      })
-      : `B-${posOrderPrefix}-${String(currentCounter).padStart(5, '0')}`;
-
-    // Build Receipt Data Object
-    const orderTotalCost = posCart.reduce((sum, item) => sum + (item.total_cost || ((item.cost_price || 0) * item.qty)), 0);
-
-    posActiveReceiptData = {
-      invoice_number: invoiceNumber,
-      order_prefix: posOrderPrefix,
-      channel: 'B_POS',
-      customer_name: custName,
-      customer_phone: custPhone,
-      items: JSON.parse(JSON.stringify(posCart)),
-      subtotal: subtotal,
-      discount: posVoucherDiscount,
-      voucher_code: posAppliedVoucher ? posAppliedVoucher.code : null,
-      total: grandTotal,
-      total_cost: orderTotalCost,
-      net_profit: Math.max(0, grandTotal - orderTotalCost),
-      cash: cashVal,
-      change: change,
-      payment_method: 'CASH',
-      status: 'PAID',
-      paper_width: settings.printer_paper_width || '58mm',
-      store_name: settings.store_name || currentTenant.store_name,
-      store_address: settings.store_address || 'Jl. Percetakan Terpadu No. 1',
-      store_phone: settings.store_phone || '0812-3456-7890',
-      receipt_footer: settings.receipt_footer || 'Terima kasih atas pesanan Anda!',
-      created_at: now.toISOString()
-    };
-
-    // Render receipt text preview
-    renderThermalReceiptText(posActiveReceiptData);
-
-    // Open Modal
-    const modal = document.getElementById('modal-thermal-receipt');
-    if (modal) modal.classList.remove('hidden');
-    if (window.lucide) window.lucide.createIcons();
-  }
-
   function renderThermalReceiptText(data) {
     const previewContainer = document.getElementById('thermal-receipt-preview-content');
     if (!previewContainer) return;
@@ -2242,56 +1611,46 @@ const AdminApp = (() => {
   }
 
   function handleCompleteReceiptWithoutPrint() {
-    if (!posActiveReceiptData) {
+    if (!activeReceiptData) {
       closeReceiptModal();
       return;
     }
 
-    const savedInvoiceNumber = posActiveReceiptData.invoice_number;
+    const savedInvoiceNumber = activeReceiptData.invoice_number;
 
-    // 1. Save order to Local Storage Database
-    DB.saveOrder(posActiveReceiptData);
+    // 1. Save order to Local Storage Database (kecuali cetak ulang faktur lama)
+    if (!activeReceiptData.is_reprint) {
+      DB.saveOrder(activeReceiptData);
+    }
 
     // 1B. Record Customer in CRM Pelanggan
-    if (typeof window.CustomerManager !== 'undefined' && typeof CustomerManager.recordCustomerOrder === 'function') {
+    if (!activeReceiptData.is_reprint && typeof window.CustomerManager !== 'undefined' && typeof CustomerManager.recordCustomerOrder === 'function') {
       try {
-        CustomerManager.recordCustomerOrder(posActiveReceiptData);
+        CustomerManager.recordCustomerOrder(activeReceiptData);
       } catch (err) {
         console.warn('[CRM] Gagal mencatat pesanan pelanggan:', err);
       }
     }
 
-    // 2. Clear Cashier Basket
-    posCart = [];
-    posAppliedVoucher = null;
-    posVoucherDiscount = 0;
-    const cashInput = document.getElementById('pos-cash-input');
-    if (cashInput) cashInput.value = '';
-    const custName = document.getElementById('pos-customer-name');
-    if (custName) custName.value = '';
-    const custPhone = document.getElementById('pos-customer-phone');
-    if (custPhone) custPhone.value = '';
-
-    renderPosCartItems();
-    updatePosFinancialSummary();
-
-    // 3. Close modal
+    // 2. Close modal
     closeReceiptModal();
-    showToast(`Transaksi ${savedInvoiceNumber} berhasil disimpan!`, 'success');
+    showToast(`Struk ${savedInvoiceNumber} ditutup.`, 'success');
   }
 
   function executeThermalPrint() {
-    if (!posActiveReceiptData) return;
+    if (!activeReceiptData) return;
 
-    const savedInvoiceNumber = posActiveReceiptData.invoice_number;
+    const savedInvoiceNumber = activeReceiptData.invoice_number;
 
-    // 1. Save order to Local Storage Database
-    DB.saveOrder(posActiveReceiptData);
+    // 1. Save order to Local Storage Database (kecuali cetak ulang faktur lama)
+    if (!activeReceiptData.is_reprint) {
+      DB.saveOrder(activeReceiptData);
+    }
 
     // 1B. Record Customer in CRM Pelanggan
-    if (typeof window.CustomerManager !== 'undefined' && typeof CustomerManager.recordCustomerOrder === 'function') {
+    if (!activeReceiptData.is_reprint && typeof window.CustomerManager !== 'undefined' && typeof CustomerManager.recordCustomerOrder === 'function') {
       try {
-        CustomerManager.recordCustomerOrder(posActiveReceiptData);
+        CustomerManager.recordCustomerOrder(activeReceiptData);
       } catch (err) {
         console.warn('[CRM] Gagal mencatat pesanan pelanggan:', err);
       }
@@ -2304,32 +1663,18 @@ const AdminApp = (() => {
       printContainer.innerHTML = `<pre class="font-mono text-xs leading-none whitespace-pre-wrap select-none">${escapeHtml(previewContent.textContent)}</pre>`;
     }
 
-    // 3. Clear Cashier Basket
-    posCart = [];
-    posAppliedVoucher = null;
-    posVoucherDiscount = 0;
-    const cashInput = document.getElementById('pos-cash-input');
-    if (cashInput) cashInput.value = '';
-    const custName = document.getElementById('pos-customer-name');
-    if (custName) custName.value = '';
-    const custPhone = document.getElementById('pos-customer-phone');
-    if (custPhone) custPhone.value = '';
-
-    renderPosCartItems();
-    updatePosFinancialSummary();
-
-    // 4. Trigger print
+    // 3. Trigger print
     window.print();
 
-    // 5. Close modal
+    // 4. Close modal
     closeReceiptModal();
-    showToast(`Transaksi ${savedInvoiceNumber} berhasil disimpan dan dicetak!`, 'success');
+    showToast(`Struk ${savedInvoiceNumber} siap dicetak!`, 'success');
   }
 
   function closeReceiptModal() {
     const modal = document.getElementById('modal-thermal-receipt');
     if (modal) modal.classList.add('hidden');
-    posActiveReceiptData = null;
+    activeReceiptData = null;
   }
 
   // ----------------------------------------------------------------------------
@@ -2482,6 +1827,11 @@ const AdminApp = (() => {
           <div id="gemini-test-connection-status" class="hidden text-xs rounded-xl p-3 border"></div>
         </form>
       `;
+
+    const storageInfo = (typeof DB !== 'undefined' && typeof DB.getStorageUsageInfo === 'function')
+      ? DB.getStorageUsageInfo()
+      : { usedMB: 0, quotaMB: 5, percent: 0 };
+    const isStorageHigh = storageInfo.percent >= 80;
 
     container.innerHTML = `
       <div class="max-w-4xl mx-auto w-full min-w-0 space-y-5 sm:space-y-6">
@@ -3091,189 +2441,265 @@ const AdminApp = (() => {
   }
 
   // ----------------------------------------------------------------------------
-  // 10. STORE SETTINGS & RECEIPT CONFIGURATION VIEW
+  // 10. HALAMAN UTAMA PENGATURAN (KATALOG & KASIR)
   // ----------------------------------------------------------------------------
   function renderSettingsView() {
     const container = document.getElementById('settings-view-container');
     if (!container) return;
 
-    const settings = DB.getSettings();
+    let draftPosSettings = (typeof DB.getPosSettings === 'function')
+      ? DB.getPosSettings()
+      : { catalog_mode: 'synced', grouping_mode: 'by_pos_name', simple_click_mode: 'toggle' };
+
+    const catalogModeOpts = [
+      {
+        value: 'synced',
+        title: 'Gunakan Katalog Toko',
+        desc: 'Seluruh produk yang ditambahkan otomatis tampil di toko online dan kasir.'
+      },
+      {
+        value: 'separated',
+        title: 'Pisahkan Katalog Online & Kasir',
+        desc: 'Atur ketersediaan produk secara terpisah untuk toko online dan kasir.'
+      }
+    ];
+
+    const groupingModeOpts = [
+      {
+        value: 'by_pos_name',
+        title: 'Gabungkan Produk Bernama Sama',
+        desc: 'Produk dengan nama kasir yang sama akan ditampilkan sebagai satu kartu dengan pilihan varian gabungan.'
+      },
+      {
+        value: 'separate',
+        title: 'Tampilkan Terpisah',
+        desc: 'Setiap produk selalu ditampilkan sebagai satu kartu tersendiri.'
+      }
+    ];
+
+    const clickModeOpts = [
+      {
+        value: 'toggle',
+        title: 'Pilih / Batal Pilih',
+        desc: 'Klik sekali untuk memasukkan ke keranjang, klik ulang untuk membatalkan.'
+      },
+      {
+        value: 'increment',
+        title: 'Tambah Jumlah Otomatis',
+        desc: 'Setiap klik akan langsung menambah jumlah pesanan.'
+      }
+    ];
+
+    function renderPosRadioGroup(fieldKey, label, opts, selectedVal) {
+      return `
+        <div class="space-y-2">
+          <div class="text-xs font-bold text-slate-800">${escapeHtml(label)}</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            ${opts.map(opt => {
+              const active = opt.value === selectedVal;
+              return `
+                <button
+                  type="button"
+                  class="pos-cfg-radio-card text-left p-3 rounded-md border transition cursor-pointer flex items-start gap-2.5 ${active ? 'border-[var(--color-primary)] bg-[var(--color-primary-subtle)]' : 'border-slate-200 bg-white hover:bg-slate-50'}"
+                  data-pos-field="${fieldKey}"
+                  data-pos-value="${opt.value}"
+                  aria-pressed="${active ? 'true' : 'false'}"
+                >
+                  <span class="pos-cfg-radio-dot mt-0.5 w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${active ? 'border-[var(--color-primary)]' : 'border-slate-300'}">
+                    <span class="w-2 h-2 rounded-full ${active ? 'bg-[var(--color-primary)]' : 'bg-transparent'}"></span>
+                  </span>
+                  <span class="min-w-0">
+                    <span class="block text-xs font-semibold ${active ? 'text-[var(--color-primary)]' : 'text-slate-900'}">${escapeHtml(opt.title)}</span>
+                    <span class="block text-[11px] text-slate-500 leading-snug mt-0.5">${escapeHtml(opt.desc)}</span>
+                  </span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    const storageInfo = (typeof DB !== 'undefined' && typeof DB.getStorageUsageInfo === 'function')
+      ? DB.getStorageUsageInfo()
+      : { usedMB: 0, quotaMB: 5, percent: 0 };
+    const isStorageHigh = storageInfo.percent >= 80;
 
     container.innerHTML = `
-      <div class="max-w-4xl mx-auto space-y-6">
-        
-        <!-- Header Section -->
-        <div class="flex items-center justify-between pb-4 border-b border-slate-200">
-          <div>
-            <h2 class="text-xl font-black text-slate-900 tracking-tight">Konfigurasi Toko & Format Struk</h2>
-            <p class="text-xs text-slate-500">Atur identitas percetakan, tema warna 2-warna, dan spesifikasi printer thermal 58mm/80mm.</p>
-          </div>
-          <button type="button" id="btn-save-settings" class="btn-primary-brand px-5 py-2.5 rounded-xl text-white text-xs font-bold shadow-md flex items-center gap-2 hover:shadow-emerald-200/50 transition">
-            <i data-lucide="save" class="w-4 h-4"></i>
-            <span>Simpan Perubahan</span>
-          </button>
+      <div class="w-full max-w-4xl mx-auto space-y-4 px-2 sm:px-0 py-2 sm:py-0 pb-6 sm:pb-12">
+
+        <!-- Header Utama Menu Pengaturan -->
+        <div class="bg-white rounded-lg border-0 shadow-none p-4 md:p-5">
+          <h2 class="text-base sm:text-lg font-bold text-slate-900 tracking-tight">Pengaturan</h2>
+          <p class="text-xs text-slate-500 mt-0.5">Kelola perilaku katalog produk dan operasional Kasir.</p>
         </div>
 
-        <form id="form-store-settings" class="space-y-6" onsubmit="event.preventDefault();">
-          
-          <!-- Card 1: Identitas Toko -->
-          <div class="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-4">
-            <h3 class="font-extrabold text-sm text-slate-900 flex items-center gap-2">
-              <i data-lucide="store" class="w-4 h-4 text-emerald-600"></i>
-              <span>Profil & Identitas Percetakan</span>
-            </h3>
-
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-              <div>
-                <label class="block font-bold text-slate-700 mb-1">Nama Toko:</label>
-                <input type="text" id="setting-store-name" value="${escapeHtml(settings.store_name || currentTenant.store_name)}" class="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none focus:border-emerald-500" />
-              </div>
-              <div>
-                <label class="block font-bold text-slate-700 mb-1">Tagline / Slogan:</label>
-                <input type="text" id="setting-store-tagline" value="${escapeHtml(settings.store_tagline || currentTenant.store_tagline || '')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none focus:border-emerald-500" />
-              </div>
-              <div>
-                <label class="block font-bold text-slate-700 mb-1">Nomor WhatsApp / CS Toko:</label>
-                <input type="text" id="setting-store-phone" value="${escapeHtml(settings.store_phone || '0812-3456-7890')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none focus:border-emerald-500" />
-              </div>
-              <div>
-                <label class="block font-bold text-slate-700 mb-1">Alamat Fisik / Workshop:</label>
-                <input type="text" id="setting-store-address" value="${escapeHtml(settings.store_address || 'Jl. Percetakan Terpadu No. 1')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none focus:border-emerald-500" />
-              </div>
-            </div>
+        <!-- KARTU KATALOG & KASIR -->
+        <section id="card-pos-catalog-settings" class="bg-white rounded-lg border-0 shadow-none p-4 md:p-5 space-y-4">
+          <div class="border-b border-slate-100 pb-3">
+            <h3 class="text-sm sm:text-base font-bold text-slate-900">Katalog &amp; Kasir</h3>
+            <p class="text-xs text-slate-500 mt-0.5">Sesuaikan cara produk ditampilkan dan dipilih pada aplikasi Kasir.</p>
           </div>
 
-          <!-- Card 2: Branding Tema 2-Warna -->
-          <div class="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-4">
-            <h3 class="font-extrabold text-sm text-slate-900 flex items-center gap-2">
-              <i data-lucide="palette" class="w-4 h-4 text-emerald-600"></i>
-              <span>Tema Branding 2-Warna Toko</span>
-            </h3>
-
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-              <div class="p-3 bg-slate-50 rounded-2xl border border-slate-200 flex items-center justify-between">
-                <div>
-                  <span class="block font-bold text-slate-800">Warna Primer (Primary):</span>
-                  <span class="text-[11px] text-slate-400">Header, tombol aksi, badge utama</span>
-                </div>
-                <div class="flex items-center gap-2">
-                  <input type="color" id="setting-color-primary" value="${settings.primary_color || '#33b589'}" class="w-9 h-9 rounded-lg cursor-pointer border-0" />
-                  <span id="setting-label-primary" class="font-mono font-bold text-slate-700">${settings.primary_color || '#33b589'}</span>
-                </div>
-              </div>
-
-              <div class="p-3 bg-slate-50 rounded-2xl border border-slate-200 flex items-center justify-between">
-                <div>
-                  <span class="block font-bold text-slate-800">Warna Sekunder (Secondary):</span>
-                  <span class="text-[11px] text-slate-400">Tombol beli/CTA, promo diskon, rating</span>
-                </div>
-                <div class="flex items-center gap-2">
-                  <input type="color" id="setting-color-secondary" value="${settings.secondary_color || '#f59e0b'}" class="w-9 h-9 rounded-lg cursor-pointer border-0" />
-                  <span id="setting-label-secondary" class="font-mono font-bold text-slate-700">${settings.secondary_color || '#f59e0b'}</span>
-                </div>
-              </div>
-            </div>
+          <div class="space-y-4">
+            ${renderPosRadioGroup('catalog_mode', '1. Sumber Katalog Kasir', catalogModeOpts, draftPosSettings.catalog_mode)}
+            ${renderPosRadioGroup('grouping_mode', '2. Pengelompokan Produk di Kasir', groupingModeOpts, draftPosSettings.grouping_mode)}
+            ${renderPosRadioGroup('simple_click_mode', '3. Perilaku Klik Produk Sederhana', clickModeOpts, draftPosSettings.simple_click_mode)}
           </div>
 
-          <!-- Card 3: Konfigurasi Printer & Struk Thermal -->
-          <div class="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-4">
-            <h3 class="font-extrabold text-sm text-slate-900 flex items-center gap-2">
-              <i data-lucide="printer" class="w-4 h-4 text-emerald-600"></i>
-              <span>Format Struk Thermal Kasir</span>
-            </h3>
-
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-              <div>
-                <label class="block font-bold text-slate-700 mb-1">Lebar Kertas Printer Kasir:</label>
-                <select id="setting-paper-width" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-bold outline-none focus:border-emerald-500 bg-white">
-                  <option value="58mm" ${(settings.printer_paper_width || '58mm') === '58mm' ? 'selected' : ''}>Thermal 58mm (Kompak - 32 Karakter)</option>
-                  <option value="80mm" ${(settings.printer_paper_width || '58mm') === '80mm' ? 'selected' : ''}>Thermal 80mm (Lebar - 44 Karakter)</option>
-                </select>
-              </div>
-
-              <div>
-                <label class="block font-bold text-slate-700 mb-1">Pesan Catatan Kaki (Footer):</label>
-                <input type="text" id="setting-receipt-footer" value="${escapeHtml(settings.receipt_footer || 'Terima kasih atas pesanan Anda!')}" class="w-full px-3 py-2 rounded-xl border border-slate-300 outline-none focus:border-emerald-500" />
-              </div>
-            </div>
+          <div class="pt-3 border-t border-slate-100 flex items-center justify-end">
+            <button type="button" id="btn-save-pos-settings" class="btn-primary-brand h-9 sm:h-10 px-4 rounded-md text-xs font-bold text-white shadow-none cursor-pointer transition inline-flex items-center gap-1.5">
+              <i class="bi bi-check2-circle text-xs"></i>
+              <span>Simpan Pengaturan</span>
+            </button>
           </div>
+        </section>
 
-          <!-- Reset Database Default -->
-          <div class="p-4 bg-red-50 rounded-2xl border border-red-200 flex items-center justify-between">
-            <div>
-              <h4 class="font-bold text-xs text-red-900">Reset Data Toko ke Contoh Bawaan</h4>
-              <p class="text-[11px] text-red-600">Mengembalikan katalog produk, kategori, dan promo ke data awal percetakan.</p>
-            </div>
-            <button type="button" id="btn-reset-demo-data" class="px-4 py-2 rounded-xl bg-white border border-red-300 text-red-700 hover:bg-red-100 text-xs font-bold transition">
+        <!-- KARTU PEMELIHARAAN DATA -->
+        <section class="bg-white rounded-lg border-0 shadow-none p-4 md:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+          <div class="space-y-1">
+            <h3 class="text-xs sm:text-sm font-bold text-slate-900">Pemeliharaan Data</h3>
+            <p class="text-[11px] text-slate-500">Cadangkan seluruh data toko ke berkas JSON, pulihkan cadangan, atau reset data awal.</p>
+            <p id="settings-storage-usage" class="text-[11px] ${isStorageHigh ? 'text-amber-600 font-semibold' : 'text-slate-500'}">
+              Pemakaian Penyimpanan Lokal: <span class="font-mono font-semibold text-slate-700">~${storageInfo.usedMB.toFixed(2)} MB / ${storageInfo.quotaMB} MB</span> (${storageInfo.percent}%)
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <button type="button" id="btn-export-backup" class="px-3.5 h-9 rounded-md bg-white border border-slate-300 text-slate-700 hover:border-[var(--color-primary)] hover:text-[var(--color-primary)] text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5">
+              <i class="bi bi-download text-xs"></i>
+              <span>Export Backup (.json)</span>
+            </button>
+            <button type="button" id="btn-import-backup" class="px-3.5 h-9 rounded-md bg-white border border-slate-300 text-slate-700 hover:border-[var(--color-primary)] hover:text-[var(--color-primary)] text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5">
+              <i class="bi bi-upload text-xs"></i>
+              <span>Import Restore (.json)</span>
+            </button>
+            <input type="file" id="input-import-backup" accept=".json,application/json" class="hidden" />
+            <button type="button" id="btn-reset-demo-data" class="px-4 h-9 rounded-md bg-white border border-red-300 text-red-600 hover:bg-red-50 text-xs font-semibold transition cursor-pointer">
               Reset Data
             </button>
           </div>
+        </section>
 
-        </form>
       </div>
     `;
 
-    // Bind real-time color inputs
-    const primInput = document.getElementById('setting-color-primary');
-    const primLabel = document.getElementById('setting-label-primary');
-    if (primInput && primLabel) {
-      primInput.addEventListener('input', (e) => {
-        primLabel.textContent = e.target.value;
+    // Bind Radio Cards Katalog & Kasir
+    container.querySelectorAll('.pos-cfg-radio-card').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const field = btn.getAttribute('data-pos-field');
+        const val = btn.getAttribute('data-pos-value');
+        if (!field || !val) return;
+        draftPosSettings[field] = val;
+
+        container.querySelectorAll(`.pos-cfg-radio-card[data-pos-field="${field}"]`).forEach(card => {
+          const isSel = card.getAttribute('data-pos-value') === val;
+          card.setAttribute('aria-pressed', isSel ? 'true' : 'false');
+          card.className = `pos-cfg-radio-card text-left p-3 rounded-md border transition cursor-pointer flex items-start gap-2.5 ${isSel ? 'border-[var(--color-primary)] bg-[var(--color-primary-subtle)]' : 'border-slate-200 bg-white hover:bg-slate-50'}`;
+          const dotOuter = card.querySelector('.pos-cfg-radio-dot');
+          const dotInner = dotOuter ? dotOuter.querySelector('span') : null;
+          const titleSpan = card.querySelector('span.block.text-xs');
+          if (dotOuter) {
+            dotOuter.className = `pos-cfg-radio-dot mt-0.5 w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${isSel ? 'border-[var(--color-primary)]' : 'border-slate-300'}`;
+          }
+          if (dotInner) {
+            dotInner.className = `w-2 h-2 rounded-full ${isSel ? 'bg-[var(--color-primary)]' : 'bg-transparent'}`;
+          }
+          if (titleSpan) {
+            titleSpan.className = `block text-xs font-semibold ${isSel ? 'text-[var(--color-primary)]' : 'text-slate-900'}`;
+          }
+        });
+      });
+    });
+
+    const btnSavePosSettings = document.getElementById('btn-save-pos-settings');
+    if (btnSavePosSettings) {
+      btnSavePosSettings.addEventListener('click', () => {
+        if (typeof DB !== 'undefined' && typeof DB.savePosSettings === 'function') {
+          draftPosSettings = DB.savePosSettings(draftPosSettings);
+        }
+        showToast('Pengaturan Katalog & Kasir berhasil disimpan.', 'success');
       });
     }
 
-    const secInput = document.getElementById('setting-color-secondary');
-    const secLabel = document.getElementById('setting-label-secondary');
-    if (secInput && secLabel) {
-      secInput.addEventListener('input', (e) => {
-        secLabel.textContent = e.target.value;
+    // Export Backup (.json)
+    const btnExportBackup = document.getElementById('btn-export-backup');
+    if (btnExportBackup) {
+      btnExportBackup.addEventListener('click', () => {
+        try {
+          if (typeof DB === 'undefined' || typeof DB.exportBackupData !== 'function') {
+            showToast('Fitur export backup belum tersedia.', 'error');
+            return;
+          }
+          const payload = DB.exportBackupData();
+          const now = new Date();
+          const pad2 = n => String(n).padStart(2, '0');
+          const stamp = `${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}-${pad2(now.getHours())}${pad2(now.getMinutes())}`;
+          const filename = `backup-songer-creative-${stamp}.json`;
+          const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = filename;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          showToast(`Backup berhasil diunduh (${filename}).`, 'success');
+        } catch (err) {
+          showToast(err && err.message ? err.message : 'Gagal membuat file backup.', 'error');
+        }
       });
     }
 
-    // Save Settings
-    const btnSave = document.getElementById('btn-save-settings');
-    if (btnSave) {
-      btnSave.addEventListener('click', () => {
-        const storeName = document.getElementById('setting-store-name')?.value.trim();
-        const tagline = document.getElementById('setting-store-tagline')?.value.trim();
-        const phone = document.getElementById('setting-store-phone')?.value.trim();
-        const address = document.getElementById('setting-store-address')?.value.trim();
-        const primaryColor = primInput?.value || '#33b589';
-        const secondaryColor = secInput?.value || '#f59e0b';
-        const paperWidth = document.getElementById('setting-paper-width')?.value || '58mm';
-        const footer = document.getElementById('setting-receipt-footer')?.value.trim();
-        const primaryHover = adjustColorBrightness(primaryColor, -15);
-        const secondaryHover = adjustColorBrightness(secondaryColor, -15);
+    // Import Restore (.json)
+    const btnImportBackup = document.getElementById('btn-import-backup');
+    const inpImportBackup = document.getElementById('input-import-backup');
+    if (btnImportBackup && inpImportBackup) {
+      btnImportBackup.addEventListener('click', () => {
+        inpImportBackup.click();
+      });
 
-        const updatedSettings = {
-          ...settings,
-          store_name: storeName || currentTenant.store_name,
-          store_tagline: tagline,
-          store_phone: phone,
-          store_address: address,
-          primary_color: primaryColor,
-          primary_hover_color: primaryHover,
-          secondary_color: secondaryColor,
-          secondary_hover_color: secondaryHover,
-          printer_paper_width: paperWidth,
-          receipt_footer: footer
+      inpImportBackup.addEventListener('change', e => {
+        const file = e.target && e.target.files ? e.target.files[0] : null;
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onerror = () => {
+          inpImportBackup.value = '';
+          showToast('Gagal membaca berkas backup yang dipilih.', 'error');
         };
-
-        DB.saveSettings(updatedSettings);
-        syncHeaderAndTheme();
-        showToast('Konfigurasi toko dan format struk berhasil disimpan!', 'success');
+        reader.onload = ev => {
+          try {
+            const rawText = String(ev && ev.target ? ev.target.result : '');
+            const parsed = JSON.parse(rawText);
+            if (!confirm('Pulihkan data dari file backup ini? Data toko saat ini akan ditimpa.')) {
+              inpImportBackup.value = '';
+              return;
+            }
+            const res = DB.importBackupData(parsed);
+            inpImportBackup.value = '';
+            syncHeaderAndTheme();
+            renderSettingsView();
+            const countInfo = res && res.counts ? `${res.counts.products} produk, ${res.counts.orders} transaksi` : 'seluruh tabel';
+            showToast(`Data berhasil dipulihkan (${countInfo}).`, 'success');
+          } catch (err) {
+            inpImportBackup.value = '';
+            showToast(err && err.message ? err.message : 'File backup tidak valid atau gagal dipulihkan.', 'error');
+          }
+        };
+        reader.readAsText(file, 'utf-8');
       });
     }
 
-    // Reset Database
+    // Reset Data
     const btnReset = document.getElementById('btn-reset-demo-data');
     if (btnReset) {
       btnReset.addEventListener('click', () => {
-        if (confirm('Apakah Anda yakin ingin me-reset seluruh data katalog toko ke contoh awal? Semua perubahan lokal akan dikembalikan.')) {
+        if (confirm('Apakah Anda yakin ingin mereset data toko ke pengaturan awal?')) {
           DB.reset();
           syncHeaderAndTheme();
           renderSettingsView();
-          showToast('Data database toko telah di-reset ke default.', 'info');
+          showToast('Data toko telah direset ke pengaturan awal.', 'info');
         }
       });
     }
@@ -3723,13 +3149,20 @@ const AdminApp = (() => {
     }
 
     const settings = DB.getSettings();
-    posActiveReceiptData = {
+    activeReceiptData = {
+      is_reprint: true,
       invoice_number: order.invoice_number,
       order_prefix: order.order_prefix || 'DnC',
       channel: order.channel || 'B_POS',
       customer_name: order.customer_name || 'Pelanggan Umum',
       customer_phone: order.customer_phone || '-',
-      items: order.items || [],
+      items: (order.items || []).map(it => ({
+        ...it,
+        name: it.name || it.productName || it.product_name || 'Item Pesanan',
+        unitPrice: parseFloat(it.unitPrice ?? it.unit_price ?? 0) || 0,
+        subtotal: parseFloat(it.subtotal ?? 0) || 0,
+        qty: parseInt(it.qty, 10) || 1
+      })),
       subtotal: order.subtotal || order.total || 0,
       discount: order.discount || 0,
       voucher_code: order.voucher_code || null,
@@ -3746,7 +3179,7 @@ const AdminApp = (() => {
       created_at: order.created_at || new Date().toISOString()
     };
 
-    renderThermalReceiptText(posActiveReceiptData);
+    renderThermalReceiptText(activeReceiptData);
     const modal = document.getElementById('modal-thermal-receipt');
     if (modal) modal.classList.remove('hidden');
     if (window.lucide) window.lucide.createIcons();
@@ -3840,6 +3273,11 @@ const AdminApp = (() => {
       : (settings.hero_banner_image ? [settings.hero_banner_image] : ['assets/images/banner1.jpg']);
 
     const heroAnimation = settings.hero_slider_animation || 'slide_3s';
+
+    const storageInfo = (typeof DB !== 'undefined' && typeof DB.getStorageUsageInfo === 'function')
+      ? DB.getStorageUsageInfo()
+      : { usedMB: 0, quotaMB: 5, percent: 0 };
+    const isStorageHigh = storageInfo.percent >= 80;
 
     container.innerHTML = `
       <div class="theme-customizer-studio h-full w-full">
@@ -7188,7 +6626,7 @@ const AdminApp = (() => {
     printOrderReceipt,
     renderThemeBrandingView,
     renderBrandingHeroView: renderThemeBrandingView,
-    renderSettingsView: renderThemeBrandingView,
+    renderSettingsView,
     renderIntegrationsAiView
   };
 })();

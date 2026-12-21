@@ -10,407 +10,11 @@
  */
 
 // ==============================================================================
-// GLOBAL HARDCODED DEMO PRODUCTS MASTER (GUARANTEED FALLBACK)
+// GLOBAL HARDCODED DEMO MASTER ARRAYS (KOSONG - TANPA DATA DEMO)
 // ==============================================================================
-const DEMO_PRODUCTS_MASTER = [
-  {
-    id: 'prod-demo-001',
-    name: 'Spanduk Banner Fleksi Outdoor High-Res 280gsm',
-    price: 25000,
-    price_type: 1, // Meter
-    price_type_meta: { id: 1, code: 'Meter', label: '1. Meter (P x L cm)' },
-    order_category: 'Ctk',
-    category_id: 'c1000000-0000-0000-0000-000000000001',
-    category_name: 'Digital Printing & Banner',
-    sub_category_id: 's1000000-0000-0000-0000-000000000001',
-    sub_category_name: 'Spanduk & Banner Outdoor',
-    card_variant: 'A',
-    stock: 999,
-    is_unlimited_stock: true,
-    sales_count: 312,
-    rating_avg: 4.9,
-    review_count: 24,
-    is_active: true,
-    has_monthly_discount: true,
-    discount_type: 'percent',
-    discount_value: 10,
-    images: ['assets/images/logo-songer-creative.png'],
-    image_url: 'assets/images/logo-songer-creative.png',
-    description: 'Cetak spanduk promosi outdoor tahan cuaca panas dan hujan. Resolusi tajam CMYK.',
-    materials: [
-      { id: 'm-001-1', name: 'Fleksi Standar 280gsm', price: 20000, cost_price: 12000 },
-      { id: 'm-001-2', name: 'Fleksi Korea 440gsm', price: 35000, cost_price: 22000 },
-      { id: 'm-001-3', name: 'Fleksi Jerman 510gsm', price: 55000, cost_price: 35000 }
-    ],
-    materials_count: 3,
-    finishings: [
-      { id: 'f-001-1', name: 'Mata Ayam Tiap Sudut (4 Lubang)', price: 0 },
-      { id: 'f-001-2', name: 'Selongsong Kiri-Kanan', price: 2000 },
-      { id: 'f-001-3', name: 'Lebihan Keliling Lem', price: 0 }
-    ],
-    finishings_count: 3
-  },
-  {
-    id: 'prod-demo-002',
-    name: 'Stiker Label Kemasan Vinyl A3+ Waterproof Kisscut',
-    price: 15000,
-    price_type: 2, // KombF
-    price_type_meta: { id: 2, code: 'KombF', label: '2. KombF (Bahan + Finishing)' },
-    order_category: 'Ctk',
-    category_id: 'c1000000-0000-0000-0000-000000000001',
-    category_name: 'Digital Printing & Banner',
-    sub_category_id: 's1000000-0000-0000-0000-000000000002',
-    sub_category_name: 'Stiker & Label Kemasan A3+',
-    card_variant: 'A',
-    stock: 450,
-    is_unlimited_stock: false,
-    sales_count: 520,
-    rating_avg: 4.8,
-    review_count: 36,
-    is_active: true,
-    has_monthly_discount: true,
-    discount_type: 'nominal',
-    discount_value: 1000,
-    images: ['assets/images/logo-songer-creative.png'],
-    image_url: 'assets/images/logo-songer-creative.png',
-    description: 'Stiker label botol minuman dan toples anti air. Cetak tajam digital offset.',
-    materials: [
-      { id: 'm-002-1', name: 'Stiker Vinyl Putih Glossy', price: 14000, cost_price: 7000 },
-      { id: 'm-002-2', name: 'Stiker Cromo Ekonomis', price: 9000, cost_price: 4500 },
-      { id: 'm-002-3', name: 'Stiker Hologram Pelangi', price: 19000, cost_price: 11000 }
-    ],
-    materials_count: 3,
-    finishings: [
-      { id: 'f-002-1', name: 'Potong Kisscut (Tinggal Kelet)', price: 3000 },
-      { id: 'f-002-2', name: 'Potong Diecut (Putus Satuan)', price: 5000 }
-    ],
-    finishings_count: 2
-  },
-  {
-    id: 'prod-demo-003',
-    name: 'Nota Bon Faktur NCR Carbonless 2-3 Rangkap (Wajib Kelipatan 4)',
-    price: 18000,
-    price_type: 7, // KombStep
-    price_type_meta: { id: 7, code: 'KombStep', label: '7. KombStep (Wajib Kelipatan)' },
-    order_category: 'Ctk',
-    category_id: 'c4000000-0000-0000-0000-000000000004',
-    category_name: 'Percetakan Usaha & Kantor',
-    sub_category_id: 's4000000-0000-0000-0000-000000000001',
-    sub_category_name: 'Nota NCR & Faktur Carbonless',
-    card_variant: 'A',
-    stock: 999,
-    is_unlimited_stock: true,
-    sales_count: 140,
-    rating_avg: 5.0,
-    review_count: 18,
-    is_active: true,
-    has_monthly_discount: false,
-    discount_type: null,
-    discount_value: 0,
-    images: ['assets/images/logo-songer-creative.png'],
-    image_url: 'assets/images/logo-songer-creative.png',
-    description: 'Cetak nota kontan dan surat jalan NCR tembus tanpa karbon. Nomorator presisi.',
-    materials: [
-      { id: 'm-003-1', name: 'NCR 2 Rangkap (Putih + Merah)', price: 16000, cost_price: 9000 },
-      { id: 'm-003-2', name: 'NCR 3 Rangkap (Putih + Merah + Kuning)', price: 23000, cost_price: 13500 }
-    ],
-    materials_count: 2,
-    finishings: [
-      { id: 'f-003-1', name: 'Jilid Lem Porporasi', price: 0 },
-      { id: 'f-003-2', name: 'Nomorator Warna Merah', price: 2500 }
-    ],
-    finishings_count: 2
-  },
-  {
-    id: 'prod-demo-004',
-    name: 'Jasa Desain Logo & Branding Identitas Usaha (Master AI/CDR)',
-    price: 150000,
-    price_type: 3, // Fixed
-    price_type_meta: { id: 3, code: 'Fixed', label: '3. Fixed (Harga Tetap)' },
-    order_category: 'DsN',
-    category_id: 'c2000000-0000-0000-0000-000000000002',
-    category_name: 'Graphic Design & Branding',
-    sub_category_id: 's2000000-0000-0000-0000-000000000001',
-    sub_category_name: 'Desain Logo & Identitas Brand',
-    card_variant: 'B',
-    stock: 999,
-    is_unlimited_stock: true,
-    sales_count: 88,
-    rating_avg: 5.0,
-    review_count: 15,
-    is_active: true,
-    has_monthly_discount: true,
-    discount_type: 'percent',
-    discount_value: 15,
-    images: ['assets/images/logo-songer-creative.png'],
-    image_url: 'assets/images/logo-songer-creative.png',
-    description: 'Jasa desain logo original 100% konsep baru, revisi bebas dan file vektor lengkap.',
-    materials: [
-      { id: 'm-004-1', name: 'Paket Basic (2 Konsep)', price: 95000, cost_price: 0 },
-      { id: 'm-004-2', name: 'Paket Pro (3 Konsep + File Master AI/EPS/CDR)', price: 150000, cost_price: 0 }
-    ],
-    materials_count: 2,
-    finishings: [],
-    finishings_count: 0
-  },
-  {
-    id: 'prod-demo-005',
-    name: 'Bahan Baku Kertas Art Carton 260gsm Impor Per Kg',
-    price: 32000,
-    price_type: 5, // Kg
-    price_type_meta: { id: 5, code: 'Kg', label: '5. Kg (Kilogram)' },
-    order_category: 'SpL',
-    category_id: 'c4000000-0000-0000-0000-000000000004',
-    category_name: 'Percetakan Usaha & Kantor',
-    sub_category_id: 's4000000-0000-0000-0000-000000000001',
-    sub_category_name: 'Nota NCR & Faktur Carbonless',
-    card_variant: 'C',
-    stock: 100,
-    is_unlimited_stock: false,
-    sales_count: 50,
-    rating_avg: 4.9,
-    review_count: 28,
-    is_active: true,
-    has_monthly_discount: false,
-    discount_type: null,
-    discount_value: 0,
-    images: ['assets/images/logo-songer-creative.png'],
-    image_url: 'assets/images/logo-songer-creative.png',
-    description: 'Kertas lembaran Art Carton tebal 260gsm per kilogram untuk kartu nama, kalender dan kemasan.',
-    materials: [
-      { id: 'm-005-1', name: 'Art Carton 260gsm Satuan Kg', price: 32000, cost_price: 22000 },
-      { id: 'm-005-2', name: 'Art Carton 310gsm Satuan Kg', price: 38000, cost_price: 27000 }
-    ],
-    materials_count: 2,
-    finishings: [],
-    finishings_count: 0
-  },
-  {
-    id: 'prod-demo-006',
-    name: 'Spanduk Banner Fleksi + Jasa Desain Grafis Komplit Siap Pasang',
-    price: 45000,
-    price_type: 2, // KombF
-    price_type_meta: { id: 2, code: 'KombF', label: '2. KombF (Bahan + Finishing)' },
-    order_category: 'DnC',
-    category_id: 'c1000000-0000-0000-0000-000000000001',
-    category_name: 'Digital Printing & Banner',
-    sub_category_id: 's1000000-0000-0000-0000-000000000001',
-    sub_category_name: 'Spanduk & Banner Outdoor',
-    card_variant: 'A',
-    stock: 999,
-    is_unlimited_stock: true,
-    sales_count: 215,
-    rating_avg: 4.9,
-    review_count: 19,
-    is_active: true,
-    has_monthly_discount: true,
-    discount_type: 'nominal',
-    discount_value: 5000,
-    images: ['assets/images/logo-songer-creative.png'],
-    image_url: 'assets/images/logo-songer-creative.png',
-    description: 'Solusi all-in-one bagi yang belum punya file: kami buatkan desain sekalian cetak spanduk.',
-    materials: [
-      { id: 'm-006-1', name: 'Fleksi Standar 280gsm + Desain Grafis', price: 30000, cost_price: 15000 },
-      { id: 'm-006-2', name: 'Fleksi Korea 440gsm + Desain Grafis', price: 45000, cost_price: 25000 }
-    ],
-    materials_count: 2,
-    finishings: [
-      { id: 'f-006-1', name: 'Mata Ayam 4 Sudut', price: 0 }
-    ],
-    finishings_count: 1
-  },
-  {
-    id: 'prod-demo-007',
-    name: 'Brosur & Flier Promosi Usaha Full Color Art Paper 150gsm (Per Rim)',
-    price: 350000,
-    price_type: 4, // Paket
-    price_type_meta: { id: 4, code: 'Paket', label: '4. Paket (Bundel Layanan)' },
-    order_category: 'Ctk',
-    category_id: 'c4000000-0000-0000-0000-000000000004',
-    category_name: 'Percetakan Usaha & Kantor',
-    sub_category_id: 's4000000-0000-0000-0000-000000000001',
-    sub_category_name: 'Nota NCR & Faktur Carbonless',
-    card_variant: 'A',
-    stock: 120,
-    is_unlimited_stock: false,
-    sales_count: 180,
-    rating_avg: 4.85,
-    review_count: 22,
-    is_active: true,
-    has_monthly_discount: false,
-    discount_type: null,
-    discount_value: 0,
-    images: ['assets/images/logo-songer-creative.png'],
-    image_url: 'assets/images/logo-songer-creative.png',
-    description: 'Cetak brosur promosi kuliner, klinik, sekolah dan perumahan. Warna cerah offset.',
-    materials: [
-      { id: 'm-007-1', name: 'Art Paper 120gsm Ukuran A5 (1 Rim 500 lbr)', price: 275000, cost_price: 150000 },
-      { id: 'm-007-2', name: 'Art Paper 150gsm Tebal Ukuran A5 (1 Rim)', price: 350000, cost_price: 200000 }
-    ],
-    materials_count: 2,
-    finishings: [],
-    finishings_count: 0
-  },
-  {
-    id: 'prod-demo-008',
-    name: 'Tinta Cetak Digital Ecosolvent High-Res C/M/Y/K (Per Liter)',
-    price: 185000,
-    price_type: 6, // Lt
-    price_type_meta: { id: 6, code: 'Lt', label: '6. Lt (Liter)' },
-    order_category: 'SpL',
-    category_id: 'c1000000-0000-0000-0000-000000000001',
-    category_name: 'Digital Printing & Banner',
-    sub_category_id: 's1000000-0000-0000-0000-000000000001',
-    sub_category_name: 'Spanduk & Banner Outdoor',
-    card_variant: 'C',
-    stock: 80,
-    is_unlimited_stock: false,
-    sales_count: 95,
-    rating_avg: 4.9,
-    review_count: 12,
-    is_active: true,
-    has_monthly_discount: true,
-    discount_type: 'nominal',
-    discount_value: 15000,
-    images: ['assets/images/logo-songer-creative.png'],
-    image_url: 'assets/images/logo-songer-creative.png',
-    description: 'Tinta printer ecosolvent warna murni tajam tidak menyumbat printhead, ketahanan outdoor 1 tahun.',
-    materials: [
-      { id: 'm-008-1', name: 'Tinta Ecosolvent Black 1 Liter', price: 185000, cost_price: 110000 },
-      { id: 'm-008-2', name: 'Tinta Ecosolvent Cyan/Magenta/Yellow 1 Liter', price: 185000, cost_price: 110000 }
-    ],
-    materials_count: 2,
-    finishings: [],
-    finishings_count: 0
-  },
-  {
-    id: 'prod-demo-009',
-    name: 'ID Card Karyawan & Member PVC Tebal Standar ATM',
-    price: 12000,
-    price_type: 3, // Fixed
-    price_type_meta: { id: 3, code: 'Fixed', label: '3. Fixed (Harga Tetap)' },
-    order_category: 'Ctk',
-    category_id: 'c4000000-0000-0000-0000-000000000004',
-    category_name: 'Percetakan Usaha & Kantor',
-    sub_category_id: 's4000000-0000-0000-0000-000000000001',
-    sub_category_name: 'Nota NCR & Faktur Carbonless',
-    card_variant: 'C',
-    stock: 500,
-    is_unlimited_stock: false,
-    sales_count: 650,
-    rating_avg: 4.95,
-    review_count: 40,
-    is_active: true,
-    has_monthly_discount: false,
-    discount_type: null,
-    discount_value: 0,
-    images: ['assets/images/logo-songer-creative.png'],
-    image_url: 'assets/images/logo-songer-creative.png',
-    description: 'Cetak ID card panitia, kartu member PVC solid seukuran kartu ATM anti air selamanya.',
-    materials: [
-      { id: 'm-009-1', name: 'PVC Solid Standar ATM 0.76mm', price: 12000, cost_price: 5500 }
-    ],
-    materials_count: 1,
-    finishings: [],
-    finishings_count: 0
-  },
-  {
-    id: 'prod-demo-010',
-    name: 'Kartu Nama Bisnis Premium 1 Box (100 Pcs) Foil Emas / Spot UV',
-    price: 45000,
-    price_type: 4, // Paket
-    price_type_meta: { id: 4, code: 'Paket', label: '4. Paket (Bundel Layanan)' },
-    order_category: 'Ctk',
-    category_id: 'c4000000-0000-0000-0000-000000000004',
-    category_name: 'Percetakan Usaha & Kantor',
-    sub_category_id: 's4000000-0000-0000-0000-000000000001',
-    sub_category_name: 'Nota NCR & Faktur Carbonless',
-    card_variant: 'A',
-    stock: 250,
-    is_unlimited_stock: false,
-    sales_count: 380,
-    rating_avg: 5.0,
-    review_count: 26,
-    is_active: true,
-    has_monthly_discount: true,
-    discount_type: 'percent',
-    discount_value: 12,
-    images: ['assets/images/logo-songer-creative.png'],
-    image_url: 'assets/images/logo-songer-creative.png',
-    description: 'Kartu nama eksklusif 2 sisi Art Carton 310gsm dengan laminasi doff dan hotprint emas.',
-    materials: [
-      { id: 'm-010-1', name: 'Art Carton 310gsm Laminasi Doff 2 Sisi', price: 45000, cost_price: 20000 },
-      { id: 'm-010-2', name: 'Art Carton 310gsm + Hotprint Emas Logo', price: 75000, cost_price: 35000 }
-    ],
-    materials_count: 2,
-    finishings: [],
-    finishings_count: 0
-  },
-  {
-    id: 'prod-demo-011',
-    name: 'Paket Desain Feed & Story Instagram Bulanan Siap Posting',
-    price: 250000,
-    price_type: 4, // Paket
-    price_type_meta: { id: 4, code: 'Paket', label: '4. Paket (Bundel Layanan)' },
-    order_category: 'DsN',
-    category_id: 'c2000000-0000-0000-0000-000000000002',
-    category_name: 'Graphic Design & Branding',
-    sub_category_id: 's2000000-0000-0000-0000-000000000002',
-    sub_category_name: 'Desain Banner & Feed Medsos',
-    card_variant: 'B',
-    stock: 999,
-    is_unlimited_stock: true,
-    sales_count: 95,
-    rating_avg: 4.95,
-    review_count: 14,
-    is_active: true,
-    has_monthly_discount: false,
-    discount_type: null,
-    discount_value: 0,
-    images: ['assets/images/logo-songer-creative.png'],
-    image_url: 'assets/images/logo-songer-creative.png',
-    description: 'Bikin feed Instagram bisnis rapi, estetik dan profesional. Dikerjakan desainer senior.',
-    materials: [
-      { id: 'm-011-1', name: 'Paket 9 Feed + 3 Story Bulanan', price: 250000, cost_price: 0 },
-      { id: 'm-011-2', name: 'Paket 15 Feed + 5 Story Komplit', price: 400000, cost_price: 0 }
-    ],
-    materials_count: 2,
-    finishings: [],
-    finishings_count: 0
-  },
-  {
-    id: 'prod-demo-012',
-    name: 'Mug Keramik Sablon Custom Full Color Free Box Putih',
-    price: 22000,
-    price_type: 3, // Fixed
-    price_type_meta: { id: 3, code: 'Fixed', label: '3. Fixed (Harga Tetap)' },
-    order_category: 'SpL',
-    category_id: 'c3000000-0000-0000-0000-000000000003',
-    category_name: 'Souvenir & Merchandise',
-    sub_category_id: 's3000000-0000-0000-0000-000000000001',
-    sub_category_name: 'Gantungan Kunci & Pin Akrilik',
-    card_variant: 'C',
-    stock: 300,
-    is_unlimited_stock: false,
-    sales_count: 480,
-    rating_avg: 4.9,
-    review_count: 33,
-    is_active: true,
-    has_monthly_discount: true,
-    discount_type: 'nominal',
-    discount_value: 3000,
-    images: ['assets/images/logo-songer-creative.png'],
-    image_url: 'assets/images/logo-songer-creative.png',
-    description: 'Mug keramik import standar SNI sublimasi tajam anti luntur. Bonus box putih per pcs.',
-    materials: [
-      { id: 'm-012-1', name: 'Mug Putih Polos Sublimasi SNI', price: 22000, cost_price: 11000 },
-      { id: 'm-012-2', name: 'Mug Warna Dalam (Two-Tone)', price: 27000, cost_price: 14000 }
-    ],
-    materials_count: 2,
-    finishings: [],
-    finishings_count: 0
-  }
-];
+const DEMO_PRODUCTS_MASTER = [];
+const DEMO_CATEGORIES = [];
+const DEMO_SUB_CATEGORIES = [];
 
 if (typeof window !== 'undefined') {
   window.DEMO_PRODUCTS_MASTER = DEMO_PRODUCTS_MASTER;
@@ -473,6 +77,8 @@ const DB = (() => {
     get FINISHINGS() { return getTenantKey('finishings'); },
     get REVIEWS() { return getTenantKey('reviews'); },
     get SETTINGS() { return getTenantKey('settings'); },
+    get POS_SETTINGS() { return getTenantKey('pos_settings'); },
+    get INVOICE_SETTINGS() { return getTenantKey('invoice_settings'); },
     get PROMOS() { return getTenantKey('promos'); },
     get VOUCHERS() { return getTenantKey('vouchers'); },
     get ORDERS() { return getTenantKey('orders'); },
@@ -1155,579 +761,121 @@ const DB = (() => {
     });
   }
 
-  // --- SEED DATA ENGINE (12 MASTER PRODUCTS) ---
+  // --- SEED DATA ENGINE (8 PHYSICAL PRINTING & ATK MASTER PRODUCTS) ---
+
+  const DEFAULT_POS_SETTINGS = {
+    catalog_mode: 'synced',       // 'synced' | 'separated'
+    grouping_mode: 'by_pos_name', // 'by_pos_name' | 'separate'
+    simple_click_mode: 'toggle'   // 'toggle' | 'increment'
+  };
+
+  function normalizePosSettings(raw = {}) {
+    const src = (raw && typeof raw === 'object') ? raw : {};
+    const catalog_mode = src.catalog_mode === 'separated' ? 'separated' : 'synced';
+    const grouping_mode = src.grouping_mode === 'separate' ? 'separate' : 'by_pos_name';
+    const simple_click_mode = src.simple_click_mode === 'increment' ? 'increment' : 'toggle';
+    return {
+      catalog_mode,
+      grouping_mode,
+      simple_click_mode
+    };
+  }
+
+  const DEFAULT_INVOICE_SETTINGS = {
+    mode: 'custom', // 'legacy' | 'custom'
+    brand_initial: 'SC',
+    separator: '-',
+    counter_digits: 5, // 3..6
+    counter_reset: 'monthly', // 'never' | 'monthly' | 'yearly'
+    date_format: 'DDMMYY', // 'DDMMYY' | 'MMYY' | 'YYMMDD' | 'YYYYMM' | 'NONE'
+    source_codes: {
+      WEB: 'WEB',
+      POS: 'POS',
+      OFFLINE: 'OFF'
+    },
+    template: '{BRAND}-{COUNTER}-{SOURCE}-{DATE}'
+  };
+
+  function normalizeInvoiceSettings(raw = {}) {
+    const src = (raw && typeof raw === 'object') ? raw : {};
+    const def = DEFAULT_INVOICE_SETTINGS;
+    const mode = src.mode === 'legacy' ? 'legacy' : 'custom';
+    const brand_initial = (src.brand_initial !== undefined && src.brand_initial !== null)
+      ? String(src.brand_initial).trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 12)
+      : def.brand_initial;
+    const separator = (src.separator !== undefined && src.separator !== null)
+      ? String(src.separator).slice(0, 3)
+      : def.separator;
+    const rawDigits = parseInt(src.counter_digits, 10);
+    const counter_digits = (!isNaN(rawDigits) && rawDigits >= 3 && rawDigits <= 6) ? rawDigits : def.counter_digits;
+    const allowedReset = ['never', 'monthly', 'yearly'];
+    const counter_reset = allowedReset.includes(src.counter_reset) ? src.counter_reset : def.counter_reset;
+    const allowedDates = ['DDMMYY', 'MMYY', 'YYMMDD', 'YYYYMM', 'NONE'];
+    const rawDateFmt = String(src.date_format || def.date_format).trim().toUpperCase();
+    const date_format = allowedDates.includes(rawDateFmt) ? rawDateFmt : def.date_format;
+    const rawCodes = (src.source_codes && typeof src.source_codes === 'object') ? src.source_codes : {};
+    const source_codes = {
+      WEB: (rawCodes.WEB !== undefined && rawCodes.WEB !== null && String(rawCodes.WEB).trim() !== '') ? String(rawCodes.WEB).trim() : def.source_codes.WEB,
+      POS: (rawCodes.POS !== undefined && rawCodes.POS !== null && String(rawCodes.POS).trim() !== '') ? String(rawCodes.POS).trim() : def.source_codes.POS,
+      OFFLINE: (rawCodes.OFFLINE !== undefined && rawCodes.OFFLINE !== null && String(rawCodes.OFFLINE).trim() !== '') ? String(rawCodes.OFFLINE).trim() : def.source_codes.OFFLINE
+    };
+    const template = (typeof src.template === 'string' && src.template.trim() !== '')
+      ? src.template.trim()
+      : def.template;
+
+    return {
+      mode,
+      brand_initial,
+      separator,
+      counter_digits,
+      counter_reset,
+      date_format,
+      source_codes,
+      template
+    };
+  }
 
   function getInitialSeeds() {
-    const now = new Date().toISOString();
+    // 1. Initial Categories & Sub-Categories (Kosong — tanpa data demo)
+    const categories = Array.isArray(DEMO_CATEGORIES) ? [...DEMO_CATEGORIES] : [];
+    const sub_categories = Array.isArray(DEMO_SUB_CATEGORIES) ? [...DEMO_SUB_CATEGORIES] : [];
 
-    // 1. Initial Categories (Kategori Utama Etalase)
-    const catPrinting = { id: 'c1000000-0000-0000-0000-000000000001', name: 'Digital Printing & Banner', slug: 'digital-printing', icon: 'printer', image: '', show_in_quick_nav: true, description: 'Cetak spanduk outdoor, baliho, stiker lembaran dan poster tahan cuaca.', sort_order: 1, created_at: now, updated_at: now };
-    const catDesign = { id: 'c2000000-0000-0000-0000-000000000002', name: 'Graphic Design & Branding', slug: 'graphic-design', icon: 'palette', image: '', show_in_quick_nav: true, description: 'Jasa pembuatan logo, identitas brand, feed media sosial dan company profile.', sort_order: 2, created_at: now, updated_at: now };
-    const catSouvenir = { id: 'c3000000-0000-0000-0000-000000000003', name: 'Souvenir & Merchandise', slug: 'souvenir-merchandise', icon: 'gift', image: '', show_in_quick_nav: true, description: 'Gantungan kunci akrilik, pin peniti, mug custom, dan merchandise acara.', sort_order: 3, created_at: now, updated_at: now };
-    const catOffice = { id: 'c4000000-0000-0000-0000-000000000004', name: 'Percetakan Usaha & Kantor', slug: 'percetakan-usaha', icon: 'briefcase', image: '', show_in_quick_nav: true, description: 'Nota NCR carbonless, kwitansi, surat jalan, dan amplop kop surat.', sort_order: 4, created_at: now, updated_at: now };
+    // 2. Initial Products, Materials, Finishings (Kosong — tanpa data demo)
+    const products = [];
+    const materials = [];
+    const finishings = [];
 
-    const categories = [catPrinting, catDesign, catSouvenir, catOffice];
-
-    // 2. Initial Sub-Categories
-    const subBanner = { id: 's1000000-0000-0000-0000-000000000001', category_id: catPrinting.id, name: 'Spanduk & Banner Outdoor', slug: 'spanduk-banner', default_card_variant: 'A', created_at: now, updated_at: now };
-    const subStiker = { id: 's1000000-0000-0000-0000-000000000002', category_id: catPrinting.id, name: 'Stiker & Label Kemasan A3+', slug: 'stiker-label', default_card_variant: 'A', created_at: now, updated_at: now };
-    const subLogo = { id: 's2000000-0000-0000-0000-000000000001', category_id: catDesign.id, name: 'Desain Logo & Identitas Brand', slug: 'desain-logo', default_card_variant: 'B', created_at: now, updated_at: now };
-    const subSosmed = { id: 's2000000-0000-0000-0000-000000000002', category_id: catDesign.id, name: 'Desain Banner & Feed Medsos', slug: 'desain-medsos', default_card_variant: 'B', created_at: now, updated_at: now };
-    const subGanci = { id: 's3000000-0000-0000-0000-000000000001', category_id: catSouvenir.id, name: 'Gantungan Kunci & Pin Akrilik', slug: 'ganci-akrilik', default_card_variant: 'C', created_at: now, updated_at: now };
-    const subNota = { id: 's4000000-0000-0000-0000-000000000001', category_id: catOffice.id, name: 'Nota NCR & Faktur Carbonless', slug: 'nota-ncr', default_card_variant: 'A', created_at: now, updated_at: now };
-
-    const sub_categories = [subBanner, subStiker, subLogo, subSosmed, subGanci, subNota];
-
-    // 3. Initial 12 Products (Ensures products.length > 10 for Interspersed Promo Cards!)
-    const p1Id = 'a1000000-0000-0000-0000-000000000001';
-    const p2Id = 'a2000000-0000-0000-0000-000000000002';
-    const p3Id = 'a3000000-0000-0000-0000-000000000003';
-    const p4Id = 'a4000000-0000-0000-0000-000000000004';
-    const p5Id = 'a5000000-0000-0000-0000-000000000005';
-    const p6Id = 'a6000000-0000-0000-0000-000000000006';
-    const p7Id = 'a7000000-0000-0000-0000-000000000007';
-    const p8Id = 'a8000000-0000-0000-0000-000000000008';
-    const p9Id = 'a9000000-0000-0000-0000-000000000009';
-    const p10Id = 'b1000000-0000-0000-0000-000000000010';
-    const p11Id = 'b2000000-0000-0000-0000-000000000011';
-    const p12Id = 'b3000000-0000-0000-0000-000000000012';
-
-    const products = [
-      // Product 1 (Card Variant A - Cetak Spanduk)
-      {
-        id: p1Id,
-        name: 'Spanduk Banner Fleksi Outdoor High-Res',
-        order_category: 'Ctk',
-        category_id: catPrinting.id,
-        sub_category_id: subBanner.id,
-        card_variant: 'A',
-        price_type: 1, // Meter
-        stock: null,
-        is_unlimited_stock: true,
-        has_monthly_discount: true,
-        discount_type: 'percent',
-        discount_value: 10,
-        monthly_promo_label: 'Promo Bulanan',
-        min_order: 1,
-        max_order: null,
-        image_url: 'https://images.unsplash.com/photo-1563986768609-322da13575f3?auto=format&fit=crop&w=600&q=80',
-        images: [
-          'https://images.unsplash.com/photo-1563986768609-322da13575f3?auto=format&fit=crop&w=600&q=80',
-          'https://images.unsplash.com/photo-1505373877841-8d25f7d46678?auto=format&fit=crop&w=600&q=80'
-        ],
-        description: 'Cetak spanduk promosi, banner warung, dan baliho dengan tinta outdoor tahan cuaca panas dan hujan. Resolusi tajam CMYK.',
-        is_active: true,
-        sales_count: 312,
-        rating_avg: 4.9,
-        review_count: 24,
-        created_at: now,
-        updated_at: now
-      },
-      // Product 2 (Card Variant A - Stiker Vinyl A3+)
-      {
-        id: p2Id,
-        name: 'Stiker Label Kemasan Vinyl A3+ Waterproof',
-        order_category: 'Ctk',
-        category_id: catPrinting.id,
-        sub_category_id: subStiker.id,
-        card_variant: 'A',
-        price_type: 2, // KombF
-        stock: 450,
-        is_unlimited_stock: false,
-        has_monthly_discount: true,
-        discount_type: 'nominal',
-        discount_value: 1000,
-        monthly_promo_label: 'Promo Bulanan',
-        min_order: 5,
-        max_order: 1000,
-        image_url: 'https://images.unsplash.com/photo-1572375992501-4b0892d50c69?auto=format&fit=crop&w=600&q=80',
-        images: [
-          'https://images.unsplash.com/photo-1572375992501-4b0892d50c69?auto=format&fit=crop&w=600&q=80',
-          'https://images.unsplash.com/photo-1544717305-2782549b5136?auto=format&fit=crop&w=600&q=80'
-        ],
-        description: 'Stiker label botol minuman, toples kue, kosmetik dengan mesin digital offset tajam dan anti air. Pilihan potong kisscut tinggal kelet.',
-        is_active: true,
-        sales_count: 520,
-        rating_avg: 4.8,
-        review_count: 36,
-        created_at: now,
-        updated_at: now
-      },
-      // Product 3 (Card Variant A - Nota NCR KombStep)
-      {
-        id: p3Id,
-        name: 'Nota Bon Faktur NCR Carbonless Custom (Wajib Kelipatan 4)',
-        order_category: 'Ctk',
-        category_id: catOffice.id,
-        sub_category_id: subNota.id,
-        card_variant: 'A',
-        price_type: 7, // KombStep
-        stock: null,
-        is_unlimited_stock: true,
-        has_monthly_discount: false,
-        discount_type: null,
-        discount_value: 0,
-        monthly_promo_label: 'Promo Bulanan',
-        min_order: 4,
-        max_order: null,
-        image_url: 'https://images.unsplash.com/photo-1554415707-9e4966a6e483?auto=format&fit=crop&w=600&q=80',
-        images: [
-          'https://images.unsplash.com/photo-1554415707-9e4966a6e483?auto=format&fit=crop&w=600&q=80'
-        ],
-        description: 'Cetak nota kontan, surat jalan, invoice kasir NCR 2-3 rangkap tembus tanpa kertas karbon hitam. Finishing jilid lem porporasi rapi.',
-        is_active: true,
-        sales_count: 140,
-        rating_avg: 5.0,
-        review_count: 18,
-        created_at: now,
-        updated_at: now
-      },
-      // Product 4 (Card Variant B - Jasa Desain Grafis & Logo)
-      {
-        id: p4Id,
-        name: 'Jasa Desain Logo & Branding Usaha Profesional (Master File AI/CDR)',
-        order_category: 'DsN',
-        category_id: catDesign.id,
-        sub_category_id: subLogo.id,
-        card_variant: 'B',
-        price_type: 3, // Fixed
-        stock: null,
-        is_unlimited_stock: true,
-        has_monthly_discount: true,
-        discount_type: 'percent',
-        discount_value: 15,
-        monthly_promo_label: 'Promo Bulanan',
-        min_order: 1,
-        max_order: 1,
-        image_url: 'https://images.unsplash.com/photo-1626785774573-4b799315345d?auto=format&fit=crop&w=600&q=80',
-        images: [
-          'https://images.unsplash.com/photo-1626785774573-4b799315345d?auto=format&fit=crop&w=600&q=80'
-        ],
-        description: 'Jasa desain logo original 100% konsep baru, revisi fleksibel sampai cocok, mendapatkan master vector file (AI, EPS, CDR, PDF, PNG transparan).',
-        is_active: true,
-        sales_count: 88,
-        rating_avg: 5.0,
-        review_count: 15,
-        created_at: now,
-        updated_at: now
-      },
-      // Product 5 (Card Variant C - Retail Souvenir Shopee Style)
-      {
-        id: p5Id,
-        name: 'Gantungan Kunci Akrilik 2 Sisi Custom Grafir & Print UV',
-        order_category: 'SpL',
-        category_id: catSouvenir.id,
-        sub_category_id: subGanci.id,
-        card_variant: 'C',
-        price_type: 3, // Fixed
-        stock: 350,
-        is_unlimited_stock: false,
-        has_monthly_discount: false,
-        discount_type: null,
-        discount_value: 0,
-        monthly_promo_label: 'Promo Bulanan',
-        min_order: 10,
-        max_order: 500,
-        image_url: 'https://images.unsplash.com/photo-1544717305-2782549b5136?auto=format&fit=crop&w=600&q=80',
-        images: [
-          'https://images.unsplash.com/photo-1544717305-2782549b5136?auto=format&fit=crop&w=600&q=80'
-        ],
-        description: 'Gantungan kunci akrilik tebal 3mm, print UV tajam bolak-balik 2 sisi, ring besi anti karat. Cocok untuk merchandise komunitas dan souvenir nikah.',
-        is_active: true,
-        sales_count: 750,
-        rating_avg: 4.9,
-        review_count: 42,
-        created_at: now,
-        updated_at: now
-      },
-      // Product 6 (Card Variant A - Banner Acara + Desain DnC)
-      {
-        id: p6Id,
-        name: 'Paket Komplit Banner Acara + Jasa Desain Cetak Langsung Jadi',
-        order_category: 'DnC',
-        category_id: catPrinting.id,
-        sub_category_id: subBanner.id,
-        card_variant: 'A',
-        price_type: 1, // Meter
-        stock: null,
-        is_unlimited_stock: true,
-        has_monthly_discount: false,
-        discount_type: null,
-        discount_value: 0,
-        monthly_promo_label: 'Promo Bulanan',
-        min_order: 1,
-        max_order: null,
-        image_url: 'https://images.unsplash.com/photo-1505373877841-8d25f7d46678?auto=format&fit=crop&w=600&q=80',
-        images: [
-          'https://images.unsplash.com/photo-1505373877841-8d25f7d46678?auto=format&fit=crop&w=600&q=80'
-        ],
-        description: 'Solusi satu pintu bagi Anda yang belum punya file cetak! Tim desainer Songer Creative siap membuatkan desain spanduk acara sesuai arahan Anda.',
-        is_active: true,
-        sales_count: 195,
-        rating_avg: 4.95,
-        review_count: 19,
-        created_at: now,
-        updated_at: now
-      },
-      // Product 7 (Card Variant A - Brosur & Flyer Art Paper)
-      {
-        id: p7Id,
-        name: 'Brosur & Flyer Promosi Full Color A5 Art Paper 150gsm',
-        order_category: 'Ctk',
-        category_id: catPrinting.id,
-        sub_category_id: subBanner.id,
-        card_variant: 'A',
-        price_type: 2, // KombF
-        stock: 2000,
-        is_unlimited_stock: false,
-        has_monthly_discount: true,
-        discount_type: 'percent',
-        discount_value: 20,
-        monthly_promo_label: 'Diskon Spesial Brosur',
-        min_order: 100,
-        max_order: 5000,
-        image_url: 'https://images.unsplash.com/photo-1586075010923-2dd4570fb338?auto=format&fit=crop&w=600&q=80',
-        images: [
-          'https://images.unsplash.com/photo-1586075010923-2dd4570fb338?auto=format&fit=crop&w=600&q=80'
-        ],
-        description: 'Cetak brosur promosi usaha, menu resto, selebaran event dengan kertas Art Paper tebal mengkilap hasil cetak offset tajam.',
-        is_active: true,
-        sales_count: 420,
-        rating_avg: 4.85,
-        review_count: 28,
-        created_at: now,
-        updated_at: now
-      },
-      // Product 8 (Card Variant C - X-Banner Wisuda / Toko)
-      {
-        id: p8Id,
-        name: 'Stand X-Banner / Y-Banner Display Indoor + Tiang Rangka Fiber',
-        order_category: 'Ctk',
-        category_id: catPrinting.id,
-        sub_category_id: subBanner.id,
-        card_variant: 'C',
-        price_type: 3, // Fixed
-        stock: 120,
-        is_unlimited_stock: false,
-        has_monthly_discount: true,
-        discount_type: 'nominal',
-        discount_value: 10000,
-        monthly_promo_label: 'Promo Bulanan',
-        min_order: 1,
-        max_order: 50,
-        image_url: 'https://images.unsplash.com/photo-1542744094-3a31727221eb?auto=format&fit=crop&w=600&q=80',
-        images: [
-          'https://images.unsplash.com/photo-1542744094-3a31727221eb?auto=format&fit=crop&w=600&q=80'
-        ],
-        description: 'Display X-Banner ukuran 60x160cm lengkap dengan cetakan bahan albatros anti kusut dan tiang rangka kokoh mudah dibawa kemana saja.',
-        is_active: true,
-        sales_count: 210,
-        rating_avg: 4.9,
-        review_count: 31,
-        created_at: now,
-        updated_at: now
-      },
-      // Product 9 (Card Variant C - ID Card Karyawan PVC)
-      {
-        id: p9Id,
-        name: 'ID Card Karyawan & Member Komunitas PVC Anti Luntur Standard ATM',
-        order_category: 'Ctk',
-        category_id: catOffice.id,
-        sub_category_id: subNota.id,
-        card_variant: 'C',
-        price_type: 3, // Fixed
-        stock: 500,
-        is_unlimited_stock: false,
-        has_monthly_discount: false,
-        discount_type: null,
-        discount_value: 0,
-        monthly_promo_label: 'Promo Bulanan',
-        min_order: 5,
-        max_order: 1000,
-        image_url: 'https://images.unsplash.com/photo-1589829545856-d10d557cf95f?auto=format&fit=crop&w=600&q=80',
-        images: [
-          'https://images.unsplash.com/photo-1589829545856-d10d557cf95f?auto=format&fit=crop&w=600&q=80'
-        ],
-        description: 'Cetak kartu nama, ID card panitia, kartu member dengan bahan PVC solid seukuran kartu ATM tanpa luntur dan tahan air selamanya.',
-        is_active: true,
-        sales_count: 650,
-        rating_avg: 4.95,
-        review_count: 40,
-        created_at: now,
-        updated_at: now
-      },
-      // Product 10 (Card Variant A - Kartu Nama Bisnis Mewah)
-      {
-        id: p10Id,
-        name: 'Kartu Nama Bisnis Premium 1 Box (100 Pcs) Foil Emas & Spot UV',
-        order_category: 'Ctk',
-        category_id: catOffice.id,
-        sub_category_id: subNota.id,
-        card_variant: 'A',
-        price_type: 4, // Paket
-        stock: 250,
-        is_unlimited_stock: false,
-        has_monthly_discount: true,
-        discount_type: 'percent',
-        discount_value: 12,
-        monthly_promo_label: 'Promo Bulanan',
-        min_order: 1,
-        max_order: 50,
-        image_url: 'https://images.unsplash.com/photo-1593062096033-9a26b09da705?auto=format&fit=crop&w=600&q=80',
-        images: [
-          'https://images.unsplash.com/photo-1593062096033-9a26b09da705?auto=format&fit=crop&w=600&q=80'
-        ],
-        description: 'Kartu nama eksklusif cetak 2 sisi menggunakan kertas Art Carton 310gsm tebal dengan finishing laminasi doff halus dan hotprint emas mewah.',
-        is_active: true,
-        sales_count: 380,
-        rating_avg: 5.0,
-        review_count: 26,
-        created_at: now,
-        updated_at: now
-      },
-      // Product 11 (Card Variant B - Desain Feed Medsos)
-      {
-        id: p11Id,
-        name: 'Paket Desain Feed & Story Instagram Bulanan Siap Posting',
-        order_category: 'DsN',
-        category_id: catDesign.id,
-        sub_category_id: subSosmed.id,
-        card_variant: 'B',
-        price_type: 4, // Paket
-        stock: null,
-        is_unlimited_stock: true,
-        has_monthly_discount: false,
-        discount_type: null,
-        discount_value: 0,
-        monthly_promo_label: 'Promo Bulanan',
-        min_order: 1,
-        max_order: 10,
-        image_url: 'https://images.unsplash.com/photo-1611162617474-5b21e879e113?auto=format&fit=crop&w=600&q=80',
-        images: [
-          'https://images.unsplash.com/photo-1611162617474-5b21e879e113?auto=format&fit=crop&w=600&q=80'
-        ],
-        description: 'Bikin feed Instagram bisnis Anda terlihat rapi, estetik dan profesional. Dikerjakan langsung oleh desainer senior Songer Creative.',
-        is_active: true,
-        sales_count: 95,
-        rating_avg: 4.95,
-        review_count: 14,
-        created_at: now,
-        updated_at: now
-      },
-      // Product 12 (Card Variant C - Mug Keramik Custom)
-      {
-        id: p12Id,
-        name: 'Mug Keramik Sablon Custom Full Color Free Box Putih',
-        order_category: 'SpL',
-        category_id: catSouvenir.id,
-        sub_category_id: subGanci.id,
-        card_variant: 'C',
-        price_type: 3, // Fixed
-        stock: 300,
-        is_unlimited_stock: false,
-        has_monthly_discount: true,
-        discount_type: 'nominal',
-        discount_value: 3000,
-        monthly_promo_label: 'Promo Bulanan',
-        min_order: 6,
-        max_order: 500,
-        image_url: 'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?auto=format&fit=crop&w=600&q=80',
-        images: [
-          'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?auto=format&fit=crop&w=600&q=80'
-        ],
-        description: 'Mug keramik import standar SNI dilapisi coating sublimasi cerah anti luntur. Hadiah terbaik untuk reuni, seminar dan kado ulang tahun.',
-        is_active: true,
-        sales_count: 480,
-        rating_avg: 4.9,
-        review_count: 33,
-        created_at: now,
-        updated_at: now
-      }
-    ];
-
-    // 4. Materials for all products
-    const materials = [
-      // P1 Materials (Banner)
-      { id: generateUUID(), product_id: p1Id, name: 'Fleksi Standar 280gsm (Ekonomis)', price: 18000, cost_price: 11000, step_multiplier: 1, created_at: now },
-      { id: generateUUID(), product_id: p1Id, name: 'Fleksi Korea Matte 440gsm (Tebal)', price: 35000, cost_price: 22000, step_multiplier: 1, created_at: now },
-      { id: generateUUID(), product_id: p1Id, name: 'Fleksi Jerman Super Tebal 510gsm', price: 60000, cost_price: 38000, step_multiplier: 1, created_at: now },
-
-      // P2 Materials (Stiker)
-      { id: generateUUID(), product_id: p2Id, name: 'Stiker Cromo Glossy Ekonomis', price: 9000, cost_price: 5000, step_multiplier: 1, created_at: now },
-      { id: generateUUID(), product_id: p2Id, name: 'Stiker Vinyl Putih Waterproof Anti-Air', price: 13000, cost_price: 7500, step_multiplier: 1, created_at: now },
-      { id: generateUUID(), product_id: p2Id, name: 'Stiker Hologram Pelangi Premium', price: 18000, cost_price: 10500, step_multiplier: 1, created_at: now },
-
-      // P3 Materials (Nota NCR)
-      { id: generateUUID(), product_id: p3Id, name: 'NCR 2 Rangkap (Top Putih + Bottom Merah)', price: 16000, cost_price: 9500, step_multiplier: 4, created_at: now },
-      { id: generateUUID(), product_id: p3Id, name: 'NCR 3 Rangkap (Putih + Merah + Kuning)', price: 22000, cost_price: 13000, step_multiplier: 4, created_at: now },
-
-      // P4 Materials (Desain Logo)
-      { id: generateUUID(), product_id: p4Id, name: 'Paket Basic (2 Konsep + Revisi 2x)', price: 75000, cost_price: 0, step_multiplier: 1, created_at: now },
-      { id: generateUUID(), product_id: p4Id, name: 'Paket Pro (3 Konsep + Master File + Revisi Bebas)', price: 150000, cost_price: 0, step_multiplier: 1, created_at: now },
-
-      // P5 Materials (Ganci Akrilik)
-      { id: generateUUID(), product_id: p5Id, name: 'Akrilik Bening Tebal 3mm (Print UV 2 Sisi)', price: 6500, cost_price: 3200, step_multiplier: 1, created_at: now },
-      { id: generateUUID(), product_id: p5Id, name: 'Akrilik Bening Tebal 4mm Heavy Duty', price: 8500, cost_price: 4500, step_multiplier: 1, created_at: now },
-
-      // P6 Materials (Banner Acara + Desain)
-      { id: generateUUID(), product_id: p6Id, name: 'Fleksi 280gsm + Desain Grafis Acara', price: 28000, cost_price: 11000, step_multiplier: 1, created_at: now },
-      { id: generateUUID(), product_id: p6Id, name: 'Fleksi Korea 440gsm + Desain Grafis Acara', price: 45000, cost_price: 22000, step_multiplier: 1, created_at: now },
-
-      // P7 Materials (Brosur)
-      { id: generateUUID(), product_id: p7Id, name: 'Art Paper 120gsm (Standar Lembaran)', price: 850, cost_price: 400, step_multiplier: 1, created_at: now },
-      { id: generateUUID(), product_id: p7Id, name: 'Art Paper 150gsm (Tebal Mengkilap)', price: 1200, cost_price: 600, step_multiplier: 1, created_at: now },
-
-      // P8 Materials (X-Banner)
-      { id: generateUUID(), product_id: p8Id, name: 'Bahan Flexi 280gsm + Rangka Fiber X', price: 65000, cost_price: 40000, step_multiplier: 1, created_at: now },
-      { id: generateUUID(), product_id: p8Id, name: 'Bahan Albatros Doff Halus + Rangka Fiber X', price: 95000, cost_price: 58000, step_multiplier: 1, created_at: now },
-
-      // P9 Materials (ID Card)
-      { id: generateUUID(), product_id: p9Id, name: 'PVC Tebal 0.76mm Cetak 2 Sisi Glossy', price: 6000, cost_price: 2800, step_multiplier: 1, created_at: now },
-      { id: generateUUID(), product_id: p9Id, name: 'PVC Tebal + Tali Lanyard Sablon Logo', price: 13500, cost_price: 6500, step_multiplier: 1, created_at: now },
-
-      // P10 Materials (Kartu Nama)
-      { id: generateUUID(), product_id: p10Id, name: 'Art Carton 260gsm Laminasi Doff 2 Sisi', price: 35000, cost_price: 18000, step_multiplier: 1, created_at: now },
-      { id: generateUUID(), product_id: p10Id, name: 'Art Carton 310gsm + Poly Foil Emas Hotprint', price: 65000, cost_price: 32000, step_multiplier: 1, created_at: now },
-
-      // P11 Materials (Feed Medsos)
-      { id: generateUUID(), product_id: p11Id, name: 'Paket Starter (6 Desain Feed Post)', price: 120000, cost_price: 0, step_multiplier: 1, created_at: now },
-      { id: generateUUID(), product_id: p11Id, name: 'Paket Bisnis (12 Desain Feed + 3 Story)', price: 230000, cost_price: 0, step_multiplier: 1, created_at: now },
-
-      // P12 Materials (Mug)
-      { id: generateUUID(), product_id: p12Id, name: 'Mug Keramik Putih Polos SNI Sublim', price: 16500, cost_price: 9500, step_multiplier: 1, created_at: now },
-      { id: generateUUID(), product_id: p12Id, name: 'Mug Keramik Warna Dalam (Two Tone)', price: 21000, cost_price: 12500, step_multiplier: 1, created_at: now }
-    ];
-
-    // 5. Finishings for products
-    const finishings = [
-      // P1 Finishings
-      { id: generateUUID(), product_id: p1Id, tier: 'main', name: 'Mata Ayam 4 Sudut (Standar)', price: 0, cost_price: 0, created_at: now },
-      { id: generateUUID(), product_id: p1Id, tier: 'main', name: 'Slongsong Bambu Atas-Bawah (+18cm)', price: 3000, cost_price: 1000, created_at: now },
-      { id: generateUUID(), product_id: p1Id, tier: 'main', name: 'Lipat Lem Keliling Bersih', price: 2000, cost_price: 800, created_at: now },
-      { id: generateUUID(), product_id: p1Id, tier: 'extra_1', name: 'Packing Hard Tube Aman', price: 7000, cost_price: 4000, created_at: now },
-
-      // P2 Finishings
-      { id: generateUUID(), product_id: p2Id, tier: 'main', name: 'Cutting KissCut (Tinggal Kupas)', price: 3000, cost_price: 1200, created_at: now },
-      { id: generateUUID(), product_id: p2Id, tier: 'main', name: 'Cutting DieCut (Putus Sesuai Pola)', price: 6000, cost_price: 2500, created_at: now },
-      { id: generateUUID(), product_id: p2Id, tier: 'extra_1', name: 'Laminasi Dingin Glossy', price: 2500, cost_price: 1000, created_at: now },
-
-      // P3 Finishings
-      { id: generateUUID(), product_id: p3Id, tier: 'main', name: 'Jilid Lem + Porporasi Sobek', price: 0, cost_price: 0, created_at: now },
-      { id: generateUUID(), product_id: p3Id, tier: 'extra_1', name: 'Nomorator Urut Tinta Merah', price: 3000, cost_price: 1200, created_at: now },
-
-      // P4 Finishings
-      { id: generateUUID(), product_id: p4Id, tier: 'main', name: 'Pengerjaan Standar (2 Hari)', price: 0, cost_price: 0, created_at: now },
-      { id: generateUUID(), product_id: p4Id, tier: 'extra_1', name: 'Express Kilat 12 Jam Jadi', price: 35000, cost_price: 0, created_at: now },
-
-      // P5 Finishings
-      { id: generateUUID(), product_id: p5Id, tier: 'main', name: 'Ring Gantungan Bulat Putar', price: 0, cost_price: 0, created_at: now },
-      { id: generateUUID(), product_id: p5Id, tier: 'extra_1', name: 'Kemas Plastik Klip Seal Satu-Satu', price: 500, cost_price: 200, created_at: now },
-
-      // P6 Finishings
-      { id: generateUUID(), product_id: p6Id, tier: 'main', name: 'Mata Ayam Lubang Ring 4 Sudut', price: 0, cost_price: 0, created_at: now }
-    ];
-
-    // 6. Initial Customer Reviews
-    const reviews = [
-      {
-        id: generateUUID(),
-        product_id: p1Id,
-        customer_name: 'Bpk. Hendro Santoso',
-        rating: 5,
-        comment: 'Spanduknya mantap banget, warna hijaunya sangat tajam sesuai file desain. Pengiriman cepat dan packing rapi!',
-        image_url: 'https://images.unsplash.com/photo-1563986768609-322da13575f3?auto=format&fit=crop&w=300&q=80',
-        is_approved: true,
-        created_at: now
-      },
-      {
-        id: generateUUID(),
-        product_id: p1Id,
-        customer_name: 'Ibu Ratna Dewi',
-        rating: 5,
-        comment: 'Pesan banner 3x1 meter langsung jadi hari itu juga. Sangat puas dengan pelayanan Songer Creative.',
-        image_url: null,
-        is_approved: true,
-        created_at: now
-      },
-      {
-        id: generateUUID(),
-        product_id: p2Id,
-        customer_name: 'h***a (Pembeli Anonim)',
-        rating: 5,
-        comment: 'Stiker botol minuman anti air terbukti bagus, dimasukkan kulkas berhari-hari tetap menempel sempurna.',
-        image_url: null,
-        is_approved: true,
-        created_at: now
-      },
-      {
-        id: generateUUID(),
-        product_id: p3Id,
-        customer_name: 'CV. Maju Berkah Mandiri',
-        rating: 5,
-        comment: 'Nota NCR tembusnya pekat dan jelas tanpa karbon. Nomorator merahnya presisi. Rekomen untuk langganan kantor.',
-        image_url: null,
-        is_approved: true,
-        created_at: now
-      },
-      {
-        id: generateUUID(),
-        product_id: p4Id,
-        customer_name: 'Andika Pratama',
-        rating: 5,
-        comment: 'Desain logonya sangat elegan dan berkelas! Dikasih opsi banyak dan revisinya cepat. Terima kasih Songer Creative.',
-        image_url: null,
-        is_approved: true,
-        created_at: now
-      },
-      {
-        id: generateUUID(),
-        product_id: p5Id,
-        customer_name: 'Komunitas Motor Lamongan',
-        rating: 5,
-        comment: 'Ganci akriliknya tebal dan print UV 2 sisi sangat presisi. Pesan 100 pcs selesai tepat waktu!',
-        image_url: null,
-        is_approved: true,
-        created_at: now
-      },
-      {
-        id: generateUUID(),
-        product_id: p2Id,
-        customer_name: 'Rahmat Hidayat (Perlu Moderasi)',
-        rating: 5,
-        comment: 'Stikernya anti air dan potong kisscut sangat rapi. Mau repeat order lagi untuk produk sambal botol.',
-        image_url: null,
-        is_approved: false, // Menunggu moderasi seller!
-        status: 'pending',
-        created_at: now
-      },
-      {
-        id: generateUUID(),
-        product_id: p6Id,
-        customer_name: 'Dewi Lestari (Perlu Moderasi)',
-        rating: 5,
-        comment: 'Desain feed instagram bulanan sangat memuaskan, engagement toko meningkat drastis. Desainernya solutif.',
-        image_url: null,
-        is_approved: false, // Menunggu moderasi seller!
-        status: 'pending',
-        created_at: now
-      },
-      {
-        id: generateUUID(),
-        product_id: p3Id,
-        customer_name: 'Toko Berkah Mandiri (Perlu Moderasi)',
-        rating: 4,
-        comment: 'Hasil cetak nota rapi dan jilid lem kuat. Proses pengerjaan 2 hari kerja sesuai estimasi.',
-        image_url: null,
-        is_approved: false, // Menunggu moderasi seller!
-        status: 'pending',
-        created_at: now
-      }
-    ];
+    // 3. Initial Customer Reviews (Kosong)
+    const reviews = [];
 
     return { categories, sub_categories, products, materials, finishings, reviews, promos: DEFAULT_PROMOS, vouchers: DEFAULT_VOUCHERS };
   }
 
   // --- STORAGE WRAPPERS ---
+
+  const QUOTA_EXCEEDED_MSG = 'Penyimpanan browser penuh. Perkecil ukuran foto produk atau lakukan Export Backup terlebih dahulu.';
+
+  function isQuotaExceededError(err) {
+    if (!err) return false;
+    return err.name === 'QuotaExceededError' ||
+      err.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+      err.code === 22 ||
+      err.code === 1014 ||
+      /quota/i.test(String(err.message || ''));
+  }
+
+  function writeKeyWithTenantAlias(key, rawJsonString) {
+    localStorage.setItem(key, rawJsonString);
+    if (currentTenant && currentTenant.tenant_id && currentTenant.store_slug && currentTenant.tenant_id !== currentTenant.store_slug) {
+      if (key.includes(`_${currentTenant.tenant_id}`)) {
+        const slugKey = key.replace(`_${currentTenant.tenant_id}`, `_${currentTenant.store_slug}`);
+        localStorage.setItem(slugKey, rawJsonString);
+      } else if (key.includes(`_${currentTenant.store_slug}`)) {
+        const idKey = key.replace(`_${currentTenant.store_slug}`, `_${currentTenant.tenant_id}`);
+        localStorage.setItem(idKey, rawJsonString);
+      }
+    }
+  }
 
   function getTable(key) {
     try {
@@ -1748,23 +896,63 @@ const DB = (() => {
     }
   }
 
-  function setTable(key, data) {
+  function setTable(key, data, options = {}) {
+    const throwOnError = Boolean(options && options.throwOnError);
     try {
-      localStorage.setItem(key, JSON.stringify(data));
-      if (currentTenant && currentTenant.tenant_id && currentTenant.store_slug && currentTenant.tenant_id !== currentTenant.store_slug) {
-        if (key.includes(`_${currentTenant.tenant_id}`)) {
-          const slugKey = key.replace(`_${currentTenant.tenant_id}`, `_${currentTenant.store_slug}`);
-          localStorage.setItem(slugKey, JSON.stringify(data));
-        } else if (key.includes(`_${currentTenant.store_slug}`)) {
-          const idKey = key.replace(`_${currentTenant.store_slug}`, `_${currentTenant.tenant_id}`);
-          localStorage.setItem(idKey, JSON.stringify(data));
-        }
-      }
+      const serialized = JSON.stringify(data);
+      writeKeyWithTenantAlias(key, serialized);
       return true;
     } catch (e) {
       console.error(`Error writing ${key}:`, e);
+      if (isQuotaExceededError(e)) {
+        const quotaErr = new Error(QUOTA_EXCEEDED_MSG);
+        quotaErr.name = 'QuotaExceededError';
+        quotaErr.cause = e;
+        throw quotaErr;
+      }
+      if (throwOnError) {
+        throw (e instanceof Error ? e : new Error(`Gagal menyimpan data ke penyimpanan lokal (${key}).`));
+      }
       return false;
     }
+  }
+
+  function snapshotStorageKeys(keys) {
+    const snaps = [];
+    const seen = new Set();
+    const expandKey = (k) => {
+      const out = [k];
+      if (currentTenant && currentTenant.tenant_id && currentTenant.store_slug && currentTenant.tenant_id !== currentTenant.store_slug) {
+        if (k.includes(`_${currentTenant.tenant_id}`)) {
+          out.push(k.replace(`_${currentTenant.tenant_id}`, `_${currentTenant.store_slug}`));
+        } else if (k.includes(`_${currentTenant.store_slug}`)) {
+          out.push(k.replace(`_${currentTenant.store_slug}`, `_${currentTenant.tenant_id}`));
+        }
+      }
+      return out;
+    };
+    keys.forEach(baseKey => {
+      expandKey(baseKey).forEach(k => {
+        if (seen.has(k)) return;
+        seen.add(k);
+        try {
+          snaps.push({ key: k, raw: localStorage.getItem(k) });
+        } catch (_) { }
+      });
+    });
+    return snaps;
+  }
+
+  function restoreStorageSnapshot(snaps) {
+    (snaps || []).forEach(s => {
+      try {
+        if (s.raw === null || s.raw === undefined) {
+          localStorage.removeItem(s.key);
+        } else {
+          localStorage.setItem(s.key, s.raw);
+        }
+      } catch (_) { }
+    });
   }
 
   function resolveTenant(slugOrId = null) {
@@ -1859,6 +1047,101 @@ const DB = (() => {
     return seeds.products;
   }
 
+  function isLegacyDemoProductItem(prod) {
+    if (!prod || typeof prod !== 'object') return false;
+    const id = String(prod.id || '').trim();
+    if (/^prod-demo-\d{3}$/i.test(id)) return true;
+    if (/^a[1-8]000000-0000-0000-0000-00000000000[1-8]$/i.test(id)) return true;
+
+    const legacyNames = new Set([
+      'spanduk banner fleksi outdoor high-res 280gsm',
+      'stiker label kemasan vinyl a3+ waterproof kisscut',
+      'nota bon faktur ncr carbonless 2-3 rangkap (wajib kelipatan 4)',
+      'jasa desain logo & branding identitas usaha (master ai/cdr)',
+      'bahan baku kertas art carton 260gsm impor per kg',
+      'spanduk banner fleksi + jasa desain grafis komplit siap pasang',
+      'brosur & flier promosi usaha full color art paper 150gsm (per rim)',
+      'tinta cetak digital ecosolvent high-res c/m/y/k (per liter)',
+      'id card karyawan & member pvc tebal standar atm',
+      'kartu nama bisnis premium 1 box (100 pcs) foil emas / spot uv',
+      'paket desain feed & story instagram bulanan siap posting',
+      'mug keramik sablon custom full color free box putih'
+    ]);
+    const nm = String(prod.name || '').trim().toLowerCase();
+    return legacyNames.has(nm);
+  }
+
+  function purgeLegacyDemoProducts(tenantId = null) {
+    if (tenantId) resolveTenant(tenantId);
+    if (!currentTenant) resolveTenant();
+
+    const tid = currentTenant.tenant_id || 'tenant-songer-001';
+    const slug = currentTenant.store_slug || 'songer-creative-01';
+    const productKeys = Array.from(new Set([
+      `pos_products_${tid}`,
+      `pos_products_${slug}`,
+      'pos_products_tenant-songer-001',
+      'pos_products_songer-creative-01',
+      'songer_products'
+    ]));
+    const tKeys = Array.from(new Set([tid, slug, 'tenant-songer-001', 'songer-creative-01'].filter(Boolean)));
+
+    const removedIds = new Set();
+    let removedCount = 0;
+    const updatedKeys = [];
+
+    productKeys.forEach(k => {
+      try {
+        const raw = localStorage.getItem(k);
+        if (raw === null) return;
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return;
+        const kept = parsed.filter(item => {
+          if (isLegacyDemoProductItem(item)) {
+            if (item && item.id) removedIds.add(item.id);
+            return false;
+          }
+          return true;
+        });
+        if (kept.length !== parsed.length) {
+          removedCount = Math.max(removedCount, parsed.length - kept.length);
+          localStorage.setItem(k, JSON.stringify(kept));
+          updatedKeys.push(k);
+        }
+      } catch (e) {
+        console.error(`[DB] purgeLegacyDemoProducts error on key ${k}:`, e);
+      }
+    });
+
+    if (removedIds.size > 0) {
+      tKeys.forEach(tKey => {
+        ['materials', 'finishings', 'reviews'].forEach(tbl => {
+          const fullKey = `pos_${tbl}_${tKey}`;
+          try {
+            const raw = localStorage.getItem(fullKey);
+            if (raw === null) return;
+            const parsed = JSON.parse(raw);
+            if (!Array.isArray(parsed)) return;
+            const kept = parsed.filter(row => !row || !removedIds.has(row.product_id));
+            if (kept.length !== parsed.length) {
+              localStorage.setItem(fullKey, JSON.stringify(kept));
+              updatedKeys.push(fullKey);
+            }
+          } catch (e) { }
+        });
+      });
+    }
+
+    const remainingProducts = DB.getProducts({ status: 'all' });
+    return {
+      removedCount,
+      removedIds: Array.from(removedIds),
+      remainingCount: remainingProducts.length,
+      remainingProducts,
+      updatedKeys
+    };
+  }
+
   function ensureTenantInitialized(tenant) {
     if (!tenant) return;
     const seeds = getInitialSeeds();
@@ -1867,71 +1150,74 @@ const DB = (() => {
       tKeys.push(tenant.store_slug);
     }
 
-    tKeys.forEach(tKey => {
-      // 1. Ensure Products, Materials, Finishings (Cek keberadaan & panjang data, bukan hanya key)
-      let prods = getTable(`pos_products_${tKey}`);
-      if (!Array.isArray(prods) || prods.length === 0) {
-        console.warn(`[DB] Produk kosong pada tenant [${tKey}], melakukan seeding otomatis data demo...`);
-        setTable(`pos_products_${tKey}`, seeds.products);
-        setTable(`pos_materials_${tKey}`, seeds.materials);
-        setTable(`pos_finishings_${tKey}`, seeds.finishings);
-      }
-
-      // 2. Ensure Categories & Sub-Categories
-      let cats = getTable(`pos_categories_${tKey}`);
-      if (!Array.isArray(cats) || cats.length === 0) {
-        setTable(`pos_categories_${tKey}`, seeds.categories);
-      }
-      let subCats = getTable(`pos_sub_categories_${tKey}`);
-      if (!Array.isArray(subCats) || subCats.length === 0) {
-        setTable(`pos_sub_categories_${tKey}`, seeds.sub_categories);
-      }
-
-      // 3. Ensure Reviews (at least 3 customer reviews for moderation)
-      let revs = getTable(`pos_reviews_${tKey}`);
-      if (!revs || revs.length < 3) {
-        setTable(`pos_reviews_${tKey}`, seeds.reviews);
-      }
-
-      // 4. Ensure Promos & Sponsor Ads (hanya inisialisasi default jika belum pernah dibuat / null)
-      let promos = getTable(`pos_promos_${tKey}`);
-      if (promos === null && localStorage.getItem('pos_promotions') === null) {
-        setTable(`pos_promos_${tKey}`, DEFAULT_PROMOS);
-      }
-      let vouchers = getTable(`pos_vouchers_${tKey}`);
-      if (vouchers === null) {
-        setTable(`pos_vouchers_${tKey}`, DEFAULT_VOUCHERS);
-      }
-
-      // 5. Ensure Settings with Card Display Settings & Card Variants Config
-      let sets = getTable(`pos_settings_${tKey}`);
-      if (!sets) {
-        sets = {
-          ...DEFAULT_SETTINGS,
-          store_name: tenant.store_name || DEFAULT_SETTINGS.store_name,
-          store_tagline: tenant.store_tagline || DEFAULT_SETTINGS.store_tagline,
-          card_variants_config: JSON.parse(JSON.stringify(DEFAULT_CARD_VARIANTS_CONFIG))
-        };
-        setTable(`pos_settings_${tKey}`, sets);
-      } else {
-        let changed = false;
-        if (!sets.card_variants_config) {
-          sets.card_variants_config = JSON.parse(JSON.stringify(DEFAULT_CARD_VARIANTS_CONFIG));
-          changed = true;
-        } else {
-          Object.keys(DEFAULT_CARD_VARIANTS_CONFIG).forEach(k => {
-            if (!sets.card_variants_config[k]) {
-              sets.card_variants_config[k] = { ...DEFAULT_CARD_VARIANTS_CONFIG[k] };
-              changed = true;
-            } else if (!sets.card_variants_config[k].sales_text_color) {
-              sets.card_variants_config[k].sales_text_color = DEFAULT_CARD_VARIANTS_CONFIG[k].sales_text_color || '#64748b';
-              changed = true;
-            }
-          });
+    try {
+      tKeys.forEach(tKey => {
+        // 1. Ensure Products, Materials, Finishings storage initialized as empty arrays when missing
+        let p = getTable(`pos_products_${tKey}`);
+        if (!Array.isArray(p)) {
+          setTable(`pos_products_${tKey}`, []);
+          setTable(`pos_materials_${tKey}`, []);
+          setTable(`pos_finishings_${tKey}`, []);
         }
-        if (changed) setTable(`pos_settings_${tKey}`, sets);
-      }
-    });
+
+        // 2. Ensure Categories & Sub-Categories
+        let cats = getTable(`pos_categories_${tKey}`);
+        if (!Array.isArray(cats) || cats.length === 0) {
+          setTable(`pos_categories_${tKey}`, seeds.categories);
+        }
+        let subCats = getTable(`pos_sub_categories_${tKey}`);
+        if (!Array.isArray(subCats) || subCats.length === 0) {
+          setTable(`pos_sub_categories_${tKey}`, seeds.sub_categories);
+        }
+
+        // 3. Ensure Reviews storage initialized as empty array when missing
+        let revs = getTable(`pos_reviews_${tKey}`);
+        if (!Array.isArray(revs)) {
+          setTable(`pos_reviews_${tKey}`, []);
+        }
+
+        // 4. Ensure Promos & Sponsor Ads (hanya inisialisasi default jika belum pernah dibuat / null)
+        let promos = getTable(`pos_promos_${tKey}`);
+        if (promos === null && localStorage.getItem('pos_promotions') === null) {
+          setTable(`pos_promos_${tKey}`, DEFAULT_PROMOS);
+        }
+        let vouchers = getTable(`pos_vouchers_${tKey}`);
+        if (vouchers === null) {
+          setTable(`pos_vouchers_${tKey}`, DEFAULT_VOUCHERS);
+        }
+
+        // 5. Ensure Settings with Card Display Settings & Card Variants Config
+        let sets = getTable(`pos_settings_${tKey}`);
+        if (!sets) {
+          sets = {
+            ...DEFAULT_SETTINGS,
+            store_name: tenant.store_name || DEFAULT_SETTINGS.store_name,
+            store_tagline: tenant.store_tagline || DEFAULT_SETTINGS.store_tagline,
+            card_variants_config: JSON.parse(JSON.stringify(DEFAULT_CARD_VARIANTS_CONFIG))
+          };
+          setTable(`pos_settings_${tKey}`, sets);
+        } else {
+          let changed = false;
+          if (!sets.card_variants_config) {
+            sets.card_variants_config = JSON.parse(JSON.stringify(DEFAULT_CARD_VARIANTS_CONFIG));
+            changed = true;
+          } else {
+            Object.keys(DEFAULT_CARD_VARIANTS_CONFIG).forEach(k => {
+              if (!sets.card_variants_config[k]) {
+                sets.card_variants_config[k] = { ...DEFAULT_CARD_VARIANTS_CONFIG[k] };
+                changed = true;
+              } else if (!sets.card_variants_config[k].sales_text_color) {
+                sets.card_variants_config[k].sales_text_color = DEFAULT_CARD_VARIANTS_CONFIG[k].sales_text_color || '#64748b';
+                changed = true;
+              }
+            });
+          }
+          if (changed) setTable(`pos_settings_${tKey}`, sets);
+        }
+      });
+    } catch (e) {
+      console.warn('[DB] ensureTenantInitialized skipped write:', e && e.message ? e.message : e);
+    }
   }
 
   function init() {
@@ -2037,9 +1323,18 @@ const DB = (() => {
     DEMO_PRODUCTS_MASTER,
     generateUUID,
 
-    // Hard reseed: Paksa menimpa (overwrite) localStorage dengan data demo 12 produk lengkap
+    // Kosongkan data produk pada localStorage (tanpa produk demo bawaan)
     forceResetDemoData(tenantId = null) {
       return forceResetDemoData(tenantId);
+    },
+
+    // Hapus hanya 12 produk demo lama dari localStorage tanpa menghapus produk asli user
+    purgeDemoProducts(tenantId = null) {
+      return purgeLegacyDemoProducts(tenantId);
+    },
+
+    purgeLegacyDemoProducts(tenantId = null) {
+      return purgeLegacyDemoProducts(tenantId);
     },
 
     // Reset all database tables to pristine initial seeds
@@ -2682,6 +1977,63 @@ const DB = (() => {
       return `${activeLabel}-${numStr}`; // e.g. "DnC-00001"
     },
 
+    getPosSettings() {
+      const stored = getTable(STORAGE_KEYS.POS_SETTINGS);
+      if (stored && typeof stored === 'object') {
+        return normalizePosSettings(stored);
+      }
+      const sets = getTable(STORAGE_KEYS.SETTINGS);
+      if (sets && sets.pos_settings && typeof sets.pos_settings === 'object') {
+        return normalizePosSettings(sets.pos_settings);
+      }
+      return normalizePosSettings(DEFAULT_POS_SETTINGS);
+    },
+
+    savePosSettings(settings = {}) {
+      const current = this.getPosSettings();
+      const merged = {
+        ...current,
+        ...(settings && typeof settings === 'object' ? settings : {})
+      };
+      const normalized = normalizePosSettings(merged);
+      setTable(STORAGE_KEYS.POS_SETTINGS, normalized);
+      const currentStoreSettings = getTable(STORAGE_KEYS.SETTINGS);
+      if (currentStoreSettings && typeof currentStoreSettings === 'object') {
+        setTable(STORAGE_KEYS.SETTINGS, {
+          ...currentStoreSettings,
+          pos_settings: normalized
+        });
+      }
+      return normalizePosSettings(normalized);
+    },
+
+    getInvoiceSettings() {
+      const stored = getTable(STORAGE_KEYS.INVOICE_SETTINGS);
+      if (stored && typeof stored === 'object') {
+        return normalizeInvoiceSettings(stored);
+      }
+      const sets = getTable(STORAGE_KEYS.SETTINGS);
+      if (sets && sets.invoice_settings && typeof sets.invoice_settings === 'object') {
+        return normalizeInvoiceSettings(sets.invoice_settings);
+      }
+      return normalizeInvoiceSettings(DEFAULT_INVOICE_SETTINGS);
+    },
+
+    saveInvoiceSettings(settings = {}) {
+      const current = this.getInvoiceSettings();
+      const merged = {
+        ...current,
+        ...(settings && typeof settings === 'object' ? settings : {}),
+        source_codes: {
+          ...(current.source_codes || {}),
+          ...(settings && settings.source_codes && typeof settings.source_codes === 'object' ? settings.source_codes : {})
+        }
+      };
+      const normalized = normalizeInvoiceSettings(merged);
+      setTable(STORAGE_KEYS.INVOICE_SETTINGS, normalized);
+      return normalizeInvoiceSettings(normalized);
+    },
+
     getOrderCategoryMeta(code) {
       if (!code || code === 'manual') {
         return {
@@ -2726,23 +2078,23 @@ const DB = (() => {
           targetFilters = tenantIdOrFilters;
         }
 
-        // 1. Ambil data produk dari localStorage untuk semua variasi key
+        // 1. Ambil data produk dari localStorage tanpa menginjeksi ulang produk demo
         let prods = null;
         const currentTid = currentTenant ? currentTenant.tenant_id : 'tenant-songer-001';
         const currentSlug = currentTenant ? currentTenant.store_slug : 'songer-creative-01';
-        const keysToTry = [
-          `pos_products_${currentSlug}`,
+        const keysToTry = Array.from(new Set([
           `pos_products_${currentTid}`,
-          'pos_products_songer-creative-01',
-          'pos_products_tenant-songer-001'
-        ];
+          `pos_products_${currentSlug}`,
+          'pos_products_tenant-songer-001',
+          'pos_products_songer-creative-01'
+        ]));
 
         for (const k of keysToTry) {
           try {
             const raw = localStorage.getItem(k);
-            if (raw) {
+            if (raw !== null) {
               const parsed = JSON.parse(raw);
-              if (Array.isArray(parsed) && parsed.length > 0) {
+              if (Array.isArray(parsed)) {
                 prods = parsed;
                 break;
               }
@@ -2751,19 +2103,9 @@ const DB = (() => {
         }
 
         // 2. JIKA data null, bukan array, ATAU panjangnya 0 (products.length === 0):
-        // JANGAN kembalikan array kosong! Otomatis simpan DEMO_PRODUCTS_MASTER ke localStorage untuk semua variasi key
+        // Kembalikan array kosong [] tanpa menginjeksi ulang produk demo
         if (!Array.isArray(prods) || prods.length === 0) {
-          console.warn('[DB] getProducts() mendeteksi produk kosong di localStorage. Menginjeksi DEMO_PRODUCTS_MASTER...');
-          const masterJson = JSON.stringify(DEMO_PRODUCTS_MASTER);
-          try {
-            localStorage.setItem('pos_products_songer-creative-01', masterJson);
-            localStorage.setItem('pos_products_tenant-songer-001', masterJson);
-            localStorage.setItem(`pos_products_${currentSlug}`, masterJson);
-            localStorage.setItem(`pos_products_${currentTid}`, masterJson);
-          } catch (storageErr) {
-            console.error('[DB] Gagal menyimpan fallback DEMO_PRODUCTS_MASTER:', storageErr);
-          }
-          prods = JSON.parse(masterJson);
+          return [];
         }
 
         // Enrich setiap produk dengan fallback properti yang lengkap
@@ -2828,11 +2170,6 @@ const DB = (() => {
           };
         }).filter(Boolean);
 
-        // Jika setelah enrich list kosong, pakai DEMO_PRODUCTS_MASTER langsung
-        if (!Array.isArray(list) || list.length === 0) {
-          list = JSON.parse(JSON.stringify(DEMO_PRODUCTS_MASTER));
-        }
-
         // Terapkan filter jika ada
         if (targetFilters.search && targetFilters.search.trim() !== '') {
           const q = targetFilters.search.toLowerCase().trim();
@@ -2883,27 +2220,10 @@ const DB = (() => {
           }
         }
 
-        const hasActiveFilter = (targetFilters.search && targetFilters.search.trim() !== '') ||
-          (targetFilters.category_id && targetFilters.category_id !== 'all') ||
-          (targetFilters.product_type && targetFilters.product_type !== 'all') ||
-          (targetFilters.price_type && targetFilters.price_type !== 'all') ||
-          (targetFilters.order_category && targetFilters.order_category !== 'all') ||
-          (targetFilters.card_variant && targetFilters.card_variant !== 'all') ||
-          (targetFilters.status && targetFilters.status !== 'all');
-
-        if (!hasActiveFilter && list.length === 0) {
-          list = JSON.parse(JSON.stringify(DEMO_PRODUCTS_MASTER)).map(prod => ({
-            ...prod,
-            pos_name: this.normalizePosName(prod.pos_name),
-            product_type: this.normalizeProductType(prod.product_type),
-            non_physical_subtype: this.normalizeNonPhysicalSubtype(prod.non_physical_subtype, this.normalizeProductType(prod.product_type))
-          }));
-        }
-
-        return Array.isArray(list) ? list : JSON.parse(JSON.stringify(DEMO_PRODUCTS_MASTER));
+        return Array.isArray(list) ? list : [];
       } catch (err) {
         console.error('[DB] Error in getProducts():', err);
-        return JSON.parse(JSON.stringify(DEMO_PRODUCTS_MASTER));
+        return [];
       }
     },
 
@@ -3203,19 +2523,32 @@ const DB = (() => {
         };
       });
 
-      products.unshift(newProduct);
-      setTable(STORAGE_KEYS.PRODUCTS, products);
-      setTable(STORAGE_KEYS.MATERIALS, [...materials, ...newMaterials]);
-      setTable(STORAGE_KEYS.FINISHINGS, [...finishings, ...newFinishings]);
+      const nextProducts = [newProduct, ...products];
+      const nextMaterials = [...materials, ...newMaterials];
+      const nextFinishings = [...finishings, ...newFinishings];
+      const rollbackSnap = snapshotStorageKeys([
+        STORAGE_KEYS.PRODUCTS,
+        STORAGE_KEYS.MATERIALS,
+        STORAGE_KEYS.FINISHINGS
+      ]);
+
+      try {
+        setTable(STORAGE_KEYS.PRODUCTS, nextProducts, { throwOnError: true });
+        setTable(STORAGE_KEYS.MATERIALS, nextMaterials, { throwOnError: true });
+        setTable(STORAGE_KEYS.FINISHINGS, nextFinishings, { throwOnError: true });
+      } catch (err) {
+        restoreStorageSnapshot(rollbackSnap);
+        throw err;
+      }
 
       if (Array.isArray(newProduct.custom_labels)) {
-        newProduct.custom_labels.forEach(lbl => this.saveCustomLabelToHistory(lbl));
+        try { newProduct.custom_labels.forEach(lbl => this.saveCustomLabelToHistory(lbl)); } catch (_) { }
       }
       if (newProduct.card_footer_text) {
-        this.saveFooterTextToHistory(newProduct.card_footer_text);
+        try { this.saveFooterTextToHistory(newProduct.card_footer_text); } catch (_) { }
       }
       if (newProduct.card_footer_2_text) {
-        this.saveFooterTextToHistory(newProduct.card_footer_2_text);
+        try { this.saveFooterTextToHistory(newProduct.card_footer_2_text); } catch (_) { }
       }
 
       return newProduct;
@@ -3465,18 +2798,31 @@ const DB = (() => {
 
       products[index] = updatedProduct;
 
-      setTable(STORAGE_KEYS.PRODUCTS, products);
-      setTable(STORAGE_KEYS.MATERIALS, [...materials, ...newMaterials]);
-      setTable(STORAGE_KEYS.FINISHINGS, [...finishings, ...newFinishings]);
+      const nextMaterials = [...materials, ...newMaterials];
+      const nextFinishings = [...finishings, ...newFinishings];
+      const rollbackSnap = snapshotStorageKeys([
+        STORAGE_KEYS.PRODUCTS,
+        STORAGE_KEYS.MATERIALS,
+        STORAGE_KEYS.FINISHINGS
+      ]);
+
+      try {
+        setTable(STORAGE_KEYS.PRODUCTS, products, { throwOnError: true });
+        setTable(STORAGE_KEYS.MATERIALS, nextMaterials, { throwOnError: true });
+        setTable(STORAGE_KEYS.FINISHINGS, nextFinishings, { throwOnError: true });
+      } catch (err) {
+        restoreStorageSnapshot(rollbackSnap);
+        throw err;
+      }
 
       if (Array.isArray(updatedProduct.custom_labels)) {
-        updatedProduct.custom_labels.forEach(lbl => this.saveCustomLabelToHistory(lbl));
+        try { updatedProduct.custom_labels.forEach(lbl => this.saveCustomLabelToHistory(lbl)); } catch (_) { }
       }
       if (updatedProduct.card_footer_text) {
-        this.saveFooterTextToHistory(updatedProduct.card_footer_text);
+        try { this.saveFooterTextToHistory(updatedProduct.card_footer_text); } catch (_) { }
       }
       if (updatedProduct.card_footer_2_text) {
-        this.saveFooterTextToHistory(updatedProduct.card_footer_2_text);
+        try { this.saveFooterTextToHistory(updatedProduct.card_footer_2_text); } catch (_) { }
       }
 
       return updatedProduct;
@@ -5075,9 +4421,31 @@ const DB = (() => {
       return true;
     },
 
-    getNextOrderCounter() {
+    getNextOrderCounter(channelOrSource = null, resetPolicy = null) {
       const orders = this.getOrders();
-      return orders.length + 1;
+      if (channelOrSource === null && resetPolicy === null) {
+        return orders.length + 1;
+      }
+
+      const policy = resetPolicy || this.getInvoiceSettings().counter_reset || 'monthly';
+      if (policy === 'never') {
+        return orders.length + 1;
+      }
+
+      const now = new Date();
+      const targetYear = now.getFullYear();
+      const targetMonth = now.getMonth();
+
+      const matched = orders.filter(o => {
+        if (!o || !o.created_at) return false;
+        const d = new Date(o.created_at);
+        if (isNaN(d.getTime())) return false;
+        if (policy === 'yearly') {
+          return d.getFullYear() === targetYear;
+        }
+        return d.getFullYear() === targetYear && d.getMonth() === targetMonth;
+      });
+      return matched.length + 1;
     },
 
     getDashboardMetrics() {
@@ -5438,7 +4806,202 @@ const DB = (() => {
       return Math.floor(totalSpent / 10000);
     },
 
-    // --- 13. GLOBAL CLIENT-SIDE IMAGE AUTO-COMPRESS HELPER ---
+    // --- 13. BACKUP, RESTORE & STORAGE USAGE ---
+    getStorageUsageInfo() {
+      let totalChars = 0;
+      let keyCount = 0;
+      try {
+        if (typeof localStorage !== 'undefined') {
+          if (typeof localStorage.length === 'number' && typeof localStorage.key === 'function') {
+            keyCount = localStorage.length;
+            for (let i = 0; i < localStorage.length; i++) {
+              const k = localStorage.key(i);
+              if (k !== null) {
+                const v = localStorage.getItem(k) || '';
+                totalChars += k.length + v.length;
+              }
+            }
+          } else {
+            Object.keys(localStorage).forEach(k => {
+              const v = localStorage.getItem(k);
+              if (typeof v === 'string') {
+                keyCount++;
+                totalChars += k.length + v.length;
+              }
+            });
+          }
+        }
+      } catch (_) { }
+
+      const usedBytes = totalChars * 2;
+      const quotaBytes = 5 * 1024 * 1024;
+      const usedKB = Math.round((usedBytes / 1024) * 10) / 10;
+      const usedMB = Math.round((usedBytes / (1024 * 1024)) * 100) / 100;
+      const percent = Math.min(100, Math.round((usedBytes / quotaBytes) * 100));
+
+      return {
+        usedBytes,
+        usedKB,
+        usedMB,
+        quotaMB: 5,
+        percent,
+        keyCount
+      };
+    },
+
+    exportBackupData() {
+      if (!currentTenant) resolveTenant();
+      const tid = currentTenant ? currentTenant.tenant_id : 'tenant-songer-001';
+      const slug = currentTenant ? currentTenant.store_slug : 'songer-creative-01';
+      const storeName = currentTenant ? currentTenant.store_name : 'Songer Creative';
+
+      const readArray = (key) => {
+        const val = getTable(key);
+        return Array.isArray(val) ? val : [];
+      };
+      const readObject = (key, fallbackFn) => {
+        const val = getTable(key);
+        if (val && typeof val === 'object' && !Array.isArray(val)) return val;
+        return typeof fallbackFn === 'function' ? fallbackFn() : null;
+      };
+
+      const data = {
+        products: readArray(STORAGE_KEYS.PRODUCTS),
+        materials: readArray(STORAGE_KEYS.MATERIALS),
+        finishings: readArray(STORAGE_KEYS.FINISHINGS),
+        categories: readArray(STORAGE_KEYS.CATEGORIES),
+        sub_categories: readArray(STORAGE_KEYS.SUB_CATEGORIES),
+        orders: readArray(STORAGE_KEYS.ORDERS),
+        customers: readArray(`pos_customers_${tid}`),
+        reviews: readArray(STORAGE_KEYS.REVIEWS),
+        settings: readObject(STORAGE_KEYS.SETTINGS, () => this.getSettings()),
+        pos_settings: readObject(STORAGE_KEYS.POS_SETTINGS, () => this.getPosSettings()),
+        invoice_settings: readObject(STORAGE_KEYS.INVOICE_SETTINGS, () => this.getInvoiceSettings()),
+        promos: readArray(STORAGE_KEYS.PROMOS),
+        vouchers: readArray(STORAGE_KEYS.VOUCHERS)
+      };
+
+      return {
+        meta: {
+          exported_at: new Date().toISOString(),
+          app_version: (typeof window !== 'undefined' && window.APP_VERSION) ? String(window.APP_VERSION) : '1.0.27',
+          tenant_id: tid,
+          store_slug: slug,
+          store_name: storeName
+        },
+        data
+      };
+    },
+
+    importBackupData(jsonObj) {
+      if (!currentTenant) resolveTenant();
+      const tid = currentTenant ? currentTenant.tenant_id : 'tenant-songer-001';
+
+      let parsed = jsonObj;
+      if (typeof parsed === 'string') {
+        try {
+          parsed = JSON.parse(parsed);
+        } catch (e) {
+          throw new Error('Berkas JSON tidak dapat dibaca (format JSON tidak valid).');
+        }
+      }
+
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('Format file backup tidak valid.');
+      }
+
+      const payload = (parsed.data && typeof parsed.data === 'object' && !Array.isArray(parsed.data))
+        ? parsed.data
+        : parsed;
+
+      const arrayTables = [
+        { field: 'products', key: STORAGE_KEYS.PRODUCTS },
+        { field: 'materials', key: STORAGE_KEYS.MATERIALS },
+        { field: 'finishings', key: STORAGE_KEYS.FINISHINGS },
+        { field: 'categories', key: STORAGE_KEYS.CATEGORIES },
+        { field: 'sub_categories', key: STORAGE_KEYS.SUB_CATEGORIES },
+        { field: 'orders', key: STORAGE_KEYS.ORDERS },
+        { field: 'customers', key: `pos_customers_${tid}` },
+        { field: 'reviews', key: STORAGE_KEYS.REVIEWS },
+        { field: 'promos', key: STORAGE_KEYS.PROMOS },
+        { field: 'vouchers', key: STORAGE_KEYS.VOUCHERS }
+      ];
+
+      const objectTables = [
+        { field: 'settings', key: STORAGE_KEYS.SETTINGS },
+        { field: 'pos_settings', key: STORAGE_KEYS.POS_SETTINGS },
+        { field: 'invoice_settings', key: STORAGE_KEYS.INVOICE_SETTINGS }
+      ];
+
+      const coreKeys = ['products', 'categories', 'orders', 'customers', 'settings', 'pos_settings', 'invoice_settings'];
+      const hasAnyCore = coreKeys.some(k => Object.prototype.hasOwnProperty.call(payload, k));
+      if (!hasAnyCore) {
+        throw new Error('Struktur backup JSON tidak dikenali atau tidak memiliki data toko.');
+      }
+
+      arrayTables.forEach(t => {
+        if (Object.prototype.hasOwnProperty.call(payload, t.field) && payload[t.field] !== undefined && payload[t.field] !== null) {
+          if (!Array.isArray(payload[t.field])) {
+            throw new Error(`Struktur tabel "${t.field}" pada file backup harus berupa array.`);
+          }
+        }
+      });
+
+      objectTables.forEach(t => {
+        if (Object.prototype.hasOwnProperty.call(payload, t.field) && payload[t.field] !== undefined && payload[t.field] !== null) {
+          if (typeof payload[t.field] !== 'object' || Array.isArray(payload[t.field])) {
+            throw new Error(`Struktur pengaturan "${t.field}" pada file backup tidak valid.`);
+          }
+        }
+      });
+
+      const keysToWrite = [];
+      arrayTables.forEach(t => {
+        if (Array.isArray(payload[t.field])) {
+          keysToWrite.push({ field: t.field, key: t.key, val: payload[t.field] });
+        }
+      });
+      objectTables.forEach(t => {
+        if (payload[t.field] && typeof payload[t.field] === 'object') {
+          let val = payload[t.field];
+          if (t.field === 'pos_settings') val = normalizePosSettings(val);
+          if (t.field === 'invoice_settings') val = normalizeInvoiceSettings(val);
+          keysToWrite.push({ field: t.field, key: t.key, val });
+        }
+      });
+
+      const rollbackSnap = snapshotStorageKeys(keysToWrite.map(item => item.key));
+      const restoredTables = [];
+
+      try {
+        keysToWrite.forEach(item => {
+          setTable(item.key, item.val, { throwOnError: true });
+          restoredTables.push(item.field);
+        });
+      } catch (err) {
+        restoreStorageSnapshot(rollbackSnap);
+        if (isQuotaExceededError(err) || err.name === 'QuotaExceededError') {
+          const qErr = new Error('Penyimpanan browser penuh. File backup terlalu besar untuk dipulihkan ke penyimpanan lokal.');
+          qErr.name = 'QuotaExceededError';
+          throw qErr;
+        }
+        throw err;
+      }
+
+      return {
+        success: true,
+        restored_tables: restoredTables,
+        counts: {
+          products: Array.isArray(payload.products) ? payload.products.length : 0,
+          orders: Array.isArray(payload.orders) ? payload.orders.length : 0,
+          categories: Array.isArray(payload.categories) ? payload.categories.length : 0,
+          customers: Array.isArray(payload.customers) ? payload.customers.length : 0
+        },
+        meta: parsed.meta || null
+      };
+    },
+
+    // --- 14. GLOBAL CLIENT-SIDE IMAGE AUTO-COMPRESS HELPER ---
     autoCompressImage(file, maxWidth = 1200, maxHeight = 1200, quality = 0.8) {
       return autoCompressImage(file, maxWidth, maxHeight, quality);
     }

@@ -48,6 +48,21 @@
     B: 'B'
   };
 
+  const DEFAULT_INVOICE_SETTINGS = {
+    mode: 'custom',
+    brand_initial: 'SC',
+    separator: '-',
+    counter_digits: 5,
+    counter_reset: 'monthly',
+    date_format: 'DDMMYY',
+    source_codes: {
+      WEB: 'WEB',
+      POS: 'POS',
+      OFFLINE: 'OFF'
+    },
+    template: '{BRAND}-{COUNTER}-{SOURCE}-{DATE}'
+  };
+
   /**
    * Mengambil kode periode bulan & tahun dalam format MMYY.
    * Contoh: Tanggal 7 Oktober 2026 -> '1026'
@@ -94,29 +109,160 @@
    * @param {number|string} counter
    * @returns {string}
    */
-  function formatCounter(counter) {
+  function formatCounter(counter, digits = 5) {
+    const parsedDigits = parseInt(digits, 10);
+    const safeDigits = (!isNaN(parsedDigits) && parsedDigits >= 3 && parsedDigits <= 6) ? parsedDigits : 5;
     const num = Math.max(1, parseInt(counter, 10) || 1);
-    return String(num).padStart(5, '0');
+    return String(num).padStart(safeDigits, '0');
+  }
+
+  function formatDateToken(date = new Date(), dateFormat = 'DDMMYY') {
+    const fmt = String(dateFormat || 'DDMMYY').trim().toUpperCase();
+    if (!fmt || fmt === 'NONE') return '';
+    const d = date instanceof Date ? date : new Date(date);
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const yyyy = String(d.getFullYear());
+    const yy = yyyy.slice(-2);
+
+    if (fmt === 'DDMMYY') return `${dd}${mm}${yy}`;
+    if (fmt === 'MMYY') return `${mm}${yy}`;
+    if (fmt === 'YYMMDD') return `${yy}${mm}${dd}`;
+    if (fmt === 'YYYYMM') return `${yyyy}${mm}`;
+    if (fmt === 'YYYY') return yyyy;
+    return `${dd}${mm}${yy}`;
+  }
+
+  function resolveCustomSourceCode({ source = '', channel = '', isOffline = false, settings = {} } = {}) {
+    const srcCodes = {
+      ...DEFAULT_INVOICE_SETTINGS.source_codes,
+      ...(settings && settings.source_codes && typeof settings.source_codes === 'object' ? settings.source_codes : {})
+    };
+    if (isOffline === true) {
+      return String(srcCodes.OFFLINE || 'OFF').trim();
+    }
+    const raw = String(source || channel || 'POS').trim().toUpperCase();
+    if (raw === 'OFF' || raw === 'OFFLINE') {
+      return String(srcCodes.OFFLINE || 'OFF').trim();
+    }
+    if (raw === 'A' || raw === 'A_WEB' || raw === 'WEB' || raw === 'WEB_WA' || raw.includes('WEB')) {
+      return String(srcCodes.WEB || 'WEB').trim();
+    }
+    return String(srcCodes.POS || 'POS').trim();
+  }
+
+  function escapeRegExpStr(str) {
+    return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  /**
+   * Membentuk nomor invoice menggunakan template dinamis & pengaturan custom toko.
+   */
+  function formatCustomInvoiceNumber({
+    source = 'POS',
+    channel = '',
+    counter = 1,
+    date = new Date(),
+    labelCode = '',
+    isOffline = false,
+    settings = {}
+  } = {}) {
+    const cfg = {
+      ...DEFAULT_INVOICE_SETTINGS,
+      ...(settings && typeof settings === 'object' ? settings : {}),
+      source_codes: {
+        ...DEFAULT_INVOICE_SETTINGS.source_codes,
+        ...(settings && settings.source_codes && typeof settings.source_codes === 'object' ? settings.source_codes : {})
+      }
+    };
+
+    const sep = cfg.separator !== undefined && cfg.separator !== null ? String(cfg.separator) : '-';
+    const d = date instanceof Date ? date : new Date(date);
+    const digits = Math.min(6, Math.max(3, parseInt(cfg.counter_digits, 10) || 5));
+    const counterStr = formatCounter(counter, digits);
+    const brandStr = cfg.brand_initial !== undefined && cfg.brand_initial !== null
+      ? String(cfg.brand_initial).trim().replace(/[^a-zA-Z0-9_-]/g, '')
+      : DEFAULT_INVOICE_SETTINGS.brand_initial;
+    const sourceStr = resolveCustomSourceCode({ source, channel, isOffline, settings: cfg });
+    const dateFmt = cfg.date_format !== undefined && cfg.date_format !== null ? String(cfg.date_format).trim().toUpperCase() : 'DDMMYY';
+    const dateStr = formatDateToken(d, dateFmt);
+    const labelStr = normalizeLabelCode(labelCode);
+
+    const rawTemplate = (typeof cfg.template === 'string' && cfg.template.trim() !== '')
+      ? cfg.template.trim()
+      : ['{BRAND}', '{COUNTER}', '{SOURCE}', '{DATE}'].join(sep);
+
+    const tokenValues = {
+      BRAND: brandStr,
+      SOURCE: sourceStr,
+      COUNTER: counterStr,
+      DATE: dateStr,
+      DDMMYY: formatDateToken(d, 'DDMMYY'),
+      MMYY: formatDateToken(d, 'MMYY'),
+      YYMMDD: formatDateToken(d, 'YYMMDD'),
+      YYYY: String(d.getFullYear()),
+      LABEL: labelStr
+    };
+
+    let result = rawTemplate.replace(/\{([A-Z0-9_]+)\}/gi, (full, key) => {
+      const upperKey = String(key || '').toUpperCase();
+      return Object.prototype.hasOwnProperty.call(tokenValues, upperKey) ? tokenValues[upperKey] : '';
+    });
+
+    // Bersihkan separator ganda & leading/trailing separator bila ada token kosong (mis. {LABEL} atau DATE=NONE)
+    if (sep) {
+      const escSep = escapeRegExpStr(sep);
+      result = result
+        .replace(new RegExp(`(${escSep}){2,}`, 'g'), sep)
+        .replace(new RegExp(`^${escSep}+|${escSep}+$`, 'g'), '');
+    }
+    return result.replace(/--+/g, '-').replace(/^-+|-+$/g, '');
+  }
+
+  /**
+   * Menghasilkan pratinjau nomor faktur berdasarkan object pengaturan.
+   */
+  function previewInvoiceNumber(settings = {}, sampleSource = 'POS', sampleDate = new Date()) {
+    const cfg = (settings && typeof settings === 'object') ? settings : DEFAULT_INVOICE_SETTINGS;
+    const isWeb = String(sampleSource || '').trim().toUpperCase().includes('WEB') || String(sampleSource || '').trim().toUpperCase() === 'A';
+    const isOffline = String(sampleSource || '').trim().toUpperCase().includes('OFF');
+    return formatInvoiceNumber({
+      channel: isWeb ? 'A_WEB' : 'B_POS',
+      source: sampleSource,
+      labelCode: isWeb ? 'CtK' : 'DnC',
+      counter: 1,
+      date: sampleDate,
+      isOffline,
+      settings: cfg
+    });
   }
 
   /**
    * Membentuk string nomor invoice final berdasarkan komponen.
-   * 
-   * @param {Object} params
-   * @param {string} params.channel - 'A' / 'A_WEB' (Web Storefront) atau 'B' / 'B_POS' (Kasir)
-   * @param {string} [params.labelCode] - Prefix label order ('DnC', 'CtK', dll). Kosongkan jika manual.
-   * @param {number|string} params.counter - Nomor urut integer (contoh: 1 -> 00001)
-   * @param {Date|string} [params.date] - Tanggal transaksi (default: waktu sekarang)
-   * @param {boolean} [params.isOffline] - Flag apakah ini invoice sementara saat kasir offline
-   * @returns {string} Nomor invoice terformat (misal: "B-DnC-00001-1026" atau "B-00001-1026")
+   * Otomatis memakai mode 'custom' jika `settings` diteruskan dengan `mode === 'custom'`,
+   * atau fallback rapi ke mode 'legacy' ([A/B]-[Prefix]-[00001]-[MMYY]).
    */
   function formatInvoiceNumber({
     channel = 'B_POS',
+    source = '',
     labelCode = '',
     counter = 1,
     date = new Date(),
-    isOffline = false
-  }) {
+    isOffline = false,
+    settings = null
+  } = {}) {
+    if (settings && typeof settings === 'object' && settings.mode === 'custom') {
+      return formatCustomInvoiceNumber({
+        source: source || (normalizeChannel(channel) === 'A' ? 'WEB' : (isOffline ? 'OFFLINE' : 'POS')),
+        channel,
+        counter,
+        date,
+        labelCode,
+        isOffline,
+        settings
+      });
+    }
+
     const channelChar = normalizeChannel(channel);
     const cleanLabel = normalizeLabelCode(labelCode);
     const period = getMonthYearPeriod(date);
@@ -371,10 +517,14 @@
   // ----------------------------------------------------------------------------
 
   return {
+    DEFAULT_INVOICE_SETTINGS,
     getMonthYearPeriod,
     normalizeChannel,
     normalizeLabelCode,
     formatCounter,
+    formatDateToken,
+    formatCustomInvoiceNumber,
+    previewInvoiceNumber,
     formatInvoiceNumber,
     parseInvoiceNumber,
     generateNextInvoiceNumber,
