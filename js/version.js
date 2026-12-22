@@ -1,2 +1,2 @@
-window.APP_VERSION = '1.0.30';
-window.APP_BUILD = '202612212136';
+window.APP_VERSION = '1.0.39';
+window.APP_BUILD = '202612221522';

@@ -30,6 +30,7 @@ const ProductForm = (() => {
     isDiscountSimulated: false,
     isDiscountSimulatedStep2: false
   };
+  let pendingDefaultCardPreset = null;
   let autoScrollVariationTableToRight = null;
   let setVariantDimensionsState = null;
   let triggerPendingVariantDimensionsAutoScroll = null;
@@ -3075,7 +3076,11 @@ const ProductForm = (() => {
     const defaultCatId = allCats.length > 0 ? allCats[0].id : null;
     const allSubs = defaultCatId ? DB.getSubCategories(defaultCatId) : [];
     const defaultSubId = allSubs.length > 0 ? allSubs[0].id : null;
-    const initialCardVariant = getSuggestedCardVariantForCategory(defaultCatId);
+    const savedDefaultVariant = (typeof DB !== 'undefined' && DB.getSettings)
+      ? String((DB.getSettings() || {}).default_card_variant || '').trim().toUpperCase()
+      : '';
+    const hasSavedDefaultVariant = ['A', 'B', 'C'].includes(savedDefaultVariant);
+    const initialCardVariant = hasSavedDefaultVariant ? savedDefaultVariant : getSuggestedCardVariantForCategory(defaultCatId);
 
     initialCardFooterText = '';
     isFooterTouched = true;
@@ -3096,6 +3101,11 @@ const ProductForm = (() => {
     isPreviewTestMode = false;
     previewStep1Tab = 'preview';
     hasEnteredCardDesignTab = false;
+    previewSimulationState = {
+      isDiscountSimulated: false,
+      isDiscountSimulatedStep2: false
+    };
+    pendingDefaultCardPreset = null;
     pendingAutoScrollVariantDimensions = false;
     cardDesignSnapshot = null;
     cardDesignSnapshotKey = null;
@@ -3159,9 +3169,9 @@ const ProductForm = (() => {
       category_id: '', // Default '' (kosong, seller wajib memilih sendiri!)
       sub_category_id: null,
       sub_category_determined: false,
-      card_variant: '', // Default '' (kosong, seller wajib memilih sendiri!)
-      card_variant_manual_override: false,
-      card_variant_override: false,
+      card_variant: hasSavedDefaultVariant ? savedDefaultVariant : '', // Default '' kecuali sudah ada default_card_variant tersimpan
+      card_variant_manual_override: hasSavedDefaultVariant,
+      card_variant_override: hasSavedDefaultVariant,
       card_config: null,
       use_default_card_design: true,
       variation_labels: {
@@ -3349,51 +3359,214 @@ const ProductForm = (() => {
   let initialEditSnapshot = null;
 
   function getNormalizedProductStateSnapshot() {
+    const normStr = (v) => (v === null || v === undefined) ? '' : String(v);
     return JSON.stringify({
       primaryState: {
-        name: primaryState.name || '',
-        brand: primaryState.brand || '',
-        product_origin: primaryState.product_origin || '',
-        category_id: primaryState.category_id || '',
-        sub_category_id: primaryState.sub_category_id || '',
+        name: normStr(primaryState.name),
+        pos_name: normStr(primaryState.pos_name),
+        brand: normStr(primaryState.brand),
+        product_origin: normStr(primaryState.product_origin),
+        condition: normStr(primaryState.condition),
+        category_id: normStr(primaryState.category_id),
+        sub_category_id: normStr(primaryState.sub_category_id),
         sub_category_determined: Boolean(primaryState.sub_category_determined),
         product_type: primaryState.product_type || 'physical',
+        non_physical_subtype: normStr(primaryState.non_physical_subtype),
         status: primaryState.status || 'published',
+        is_active: primaryState.is_active !== false,
         order_category: primaryState.order_category || 'Ctk',
         card_variant: primaryState.card_variant || 'A',
-        description: primaryState.description || '',
+        use_default_card_design: primaryState.use_default_card_design !== false,
+        card_config: (primaryState.card_config && typeof primaryState.card_config === 'object') ? primaryState.card_config : null,
+        card_footer_text: normStr(primaryState.card_footer_text),
+        footer_badge_icon: normStr(primaryState.footer_badge_icon),
+        footer_bg_color: normStr(primaryState.footer_bg_color),
+        footer_text_color: normStr(primaryState.footer_text_color),
+        card_footer_2_text: normStr(primaryState.card_footer_2_text),
+        footer_2_badge_icon: normStr(primaryState.footer_2_badge_icon),
+        footer_2_bg_color: normStr(primaryState.footer_2_bg_color),
+        footer_2_text_color: normStr(primaryState.footer_2_text_color),
+        description: sanitizeProductDescriptionHtml(primaryState.description || ''),
         images: Array.isArray(primaryState.images) ? [...primaryState.images] : [],
-        stock: primaryState.stock,
+        image_aspect_ratio: primaryState.image_aspect_ratio || '1:1',
+        price: (!primaryState.has_variants && Array.isArray(materialsState) && materialsState[0]) ? (materialsState[0].price ?? primaryState.price ?? null) : (primaryState.price ?? null),
+        cost_price: (!primaryState.has_variants && Array.isArray(materialsState) && materialsState[0]) ? (materialsState[0].cost_price ?? primaryState.cost_price ?? null) : (primaryState.cost_price ?? null),
+        stock: primaryState.stock ?? null,
         is_unlimited_stock: Boolean(primaryState.is_unlimited_stock),
-        min_order: primaryState.min_order,
-        max_order: primaryState.max_order,
-        max_order_type: primaryState.max_order_type,
+        min_order: primaryState.min_order ?? 1,
+        max_order: primaryState.max_order ?? null,
+        max_order_type: primaryState.max_order_type || 'unlimited',
+        max_order_qty: primaryState.max_order_qty ?? null,
+        max_order_period: primaryState.max_order_period || null,
+        is_unlimited_max_order: primaryState.is_unlimited_max_order !== false,
         has_variants: Boolean(primaryState.has_variants),
+        has_variation_2: Boolean(primaryState.has_variation_2),
+        has_variation_3: Boolean(primaryState.has_variation_3),
+        has_variation_4: Boolean(primaryState.has_variation_4),
+        has_extra_service: Boolean(primaryState.has_extra_service),
+        variation_labels: primaryState.variation_labels || {},
+        variation_scopes: primaryState.variation_scopes || {},
+        specific_options_map: primaryState.specific_options_map || {},
+        variation_dependencies: primaryState.variation_dependencies || null,
+        has_custom_dimension: Boolean(primaryState.has_custom_dimension),
+        custom_dimension_label: normStr(primaryState.custom_dimension_label),
+        dimension_main_component: normStr(primaryState.dimension_main_component),
+        dimension_unit: normStr(primaryState.dimension_unit),
+        dim_min_one_price: Boolean(primaryState.dim_min_one_price),
+        min_area_threshold: primaryState.min_area_threshold ?? null,
+        min_area_charge_value: primaryState.min_area_charge_value ?? null,
+        dim_min_one_cost: Boolean(primaryState.dim_min_one_cost),
+        custom_dimension_suggestions: Array.isArray(primaryState.custom_dimension_suggestions) ? [...primaryState.custom_dimension_suggestions] : [],
         has_wholesale: Boolean(primaryState.has_wholesale),
+        wholesale_mode: primaryState.wholesale_mode || 'normal',
         wholesale_tiers: Array.isArray(primaryState.wholesale_tiers) ? primaryState.wholesale_tiers : [],
+        wholesale_enabled_by_variant: primaryState.wholesale_enabled_by_variant || {},
+        wholesale_mode_by_variant: primaryState.wholesale_mode_by_variant || {},
+        wholesale_by_variant: primaryState.wholesale_by_variant || {},
+        has_order_multiple: Boolean(primaryState.has_order_multiple),
+        order_multiple_type: primaryState.order_multiple_type || 'all',
+        order_multiple_value: primaryState.has_order_multiple ? (primaryState.order_multiple_value ?? 1) : 1,
+        order_multiples_by_variant: primaryState.order_multiples_by_variant || {},
+        auto_monthly_promo: Boolean(primaryState.auto_monthly_promo),
+        include_in_monthly_promo: Boolean(primaryState.include_in_monthly_promo),
+        monthly_discount_type: primaryState.monthly_discount_type || 'percent',
+        monthly_discount_value: primaryState.monthly_discount_value ?? '',
+        has_daily_promo: Boolean(primaryState.has_daily_promo),
+        has_monthly_discount: Boolean(primaryState.has_monthly_discount),
+        discount_type: primaryState.discount_type || 'percent',
+        discount_value: primaryState.discount_value ?? '',
+        monthly_promo_label: normStr(primaryState.monthly_promo_label),
+        has_affiliate_commission: Boolean(primaryState.has_affiliate_commission),
+        affiliate_commission_mode: primaryState.affiliate_commission_mode || 'single',
+        affiliate_commission_unit: primaryState.has_affiliate_commission ? (primaryState.affiliate_commission_unit || 'percentage') : 'percentage',
+        affiliate_commission_value: primaryState.affiliate_commission_value ?? '',
+        affiliate_min_qty: primaryState.affiliate_min_qty ?? '',
+        affiliate_commission_tier_unit: primaryState.has_affiliate_commission ? (primaryState.affiliate_commission_tier_unit || 'percentage') : 'percentage',
+        affiliate_commission_tiers: Array.isArray(primaryState.affiliate_commission_tiers) ? primaryState.affiliate_commission_tiers : [],
+        affiliate_min_order_amount: Number(primaryState.affiliate_min_order_amount || 0),
         has_custom_labels: Boolean(primaryState.has_custom_labels),
-        sku: primaryState.sku || '',
-        barcode: primaryState.barcode || '',
+        show_badge: primaryState.show_badge !== false,
+        sku: normStr(primaryState.sku),
+        barcode: normStr(primaryState.barcode),
         custom_labels: Array.isArray(primaryState.custom_labels) ? primaryState.custom_labels : [],
         custom_specs: Array.isArray(primaryState.custom_specs) ? primaryState.custom_specs : [],
-        size_guide: primaryState.size_guide ? JSON.stringify(primaryState.size_guide) : null,
-        warranty_period: primaryState.warranty_period || '',
-        warranty_type: primaryState.warranty_type || '',
+        size_guide: (primaryState.size_guide && primaryState.size_guide.enabled) ? JSON.stringify(primaryState.size_guide) : null,
+        warranty_unit: normStr(primaryState.warranty_unit) || 'Tidak Ada Garansi',
+        warranty_duration: normStr(primaryState.warranty_duration),
+        warranty_period: normStr(primaryState.warranty_period) || 'Tidak Ada Garansi',
+        warranty_type: normStr(primaryState.warranty_type),
         is_preorder: Boolean(primaryState.is_preorder),
         preorder_days: primaryState.preorder_days || 7,
-        shipping_config: primaryState.shipping_config || {},
-        variation_dependencies: primaryState.variation_dependencies || null
+        has_shipping: Boolean(primaryState.has_shipping),
+        has_variant_dimensions: Boolean(primaryState.has_variant_dimensions),
+        variant_dimensions: primaryState.variant_dimensions || {},
+        shipping_config: primaryState.shipping_config || {}
       },
-      materialsState: Array.isArray(materialsState) ? materialsState.map(m => ({ id: m.id, name: m.name, price: m.price, cost_price: m.cost_price, stock: m.stock })) : [],
+      materialsState: (primaryState.has_variants && Array.isArray(materialsState)) ? materialsState.map(m => ({
+        id: m.id,
+        name: m.name || '',
+        description: m.description || '',
+        price: m.price ?? '',
+        cost_price: m.cost_price ?? '',
+        stock: m.stock ?? null,
+        is_unlimited_stock: Boolean(m.is_unlimited_stock),
+        min_order: m.min_order ?? 1,
+        max_order: m.max_order ?? null,
+        is_unlimited_max_order: m.is_unlimited_max_order !== false,
+        order_multiple: m.order_multiple ?? null,
+        step_multiplier: m.step_multiplier ?? 1,
+        is_wholesale_enabled: Boolean(m.is_wholesale_enabled),
+        wholesale_mode: m.wholesale_mode || null,
+        wholesale_tiers: Array.isArray(m.wholesale_tiers) ? m.wholesale_tiers : [],
+        image_url: m.image_url || m.image || '',
+        variation_scopes: m.variation_scopes || null,
+        weight: m.weight ?? '',
+        length: m.length ?? '',
+        width: m.width ?? '',
+        height: m.height ?? ''
+      })) : [],
       finishingsState: finishingsState || {}
     });
   }
 
-  function hasEditProductChanged() {
+  function hasEditChanges() {
+    if (formMode !== 'edit') return false;
     syncStateFromDOM();
     if (!initialEditSnapshot) return false;
     const currentSnapshot = getNormalizedProductStateSnapshot();
     return currentSnapshot !== initialEditSnapshot;
+  }
+
+  function hasEditProductChanged() {
+    return hasEditChanges();
+  }
+
+  function updateEditActionButtonsState() {
+    const draftBtnSet = new Set(Array.from(document.querySelectorAll('#btn-save-draft, .btn-save-draft, [data-action="save-draft"]')));
+    const primaryDraftBtn = document.getElementById('btn-save-draft');
+    if (primaryDraftBtn) draftBtnSet.add(primaryDraftBtn);
+    const btnSubmit = document.getElementById('btn-submit-product');
+    const submitText = document.getElementById('btn-submit-text');
+    const btnStep1Cancel = document.getElementById('btn-step-1-cancel');
+
+    if (formMode === 'edit') {
+      draftBtnSet.forEach(btn => {
+        btn.classList.add('hidden');
+        btn.classList.remove('flex', 'inline-flex');
+        if (btn.style && typeof btn.style.setProperty === 'function') {
+          btn.style.setProperty('display', 'none', 'important');
+          btn.style.setProperty('visibility', 'hidden', 'important');
+        } else if (btn.style) {
+          btn.style.display = 'none';
+        }
+        if (typeof btn.setAttribute === 'function') {
+          btn.setAttribute('aria-hidden', 'true');
+        }
+      });
+      if (btnStep1Cancel) {
+        btnStep1Cancel.disabled = false;
+        const cSpan = btnStep1Cancel.querySelector('span');
+        if (cSpan) cSpan.textContent = 'Batal';
+      }
+      const isDirty = hasEditChanges();
+      if (submitText) {
+        submitText.textContent = 'Simpan Perubahan';
+      }
+      if (btnSubmit) {
+        btnSubmit.disabled = !isDirty;
+        if (!isDirty) {
+          btnSubmit.classList.add('opacity-50', 'cursor-not-allowed');
+          btnSubmit.classList.remove('cursor-pointer');
+        } else {
+          btnSubmit.classList.remove('opacity-50', 'cursor-not-allowed');
+          btnSubmit.classList.add('cursor-pointer');
+        }
+      }
+    } else {
+      draftBtnSet.forEach(btn => {
+        btn.classList.remove('hidden');
+        if (!btn.classList.contains('flex') && !btn.classList.contains('inline-flex')) {
+          btn.classList.add('flex');
+        }
+        if (btn.style && typeof btn.style.removeProperty === 'function') {
+          btn.style.removeProperty('display');
+          btn.style.removeProperty('visibility');
+        } else if (btn.style) {
+          btn.style.display = '';
+        }
+        if (typeof btn.removeAttribute === 'function') {
+          btn.removeAttribute('aria-hidden');
+        }
+      });
+      if (submitText) {
+        submitText.textContent = 'Simpan Produk';
+      }
+      if (btnSubmit) {
+        btnSubmit.disabled = false;
+        btnSubmit.classList.remove('opacity-50', 'cursor-not-allowed');
+        btnSubmit.classList.add('cursor-pointer');
+      }
+    }
   }
 
   function hasAnyNewProductData() {
@@ -3480,19 +3653,21 @@ const ProductForm = (() => {
 
     const titleEl = document.getElementById('cancel-modal-title');
     const descEl = document.getElementById('cancel-modal-desc');
+    const btnNo = document.getElementById('btn-cancel-modal-no');
+    const btnYes = document.getElementById('btn-cancel-modal-yes');
 
     if (mode === 'edit') {
-      if (titleEl) titleEl.textContent = 'Batalkan Perubahan Produk?';
-      if (descEl) descEl.textContent = 'Perubahan pada produk ini tidak akan disimpan.';
+      const activeName = (document.getElementById('step2-input-name')?.value || document.getElementById('input-prod-name')?.value || primaryState.name || '').trim() || 'produk ini';
+      if (titleEl) titleEl.textContent = 'Batalkan Perubahan?';
+      if (descEl) descEl.textContent = `Apakah Anda yakin ingin membatalkan perubahan pada produk: ${activeName}?`;
+      if (btnNo) btnNo.textContent = 'Kembali';
     } else {
       if (titleEl) titleEl.textContent = 'Batalkan Pembuatan Produk Baru?';
       if (descEl) descEl.textContent = 'Apakah Anda yakin ingin membatalkan pembuatan produk baru? Seluruh data produk yang telah Anda isi akan dihapus dan tidak disimpan.';
+      if (btnNo) btnNo.textContent = 'Tidak';
     }
 
     modal.classList.remove('hidden');
-
-    const btnNo = document.getElementById('btn-cancel-modal-no');
-    const btnYes = document.getElementById('btn-cancel-modal-yes');
 
     if (btnNo) {
       btnNo.onclick = () => {
@@ -3510,6 +3685,63 @@ const ProductForm = (() => {
         }
         clearEditSnapshotAndReset();
         navigateToFormReturnMenu(targetMenu);
+      };
+    }
+  }
+
+  function showSaveEditConfirmationModal() {
+    if (typeof closeAllCardPresetDropdowns === 'function') closeAllCardPresetDropdowns(false);
+    let modal = document.getElementById('modal-save-edit-confirm');
+    if (!modal) {
+      const div = document.createElement('div');
+      div.id = 'modal-save-edit-confirm';
+      div.className = 'fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs transition-opacity duration-200';
+      div.innerHTML = `
+        <div class="bg-white rounded-lg shadow-xl border border-slate-200 max-w-md w-full p-6 space-y-4">
+          <div class="flex items-start gap-3">
+            <div class="w-10 h-10 rounded-full flex items-center justify-center shrink-0" style="background-color: var(--color-primary-subtle); color: var(--color-primary);">
+              <i class="bi bi-check2-circle text-lg"></i>
+            </div>
+            <div class="space-y-1">
+              <h3 id="save-edit-modal-title" class="text-base font-bold text-slate-800">Simpan Perubahan?</h3>
+              <p id="save-edit-modal-desc" class="text-xs text-slate-600 leading-relaxed"></p>
+            </div>
+          </div>
+          <div class="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
+            <button type="button" id="btn-save-edit-modal-no" class="px-4 py-2 border border-slate-300 rounded-md text-xs font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer">
+              Tidak
+            </button>
+            <button type="button" id="btn-save-edit-modal-yes" class="px-4 py-2 rounded-md text-xs font-bold text-white transition cursor-pointer" style="background-color: var(--color-primary);">
+              Ya, Simpan
+            </button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(div);
+      modal = div;
+    }
+
+    const activeName = (document.getElementById('step2-input-name')?.value || document.getElementById('input-prod-name')?.value || primaryState.name || '').trim() || 'produk ini';
+    const titleEl = document.getElementById('save-edit-modal-title');
+    const descEl = document.getElementById('save-edit-modal-desc');
+    if (titleEl) titleEl.textContent = 'Simpan Perubahan?';
+    if (descEl) descEl.textContent = `Apakah Anda yakin ingin menyimpan perubahan pada produk: ${activeName}?`;
+
+    modal.classList.remove('hidden');
+
+    const btnNo = document.getElementById('btn-save-edit-modal-no');
+    const btnYes = document.getElementById('btn-save-edit-modal-yes');
+
+    if (btnNo) {
+      btnNo.onclick = () => {
+        modal.classList.add('hidden');
+      };
+    }
+
+    if (btnYes) {
+      btnYes.onclick = () => {
+        modal.classList.add('hidden');
+        handleFormSubmit(false, true);
       };
     }
   }
@@ -3563,6 +3795,11 @@ const ProductForm = (() => {
     isPreviewTestMode = false;
     previewStep1Tab = 'preview';
     hasEnteredCardDesignTab = true;
+    previewSimulationState = {
+      isDiscountSimulated: false,
+      isDiscountSimulatedStep2: false
+    };
+    pendingDefaultCardPreset = null;
     pendingAutoScrollVariantDimensions = false;
     cardDesignSnapshot = null;
     cardDesignSnapshotKey = null;
@@ -3975,10 +4212,12 @@ const ProductForm = (() => {
     }
 
     renderForm();
+    syncStateFromDOM();
     initialEditSnapshot = getNormalizedProductStateSnapshot();
     if (typeof ProductForm !== 'undefined') {
       ProductForm.initialEditSnapshot = initialEditSnapshot;
     }
+    updateEditActionButtonsState();
     return true;
   }
 
@@ -5743,12 +5982,12 @@ const ProductForm = (() => {
     if (typeof bindCleanDatalistPopovers === 'function') {
       bindCleanDatalistPopovers(document);
     }
-    const isDef = primaryState.use_default_card_design !== false;
-    loadCardConfigInputs(primaryState.card_variant || 'A', isDef);
+    loadCardConfigInputs(primaryState.card_variant || 'A', false);
     syncEyeToggleIcons();
     syncCardAccordionDOM();
     updateProductCardLivePreview();
     initFooterScrollShadowObserver();
+    updateEditActionButtonsState();
   }
 
   function formatIDR(num) {
@@ -7416,8 +7655,11 @@ const ProductForm = (() => {
       const saveDefToggle = document.getElementById('cfg-save-as-default-toggle');
       const saveDefToggleMob = document.getElementById('cfg-save-as-default-toggle-mob');
       const isSaveDefault = Boolean(saveDefToggle?.checked || saveDefToggleMob?.checked);
-      if (isSaveDefault && typeof DB !== 'undefined' && DB.saveCardModelPreset) {
-        DB.saveCardModelPreset(primaryState.card_variant, primaryState.card_config);
+      if (isSaveDefault) {
+        pendingDefaultCardPreset = {
+          variant: primaryState.card_variant,
+          config: JSON.parse(JSON.stringify(primaryState.card_config || {}))
+        };
       }
       if (saveDefToggle) saveDefToggle.checked = false;
       if (saveDefToggleMob) saveDefToggleMob.checked = false;
@@ -7447,6 +7689,9 @@ const ProductForm = (() => {
         App.showToast(`Desain kartu ${mLabel} berhasil disimpan!`, 'success');
       }
       updateProductCardLivePreview();
+      if (formMode === 'edit') {
+        updateEditActionButtonsState();
+      }
     } catch (e) {
       console.warn('Gagal menyimpan desain kartu:', e);
       if (typeof App !== 'undefined' && App.showToast) {
@@ -7507,8 +7752,7 @@ const ProductForm = (() => {
       primaryState.ticket_has_bg = (primaryState.card_variant === 'A') ? Boolean(cardDesignSnapshot.ticket_has_bg) : false;
 
       // 2. Pulihkan input editor
-      const isDef = primaryState.use_default_card_design !== false;
-      loadCardConfigInputs(primaryState.card_variant || 'A', isDef);
+      loadCardConfigInputs(primaryState.card_variant || 'A', false);
       previewStep1Tab = 'design';
 
       // Pulihkan input footer 1 & 2 di DOM
@@ -9058,10 +9302,6 @@ const ProductForm = (() => {
     if (currentStep === 2) {
       return Boolean(previewSimulationState && previewSimulationState.isDiscountSimulatedStep2);
     }
-    const cb = document.getElementById('cfg-simulate-countdown-preview') || document.getElementById('cfg-simulate-countdown-preview-mob');
-    if (cb && typeof cb.checked === 'boolean' && cb.checked !== previewSimulationState.isDiscountSimulated) {
-      previewSimulationState.isDiscountSimulated = cb.checked;
-    }
     return Boolean(previewSimulationState && previewSimulationState.isDiscountSimulated);
   }
 
@@ -9118,6 +9358,11 @@ const ProductForm = (() => {
   function syncSimulateDiscountUI() {
     const isActive = isSimulateDiscountActive();
     const tooltipText = isActive ? 'Sembunyikan simulasi diskon' : 'Tampilkan simulasi diskon';
+
+    ['cfg-simulate-countdown-preview', 'cfg-simulate-countdown-preview-mob'].forEach(cbId => {
+      const cb = document.getElementById(cbId);
+      if (cb) cb.checked = isActive;
+    });
 
     ['btn-simulate-discount-preview', 'btn-simulate-discount-preview-mob'].forEach(btnId => {
       const btn = document.getElementById(btnId);
@@ -11965,10 +12210,10 @@ const ProductForm = (() => {
     const baseMin = rawMinUnit;
     const baseMax = rawMaxUnit;
 
-    // Task 2.10A Tahap 2: Diskon Step 2 murni dari promo aktual & harga valid
+    // Task 2.10A Tahap 2: Diskon Step 2 hanya aktif saat Simulasi Diskon ON, harga valid, dan promo aktual valid
     const isPriceValid = isActualProductPriceValid();
     const promoInfo = getActivePromoValidationInfo();
-    const step2HasDiscount = Boolean(isPriceValid && promoInfo.isValid);
+    const step2HasDiscount = Boolean(isSimulateDiscountActive() && isPriceValid && promoInfo.isValid);
     const effHasDiscount = step2HasDiscount;
 
     let effMinPrice = baseMin;
@@ -13039,10 +13284,10 @@ const ProductForm = (() => {
     const comboUnitBase = v1Price + v2Price + v3Price + v4Price;
     const displayBasePrice = primaryState.has_variants ? comboUnitBase : ((primaryState.price !== undefined && primaryState.price !== null && primaryState.price !== '' && !isNaN(parseFloat(primaryState.price))) ? parseFloat(primaryState.price) : comboUnitBase);
 
-    // Task 2.10A Tahap 2: Diskon live drawer murni dari promo aktual & harga valid
+    // Task 2.10A Tahap 2: Diskon live drawer hanya aktif saat Simulasi Diskon ON, harga valid, dan promo aktual valid
     const isPriceValid = isActualProductPriceValid();
     const promoInfo = getActivePromoValidationInfo();
-    const step2HasDiscount = Boolean(isPriceValid && promoInfo.isValid);
+    const step2HasDiscount = Boolean(isSimulateDiscountActive() && isPriceValid && promoInfo.isValid);
     const effHasDiscount = step2HasDiscount;
 
     const p1List = validMaterials.map(m => parseFloat(m.price) || 0);
@@ -14741,25 +14986,27 @@ const ProductForm = (() => {
       }
     }
 
-    const effHasDiscount = Boolean(hasDiscount || simulateCountdown);
+    const effHasDiscount = Boolean(simulateCountdown);
     const effDiscPercent = (hasDiscount && discPercent > 0) ? discPercent : 50;
-    const isCountdownActive = Boolean(simulateCountdown || (enableCountdown && hasDiscount && !primaryState.is_promo_monthly_only && isDeadlineValid));
+    const isCountdownActive = Boolean(simulateCountdown && enableCountdown);
 
     // Hitung harga normal, harga coret & harga final di live preview
-    // Aturan R6: Jangan membuat harga pembanding contoh hanya karena toggle aktif.
+    // Saat Simulasi Diskon OFF, elemen diskon disembunyikan total tanpa mengubah nilai diskon produk
     let origStrikePrice = 0;
     let effFinalPrice = basePrice;
-    if (hasDiscount && discountedPrice < basePrice) {
-      origStrikePrice = basePrice;
-      effFinalPrice = discountedPrice;
-    } else if (simulateCountdown) {
-      // Mode simulasi diskon 50%
-      if (basePrice > 0) {
-        origStrikePrice = basePrice * 2;
-        effFinalPrice = basePrice;
+    if (effHasDiscount) {
+      if (hasDiscount && discountedPrice < basePrice) {
+        origStrikePrice = basePrice;
+        effFinalPrice = discountedPrice;
       } else {
-        origStrikePrice = 150000;
-        effFinalPrice = 75000;
+        // Mode simulasi diskon 50%
+        if (basePrice > 0) {
+          origStrikePrice = basePrice * 2;
+          effFinalPrice = basePrice;
+        } else {
+          origStrikePrice = 150000;
+          effFinalPrice = 75000;
+        }
       }
     } else {
       origStrikePrice = 0;
@@ -14802,7 +15049,7 @@ const ProductForm = (() => {
       if (hasPhoto && img) {
         return `
           <div class="relative w-full ${aspectRatioClass} bg-slate-100 overflow-hidden cursor-pointer shrink-0" style="border-top-left-radius: inherit; border-top-right-radius: inherit;">
-            <img src="${img}" class="w-full h-full object-cover group-hover:scale-105 transition duration-300" style="border-top-left-radius: inherit; border-top-right-radius: inherit;" alt="${escapeHtml(name)}" onerror="this.onerror=null; this.parentElement.innerHTML='<div class=\\'w-full h-full flex flex-col items-center justify-center bg-slate-100 text-slate-400\\'><i class=\\'bi bi-box-seam text-4xl mb-1 text-slate-300\\'></i><span class=\\'text-[10px] font-semibold text-slate-400\\'>Foto Produk</span></div>';" />
+            <img src="${img}" class="w-full h-full object-cover" style="border-top-left-radius: inherit; border-top-right-radius: inherit;" alt="${escapeHtml(name)}" onerror="this.onerror=null; this.parentElement.innerHTML='<div class=\\'w-full h-full flex flex-col items-center justify-center bg-slate-100 text-slate-400\\'><i class=\\'bi bi-box-seam text-4xl mb-1 text-slate-300\\'></i><span class=\\'text-[10px] font-semibold text-slate-400\\'>Foto Produk</span></div>';" />
             ${(cfg.show_discount_badge && effHasDiscount) ? `
               <div class="absolute ${discBadgePosClass} text-[10px] font-black px-2 py-0.5 shadow-md uppercase tracking-wider flex items-center justify-center z-10 leading-none" style="${discBadgeStyle}">
                 <span>- % ${effDiscPercent}</span>
@@ -15273,10 +15520,10 @@ const ProductForm = (() => {
       const baseMin = rawMinUnit;
       const baseMax = rawMaxUnit;
 
-      // Task 2.10A Tahap 2: Validasi independen harga aktual & promo untuk Step 2
+      // Task 2.10A Tahap 2: Validasi independen harga aktual, promo, & toggle Simulasi Diskon untuk Step 2
       const isPriceValid = isActualProductPriceValid();
       const step2PromoInfo = getActivePromoValidationInfo();
-      const step2HasDiscount = Boolean(isPriceValid && step2PromoInfo.isValid);
+      const step2HasDiscount = Boolean(isSimulateDiscountActive() && isPriceValid && step2PromoInfo.isValid);
 
       let effMinPrice = baseMin;
       let effMaxPrice = baseMax;
@@ -21720,16 +21967,16 @@ const ProductForm = (() => {
 
           <div class="flex flex-col sm:flex-row items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
             <!-- Tombol Simpan Draf -->
-            <button type="button" id="btn-save-draft" class="w-full sm:w-auto justify-center px-5 py-2.5 rounded-md border-0 bg-white hover:bg-slate-50 text-xs font-bold shadow-none transition flex items-center gap-2 cursor-pointer" style="color: var(--color-primary);">
+            <button type="button" id="btn-save-draft" class="${formMode === 'edit' ? 'hidden' : 'flex'} w-full sm:w-auto justify-center px-5 py-2.5 rounded-md border-0 bg-white hover:bg-slate-50 text-xs font-bold shadow-none transition items-center gap-2 cursor-pointer" style="color: var(--color-primary);${formMode === 'edit' ? ' display: none !important; visibility: hidden !important;' : ''}" ${formMode === 'edit' ? 'aria-hidden="true"' : ''}>
               <i class="bi bi-file-earmark-text"></i>
               <span>Simpan Draf</span>
             </button>
 
             <!-- Tombol Simpan Produk -->
-            <button type="button" id="btn-submit-product" class="w-full sm:w-auto justify-center btn-primary-brand px-6 py-2.5 rounded-md text-xs font-bold text-white shadow-none flex items-center gap-2 transition cursor-pointer">
+            <button type="button" id="btn-submit-product" ${formMode === 'edit' ? 'disabled="disabled"' : ''} class="w-full sm:w-auto justify-center btn-primary-brand px-6 py-2.5 rounded-md text-xs font-bold text-white shadow-none flex items-center gap-2 transition ${formMode === 'edit' ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}">
               <span id="btn-submit-spinner" class="hidden w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
               <i id="btn-submit-icon" class="bi bi-floppy"></i>
-              <span id="btn-submit-text">Simpan Produk</span>
+              <span id="btn-submit-text">${formMode === 'edit' ? 'Simpan Perubahan' : 'Simpan Produk'}</span>
             </button>
           </div>
         </div> <!-- Close step2-footer-actions -->
@@ -30119,6 +30366,7 @@ PANDUAN & KETENTUAN PEMESANAN:
     if (window.lucide) window.lucide.createIcons();
     syncSimulateDiscountUI();
     updateProductCardLivePreview();
+    updateEditActionButtonsState();
     updateFooterScrollShadow();
   }
 
@@ -31490,6 +31738,7 @@ PANDUAN & KETENTUAN PEMESANAN:
 
       const btnSubmit = document.getElementById('btn-submit-product');
       if (btnSubmit) btnSubmit.onclick = () => handleFormSubmit(false);
+      updateEditActionButtonsState();
 
       // Tombol Pratinjau di bar Sub-Navbar Step 2
       const btnSubnavPreview = document.getElementById('btn-subnav-toggle-preview');
@@ -36526,6 +36775,22 @@ PANDUAN & KETENTUAN PEMESANAN:
       });
     }
 
+    const formWrapForEditDirty = document.getElementById('product-form-wrapper');
+    if (formWrapForEditDirty) {
+      const scheduleEditBtnSync = () => {
+        if (formMode === 'edit') updateEditActionButtonsState();
+      };
+      formWrapForEditDirty.addEventListener('input', scheduleEditBtnSync);
+      formWrapForEditDirty.addEventListener('change', scheduleEditBtnSync);
+      formWrapForEditDirty.addEventListener('click', (ev) => {
+        if (formMode !== 'edit') return;
+        const btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
+        if (!btn) return;
+        if (btn.id === 'btn-submit-product' || btn.id === 'btn-step-1-cancel' || btn.id === 'btn-step-2-prev' || btn.id === 'btn-step-1-next') return;
+        setTimeout(scheduleEditBtnSync, 0);
+      });
+    }
+
     const btnStep1Next = document.getElementById('btn-step-1-next');
     if (btnStep1Next) {
       btnStep1Next.addEventListener('click', () => goToStep(2));
@@ -38849,7 +39114,7 @@ PANDUAN & KETENTUAN PEMESANAN:
     // Submit Button (Paling Akhir Step 2)
     const btnSubmit = document.getElementById('btn-submit-product');
     if (btnSubmit) {
-      btnSubmit.addEventListener('click', handleFormSubmit);
+      btnSubmit.addEventListener('click', () => handleFormSubmit(false));
     }
   }
 
@@ -39899,8 +40164,11 @@ PANDUAN & KETENTUAN PEMESANAN:
       }
     }
 
-    const courierBoxes = document.querySelectorAll('input[name="courier_checkbox"]:checked, .check-courier-service:checked');
-    primaryState.shipping_config.couriers = Array.from(courierBoxes).map(cb => cb.value);
+    const allCourierBoxes = document.querySelectorAll('input[name="courier_checkbox"], .check-courier-service');
+    if (allCourierBoxes.length > 0) {
+      const courierBoxes = document.querySelectorAll('input[name="courier_checkbox"]:checked, .check-courier-service:checked');
+      primaryState.shipping_config.couriers = Array.from(courierBoxes).map(cb => cb.value);
+    }
 
     const pkgWeightInp = document.getElementById('input-package-weight') || document.getElementById('input-pkg-weight');
     if (pkgWeightInp) {
@@ -41094,7 +41362,7 @@ PANDUAN & KETENTUAN PEMESANAN:
     return errors;
   }
 
-  function handleFormSubmit(isDraft = false) {
+  function handleFormSubmit(isDraft = false, skipConfirm = false) {
     const errorBanner = document.getElementById('form-error-banner');
     const errorList = document.getElementById('form-error-list');
     const btnSubmit = document.getElementById('btn-submit-product');
@@ -41104,6 +41372,13 @@ PANDUAN & KETENTUAN PEMESANAN:
     const submitText = document.getElementById('btn-submit-text');
 
     const draftMode = (isDraft === true);
+    if (formMode === 'edit' && !draftMode) {
+      if (!hasEditChanges()) {
+        updateEditActionButtonsState();
+        return;
+      }
+    }
+
     primaryState.status = draftMode ? 'draft' : 'published';
 
     const errors = validateForm(draftMode);
@@ -41132,6 +41407,12 @@ PANDUAN & KETENTUAN PEMESANAN:
       }
 
       if (window.lucide) window.lucide.createIcons();
+      return;
+    }
+
+    if (formMode === 'edit' && !draftMode && skipConfirm !== true) {
+      if (errorBanner) errorBanner.classList.add('hidden');
+      showSaveEditConfirmationModal();
       return;
     }
 
@@ -41274,10 +41555,18 @@ PANDUAN & KETENTUAN PEMESANAN:
       try {
         if (formMode === 'create') {
           DB.createProduct(primaryState, validMaterials, allFinishings);
+          if (!draftMode && pendingDefaultCardPreset && typeof DB !== 'undefined' && DB.saveCardModelPreset) {
+            DB.saveCardModelPreset(pendingDefaultCardPreset.variant, pendingDefaultCardPreset.config);
+            pendingDefaultCardPreset = null;
+          }
           clearDraftStorage();
           App.showToast(isDraft ? 'Draf produk berhasil disimpan!' : 'Produk baru berhasil disimpan ke katalog!', 'success');
         } else {
           DB.updateProduct(currentEditingId, primaryState, validMaterials, allFinishings);
+          if (!draftMode && pendingDefaultCardPreset && typeof DB !== 'undefined' && DB.saveCardModelPreset) {
+            DB.saveCardModelPreset(pendingDefaultCardPreset.variant, pendingDefaultCardPreset.config);
+            pendingDefaultCardPreset = null;
+          }
           App.showToast(isDraft ? 'Perubahan draf berhasil disimpan!' : 'Perubahan produk berhasil diperbarui!', 'success');
         }
         if (typeof App !== 'undefined' && typeof App.navigate === 'function') {
@@ -41295,9 +41584,12 @@ PANDUAN & KETENTUAN PEMESANAN:
           btnSubmit.disabled = false;
           if (spinner) spinner.classList.add('hidden');
           if (icon) icon.classList.remove('hidden');
-          if (submitText) submitText.textContent = formMode === 'edit' ? 'Perbarui Produk' : 'Simpan Produk';
+          if (submitText) submitText.textContent = formMode === 'edit' ? 'Simpan Perubahan' : 'Simpan Produk';
         }
         if (btnDraft) btnDraft.disabled = false;
+        if (formMode === 'edit') {
+          updateEditActionButtonsState();
+        }
       }
     }, 400);
   }
@@ -42027,7 +42319,9 @@ PANDUAN & KETENTUAN PEMESANAN:
     loadProductForEdit,
     lastActiveMenuBeforeForm: 'products',
     initialEditSnapshot: null,
+    hasEditChanges,
     hasEditProductChanged,
+    updateEditActionButtonsState,
     hasAnyNewProductData,
     handleFormCancel,
     resetDraft() {

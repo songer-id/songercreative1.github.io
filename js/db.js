@@ -43,6 +43,58 @@ const DB = (() => {
   ];
 
   let currentTenant = null;
+  let autoBackupFileHandle = null;
+  let autoBackupFileName = '';
+  let autoBackupLastSyncedAt = null;
+  let autoBackupDebounceTimer = null;
+  let autoBackupWriteQueue = Promise.resolve();
+  let autoBackupPendingResolvers = [];
+
+  function isAutoBackupSupported() {
+    if (typeof window === 'undefined') return false;
+    const protocol = (window.location && window.location.protocol) ? String(window.location.protocol).toLowerCase() : '';
+    if (protocol === 'file:') return false;
+    return typeof window.showSaveFilePicker === 'function';
+  }
+
+  function dispatchAutoBackupEvent(statusObj) {
+    try {
+      if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('songer:autobackup-synced', { detail: statusObj }));
+      }
+    } catch (_) { }
+  }
+
+  function writeAutoBackupSnapshot(options = {}) {
+    const throwOnError = Boolean(options && options.throwOnError);
+    if (!autoBackupFileHandle) {
+      return Promise.resolve(null);
+    }
+    const targetHandle = autoBackupFileHandle;
+    const runWrite = async () => {
+      if (!targetHandle || autoBackupFileHandle !== targetHandle) return null;
+      try {
+        const snapshot = DB.exportBackupData();
+        const jsonText = JSON.stringify(snapshot, null, 2);
+        const writable = await targetHandle.createWritable();
+        await writable.write(jsonText);
+        await writable.close();
+        autoBackupLastSyncedAt = new Date().toISOString();
+        const status = DB.getAutoBackupStatus();
+        dispatchAutoBackupEvent(status);
+        return status;
+      } catch (err) {
+        console.warn('[DB] Auto-backup write failed:', err);
+        if (throwOnError) {
+          throw err;
+        }
+        return null;
+      }
+    };
+    const nextPromise = autoBackupWriteQueue.then(runWrite, runWrite);
+    autoBackupWriteQueue = nextPromise.catch(() => null);
+    return nextPromise;
+  }
 
   function getTenantsRegistry() {
     try {
@@ -407,6 +459,7 @@ const DB = (() => {
       filter_promo_icon: 'ticket-percent'
     },
     card_product_version: 'v1', // 'v1' | 'v2' | 'v3' (Pilihan Model Kartu Produk Etalase)
+    default_card_variant: '', // Default model kartu produk ('A' | 'B' | 'C' | '') saat Tambah Produk Baru
     card_display_settings: {
       card_bg_color: '#ffffff',
       card_price_color: '#047857',
@@ -1457,7 +1510,9 @@ const DB = (() => {
       return normalizeSettingsCardVariants(s);
     },
     saveSettings(newSettings) {
-      return this.updateSettings(newSettings);
+      const updated = this.updateSettings(newSettings);
+      this.syncAutoBackupFile();
+      return updated;
     },
     saveCardModelPreset(variantCode, config) {
       if (!variantCode || !config) return;
@@ -1487,7 +1542,9 @@ const DB = (() => {
         ...cleanConfig
       };
       sets.card_variants_custom[key] = true;
+      sets.default_card_variant = String(variantCode).trim().toUpperCase();
       this.saveSettings(sets);
+      this.syncAutoBackupFile();
       return sets.card_variants_config[key];
     },
     updateSettings(newSettings) {
@@ -2004,6 +2061,7 @@ const DB = (() => {
           pos_settings: normalized
         });
       }
+      this.syncAutoBackupFile();
       return normalizePosSettings(normalized);
     },
 
@@ -2156,15 +2214,22 @@ const DB = (() => {
             rating_avg: typeof prod.rating_avg === 'number' ? prod.rating_avg : 4.9,
             review_count: typeof prod.review_count === 'number' ? prod.review_count : 20,
             is_active: prod.is_active !== false,
+            has_shipping: prod.has_shipping !== undefined ? Boolean(prod.has_shipping) : (normalizedProductType !== 'non_physical'),
             images: images,
             image_url: images[0] || 'assets/images/logo-songer-creative.png',
             materials: prodMats,
             materials_count: prodMats.length,
             finishings: prodFins,
             finishings_count: prodFins.length,
-            has_monthly_discount: Boolean(prod.has_monthly_discount),
+            auto_monthly_promo: Boolean(prod.auto_monthly_promo ?? prod.include_in_monthly_promo),
+            include_in_monthly_promo: Boolean(prod.include_in_monthly_promo ?? prod.auto_monthly_promo),
+            monthly_discount_type: prod.monthly_discount_type || 'percent',
+            monthly_discount_value: (prod.monthly_discount_value !== undefined && prod.monthly_discount_value !== null && prod.monthly_discount_value !== '') ? Number(prod.monthly_discount_value) : '',
+            has_daily_promo: Boolean(prod.has_daily_promo ?? prod.has_monthly_discount),
+            has_monthly_discount: Boolean(prod.has_monthly_discount ?? prod.has_daily_promo),
             discount_type: prod.discount_type || null,
             discount_value: prod.discount_value || 0,
+            monthly_promo_label: prod.monthly_promo_label ? String(prod.monthly_promo_label).trim() : '',
             custom_labels: Array.isArray(prod.custom_labels) ? prod.custom_labels : (typeof prod.custom_labels === 'string' && prod.custom_labels.trim() ? prod.custom_labels.split(',').map(s => s.trim()).filter(Boolean) : []),
             card_footer_text: prod.card_footer_text || 'Proses Cepat & Garansi Presisi'
           };
@@ -2269,6 +2334,7 @@ const DB = (() => {
         pos_name: this.normalizePosName(product.pos_name),
         product_type: normalizedType,
         non_physical_subtype: this.normalizeNonPhysicalSubtype(product.non_physical_subtype, normalizedType),
+        has_shipping: product.has_shipping !== undefined ? Boolean(product.has_shipping) : (normalizedType !== 'non_physical'),
         images: images,
         image_url: images.length > 0 ? images[0] : (product.image_url || null),
         custom_labels: Array.isArray(product.custom_labels) ? product.custom_labels : (typeof product.custom_labels === 'string' && product.custom_labels.trim() ? product.custom_labels.split(',').map(s => s.trim()).filter(Boolean) : []),
@@ -2343,10 +2409,15 @@ const DB = (() => {
         price_type: parseInt(productData.price_type) || 1,
         stock: productData.is_unlimited_stock ? null : (parseInt(productData.stock) || 0),
         is_unlimited_stock: Boolean(productData.is_unlimited_stock),
-        has_monthly_discount: Boolean(productData.has_monthly_discount),
-        discount_type: productData.has_monthly_discount ? (productData.discount_type || 'percent') : null,
-        discount_value: productData.has_monthly_discount ? (parseFloat(productData.discount_value) || 0) : 0,
-        monthly_promo_label: productData.monthly_promo_label ? productData.monthly_promo_label.trim() : 'Promo Bulanan',
+        auto_monthly_promo: Boolean(productData.auto_monthly_promo),
+        include_in_monthly_promo: Boolean(productData.include_in_monthly_promo ?? productData.auto_monthly_promo),
+        monthly_discount_type: productData.monthly_discount_type || 'percent',
+        monthly_discount_value: (productData.monthly_discount_value !== undefined && productData.monthly_discount_value !== null && productData.monthly_discount_value !== '') ? Number(productData.monthly_discount_value) : '',
+        has_daily_promo: Boolean(productData.has_daily_promo ?? productData.has_monthly_discount),
+        has_monthly_discount: Boolean(productData.has_monthly_discount ?? productData.has_daily_promo),
+        discount_type: (productData.has_daily_promo ?? productData.has_monthly_discount) ? (productData.discount_type || 'percent') : null,
+        discount_value: (productData.has_daily_promo ?? productData.has_monthly_discount) ? (parseFloat(productData.discount_value) || 0) : 0,
+        monthly_promo_label: productData.monthly_promo_label ? String(productData.monthly_promo_label).trim() : '',
         promo_start_date: productData.promo_start_date || null,
         promo_end_date: productData.promo_end_date || null,
         min_order: Math.max(1, parseInt(productData.min_order) || 1),
@@ -2381,6 +2452,7 @@ const DB = (() => {
         affiliate_commission_tier_unit: productData.affiliate_commission_tier_unit || 'percentage',
         affiliate_commission_tiers: Array.isArray(productData.affiliate_commission_tiers) ? productData.affiliate_commission_tiers : [],
         affiliate_min_order_amount: parseFloat(productData.affiliate_min_order_amount) || 0,
+        has_shipping: productData.has_shipping !== undefined ? Boolean(productData.has_shipping) : (normalizedProductType !== 'non_physical'),
         shipping_config: productData.shipping_config || {
           is_cod: false,
           couriers: ['pickup', 'instant', 'reguler'],
@@ -2551,6 +2623,7 @@ const DB = (() => {
         try { this.saveFooterTextToHistory(newProduct.card_footer_2_text); } catch (_) { }
       }
 
+      this.syncAutoBackupFile();
       return newProduct;
     },
 
@@ -2602,10 +2675,41 @@ const DB = (() => {
         price_type: parseInt(productData.price_type) || products[index].price_type || 1,
         stock: productData.is_unlimited_stock ? null : (parseInt(productData.stock) || 0),
         is_unlimited_stock: Boolean(productData.is_unlimited_stock),
-        has_monthly_discount: Boolean(productData.has_monthly_discount),
-        discount_type: productData.has_monthly_discount ? (productData.discount_type || 'percent') : null,
-        discount_value: productData.has_monthly_discount ? (parseFloat(productData.discount_value) || 0) : 0,
-        monthly_promo_label: productData.monthly_promo_label ? productData.monthly_promo_label.trim() : (products[index].monthly_promo_label || 'Promo Bulanan'),
+        auto_monthly_promo: productData.auto_monthly_promo !== undefined
+          ? Boolean(productData.auto_monthly_promo)
+          : (productData.include_in_monthly_promo !== undefined
+              ? Boolean(productData.include_in_monthly_promo)
+              : Boolean(products[index].auto_monthly_promo ?? products[index].include_in_monthly_promo)),
+        include_in_monthly_promo: productData.include_in_monthly_promo !== undefined
+          ? Boolean(productData.include_in_monthly_promo)
+          : (productData.auto_monthly_promo !== undefined
+              ? Boolean(productData.auto_monthly_promo)
+              : Boolean(products[index].include_in_monthly_promo ?? products[index].auto_monthly_promo)),
+        monthly_discount_type: productData.monthly_discount_type !== undefined
+          ? (productData.monthly_discount_type || 'percent')
+          : (products[index].monthly_discount_type || 'percent'),
+        monthly_discount_value: productData.monthly_discount_value !== undefined
+          ? ((productData.monthly_discount_value !== null && productData.monthly_discount_value !== '') ? Number(productData.monthly_discount_value) : '')
+          : (products[index].monthly_discount_value !== undefined && products[index].monthly_discount_value !== null && products[index].monthly_discount_value !== '' ? Number(products[index].monthly_discount_value) : ''),
+        has_daily_promo: productData.has_daily_promo !== undefined
+          ? Boolean(productData.has_daily_promo)
+          : (productData.has_monthly_discount !== undefined
+              ? Boolean(productData.has_monthly_discount)
+              : Boolean(products[index].has_daily_promo ?? products[index].has_monthly_discount)),
+        has_monthly_discount: productData.has_monthly_discount !== undefined
+          ? Boolean(productData.has_monthly_discount)
+          : (productData.has_daily_promo !== undefined
+              ? Boolean(productData.has_daily_promo)
+              : Boolean(products[index].has_monthly_discount ?? products[index].has_daily_promo)),
+        discount_type: (productData.has_daily_promo !== undefined ? Boolean(productData.has_daily_promo) : (productData.has_monthly_discount !== undefined ? Boolean(productData.has_monthly_discount) : Boolean(products[index].has_daily_promo ?? products[index].has_monthly_discount)))
+          ? (productData.discount_type !== undefined ? (productData.discount_type || 'percent') : (products[index].discount_type || 'percent'))
+          : null,
+        discount_value: (productData.has_daily_promo !== undefined ? Boolean(productData.has_daily_promo) : (productData.has_monthly_discount !== undefined ? Boolean(productData.has_monthly_discount) : Boolean(products[index].has_daily_promo ?? products[index].has_monthly_discount)))
+          ? (productData.discount_value !== undefined ? (parseFloat(productData.discount_value) || 0) : (parseFloat(products[index].discount_value) || 0))
+          : 0,
+        monthly_promo_label: productData.monthly_promo_label !== undefined
+          ? String(productData.monthly_promo_label || '').trim()
+          : String(products[index].monthly_promo_label || '').trim(),
         promo_start_date: productData.promo_start_date !== undefined ? productData.promo_start_date : (products[index].promo_start_date || null),
         promo_end_date: productData.promo_end_date !== undefined ? productData.promo_end_date : (products[index].promo_end_date || null),
         min_order: Math.max(1, parseInt(productData.min_order) || 1),
@@ -2640,6 +2744,7 @@ const DB = (() => {
         affiliate_commission_tier_unit: productData.affiliate_commission_tier_unit || products[index].affiliate_commission_tier_unit || 'percentage',
         affiliate_commission_tiers: Array.isArray(productData.affiliate_commission_tiers) ? productData.affiliate_commission_tiers : (products[index].affiliate_commission_tiers || []),
         affiliate_min_order_amount: productData.affiliate_min_order_amount !== undefined ? (parseFloat(productData.affiliate_min_order_amount) || 0) : (products[index].affiliate_min_order_amount || 0),
+        has_shipping: productData.has_shipping !== undefined ? Boolean(productData.has_shipping) : (products[index].has_shipping !== undefined ? Boolean(products[index].has_shipping) : (resolvedProductType !== 'non_physical')),
         shipping_config: productData.shipping_config || products[index].shipping_config || {
           is_cod: false,
           couriers: ['pickup', 'instant', 'reguler'],
@@ -2825,6 +2930,7 @@ const DB = (() => {
         try { this.saveFooterTextToHistory(updatedProduct.card_footer_2_text); } catch (_) { }
       }
 
+      this.syncAutoBackupFile();
       return updatedProduct;
     },
 
@@ -2861,6 +2967,7 @@ const DB = (() => {
       setTable(STORAGE_KEYS.MATERIALS, materials);
       setTable(STORAGE_KEYS.FINISHINGS, finishings);
       setTable(STORAGE_KEYS.REVIEWS, reviews);
+      this.syncAutoBackupFile();
       return true;
     },
 
@@ -4399,6 +4506,7 @@ const DB = (() => {
       };
       orders.unshift(newOrder);
       setTable(STORAGE_KEYS.ORDERS, orders);
+      this.syncAutoBackupFile();
       return newOrder;
     },
 
@@ -4999,6 +5107,88 @@ const DB = (() => {
         },
         meta: parsed.meta || null
       };
+    },
+
+    async connectAutoBackupFile() {
+      if (!isAutoBackupSupported()) {
+        const protocol = (typeof window !== 'undefined' && window.location && window.location.protocol)
+          ? String(window.location.protocol).toLowerCase()
+          : '';
+        if (protocol === 'file:') {
+          throw new Error('Auto-Backup file tidak tersedia pada protokol file://. Jalankan aplikasi melalui http://localhost:3000 di browser Chrome/Edge.');
+        }
+        throw new Error('Browser ini belum mendukung File System Access API untuk Auto-Backup langsung. Gunakan Export Backup (.json) secara manual.');
+      }
+
+      let handle = null;
+      try {
+        handle = await window.showSaveFilePicker({
+          suggestedName: 'data-songer-creative.json',
+          types: [
+            {
+              description: 'File Backup JSON',
+              accept: { 'application/json': ['.json'] }
+            }
+          ]
+        });
+      } catch (err) {
+        if (err && err.name === 'AbortError') {
+          return { ...this.getAutoBackupStatus(), cancelled: true };
+        }
+        throw err;
+      }
+
+      if (!handle) {
+        return { ...this.getAutoBackupStatus(), cancelled: true };
+      }
+
+      autoBackupFileHandle = handle;
+      autoBackupFileName = handle.name || 'data-songer-creative.json';
+      await writeAutoBackupSnapshot({ throwOnError: true });
+      return this.getAutoBackupStatus();
+    },
+
+    disconnectAutoBackupFile() {
+      if (autoBackupDebounceTimer) {
+        clearTimeout(autoBackupDebounceTimer);
+        autoBackupDebounceTimer = null;
+      }
+      const resolvers = autoBackupPendingResolvers.splice(0, autoBackupPendingResolvers.length);
+      resolvers.forEach(fn => { try { fn(null); } catch (_) { } });
+
+      autoBackupFileHandle = null;
+      autoBackupFileName = '';
+      autoBackupLastSyncedAt = null;
+      const status = this.getAutoBackupStatus();
+      dispatchAutoBackupEvent(status);
+      return status;
+    },
+
+    getAutoBackupStatus() {
+      return {
+        supported: isAutoBackupSupported(),
+        connected: Boolean(autoBackupFileHandle),
+        fileName: autoBackupFileName || (autoBackupFileHandle && autoBackupFileHandle.name) || '',
+        lastSyncedAt: autoBackupLastSyncedAt
+      };
+    },
+
+    syncAutoBackupFile() {
+      if (!autoBackupFileHandle) {
+        return Promise.resolve(null);
+      }
+      if (autoBackupDebounceTimer) {
+        clearTimeout(autoBackupDebounceTimer);
+      }
+      return new Promise(resolve => {
+        autoBackupPendingResolvers.push(resolve);
+        autoBackupDebounceTimer = setTimeout(async () => {
+          autoBackupDebounceTimer = null;
+          const resolvers = autoBackupPendingResolvers.splice(0, autoBackupPendingResolvers.length);
+          const status = await writeAutoBackupSnapshot({ throwOnError: false });
+          resolvers.forEach(fn => { try { fn(status); } catch (_) { } });
+        }, 400);
+      });
     },
 
     // --- 14. GLOBAL CLIENT-SIDE IMAGE AUTO-COMPRESS HELPER ---

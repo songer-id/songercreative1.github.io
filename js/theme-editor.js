@@ -4181,7 +4181,7 @@
       productCardsHtml = demoProducts.map(p => `
         <div class="h-full flex flex-col justify-between overflow-hidden rounded-2xl bg-white border border-slate-200/80 shadow-xs hover:shadow-lg transition-all cursor-pointer group relative">
           <div class="relative w-full aspect-square bg-slate-100 overflow-hidden shrink-0 rounded-t-2xl flex items-center justify-center">
-            <img src="${p.img}" alt="${p.name}" class="w-full h-full object-cover transition group-hover:scale-105 duration-300" onerror="this.onerror=null; this.outerHTML='<div class=\\'w-full h-full flex items-center justify-center bg-slate-200 text-slate-400 text-2xl font-bold\\'><i class=\\'bi bi-box-seam\\'></i></div>';" />
+            <img src="${p.img}" alt="${p.name}" class="w-full h-full object-cover" onerror="this.onerror=null; this.outerHTML='<div class=\\'w-full h-full flex items-center justify-center bg-slate-200 text-slate-400 text-2xl font-bold\\'><i class=\\'bi bi-box-seam\\'></i></div>';" />
             <div class="absolute top-2 right-2 text-[10px] font-black px-1.5 py-0.5 rounded-lg shadow-md uppercase tracking-wider text-white" style="background-color: ${primaryColor};">
               <span>${p.discount}</span>
             </div>

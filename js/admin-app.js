@@ -75,9 +75,18 @@ const AdminApp = (() => {
     let wasFullscreen = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
 
     const isFullscreenActive = () => Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+    const isStandaloneAppMode = () => {
+      const dmMatch = typeof window.matchMedia === 'function' && (
+        window.matchMedia('(display-mode: standalone)').matches ||
+        window.matchMedia('(display-mode: fullscreen)').matches
+      );
+      const iosStandalone = Boolean(window.navigator && window.navigator.standalone === true);
+      const isDesktop = typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 1024px)').matches;
+      return Boolean(dmMatch || iosStandalone || isDesktop);
+    };
 
     const syncScrollVisibility = () => {
-      if (isFullscreenActive()) {
+      if (isFullscreenActive() || isStandaloneAppMode()) {
         btn.classList.add('hidden');
         return;
       }
@@ -105,13 +114,17 @@ const AdminApp = (() => {
       btn.setAttribute('title', isFs ? 'Keluar Layar Penuh' : 'Layar Penuh');
       btn.setAttribute('aria-label', isFs ? 'Keluar Layar Penuh' : 'Toggle Layar Penuh');
 
-      if (isFs) {
+      if (isFs || isStandaloneAppMode()) {
         btn.classList.add('hidden');
       } else {
         btn.classList.remove('hidden');
         syncScrollVisibility();
       }
     };
+
+    if (isStandaloneAppMode()) {
+      btn.classList.add('hidden');
+    }
 
     btn.addEventListener('click', (e) => {
       e.preventDefault();
@@ -141,6 +154,7 @@ const AdminApp = (() => {
     const mainVp = document.getElementById('admin-main-viewport');
     if (mainVp) mainVp.addEventListener('scroll', syncScrollVisibility, { passive: true });
     window.addEventListener('scroll', syncScrollVisibility, { passive: true });
+    window.addEventListener('resize', syncScrollVisibility, { passive: true });
 
     syncState();
   }
@@ -2563,8 +2577,15 @@ const AdminApp = (() => {
             <p id="settings-storage-usage" class="text-[11px] ${isStorageHigh ? 'text-amber-600 font-semibold' : 'text-slate-500'}">
               Pemakaian Penyimpanan Lokal: <span class="font-mono font-semibold text-slate-700">~${storageInfo.usedMB.toFixed(2)} MB / ${storageInfo.quotaMB} MB</span> (${storageInfo.percent}%)
             </p>
+            <div id="settings-auto-backup-status" class="text-[11px] text-slate-500 flex flex-wrap items-center gap-2 pt-0.5">
+              <span>Auto-Backup: Belum terhubung</span>
+            </div>
           </div>
           <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <button type="button" id="btn-connect-auto-backup" class="px-3.5 h-9 rounded-md bg-white border border-slate-300 text-slate-700 hover:border-[var(--color-primary)] hover:text-[var(--color-primary)] text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5">
+              <i class="bi bi-folder-check text-xs"></i>
+              <span>Hubungkan File Auto-Backup</span>
+            </button>
             <button type="button" id="btn-export-backup" class="px-3.5 h-9 rounded-md bg-white border border-slate-300 text-slate-700 hover:border-[var(--color-primary)] hover:text-[var(--color-primary)] text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5">
               <i class="bi bi-download text-xs"></i>
               <span>Export Backup (.json)</span>
@@ -2618,6 +2639,90 @@ const AdminApp = (() => {
           draftPosSettings = DB.savePosSettings(draftPosSettings);
         }
         showToast('Pengaturan Katalog & Kasir berhasil disimpan.', 'success');
+      });
+    }
+
+    // Auto-Backup ke 1 File JSON (File System Access API)
+    const renderAutoBackupStatusArea = () => {
+      const statusBox = document.getElementById('settings-auto-backup-status');
+      const connectBtn = document.getElementById('btn-connect-auto-backup');
+      if (!statusBox) return;
+
+      const status = (typeof DB !== 'undefined' && typeof DB.getAutoBackupStatus === 'function')
+        ? DB.getAutoBackupStatus()
+        : { supported: false, connected: false, fileName: '', lastSyncedAt: null };
+
+      if (status.connected) {
+        let timeStr = '--:--:--';
+        if (status.lastSyncedAt) {
+          const d = new Date(status.lastSyncedAt);
+          if (!isNaN(d.getTime())) {
+            const p2 = n => String(n).padStart(2, '0');
+            timeStr = `${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
+          }
+        }
+        const safeName = escapeHtml(status.fileName || 'data-songer-creative.json');
+        statusBox.innerHTML = `
+          <span class="font-medium" style="color: var(--color-primary);">Auto-Backup aktif: <span class="font-mono font-semibold">${safeName}</span> (terakhir disimpan ${timeStr})</span>
+          <button type="button" id="btn-disconnect-auto-backup" class="px-2 py-0.5 rounded-md bg-white border border-slate-300 text-slate-600 hover:border-red-300 hover:text-red-600 text-[10px] font-semibold transition cursor-pointer">
+            Putuskan
+          </button>
+        `;
+        if (connectBtn) {
+          connectBtn.classList.add('border-[var(--color-primary)]', 'text-[var(--color-primary)]');
+        }
+        const btnDisconnect = document.getElementById('btn-disconnect-auto-backup');
+        if (btnDisconnect) {
+          btnDisconnect.addEventListener('click', () => {
+            if (typeof DB !== 'undefined' && typeof DB.disconnectAutoBackupFile === 'function') {
+              DB.disconnectAutoBackupFile();
+            }
+            renderAutoBackupStatusArea();
+            showToast('Auto-Backup file diputuskan.', 'info');
+          });
+        }
+      } else {
+        const unsupNote = !status.supported
+          ? ' <span class="text-slate-400">(memerlukan Chrome/Edge melalui http://localhost)</span>'
+          : '';
+        statusBox.innerHTML = `<span>Auto-Backup: Belum terhubung${unsupNote}</span>`;
+        if (connectBtn) {
+          connectBtn.classList.remove('border-[var(--color-primary)]', 'text-[var(--color-primary)]');
+        }
+      }
+    };
+
+    renderAutoBackupStatusArea();
+    if (window._songerAutoBackupSyncListener) {
+      window.removeEventListener('songer:autobackup-synced', window._songerAutoBackupSyncListener);
+    }
+    window._songerAutoBackupSyncListener = () => {
+      if (document.getElementById('settings-auto-backup-status')) {
+        renderAutoBackupStatusArea();
+      }
+    };
+    window.addEventListener('songer:autobackup-synced', window._songerAutoBackupSyncListener);
+
+    const btnConnectAutoBackup = document.getElementById('btn-connect-auto-backup');
+    if (btnConnectAutoBackup) {
+      btnConnectAutoBackup.addEventListener('click', async () => {
+        if (typeof DB === 'undefined' || typeof DB.connectAutoBackupFile !== 'function') {
+          showToast('Fitur auto-backup belum tersedia.', 'error');
+          return;
+        }
+        btnConnectAutoBackup.disabled = true;
+        try {
+          const res = await DB.connectAutoBackupFile();
+          renderAutoBackupStatusArea();
+          if (res && !res.cancelled && res.connected) {
+            showToast(`Auto-Backup aktif ke ${res.fileName || 'data-songer-creative.json'}.`, 'success');
+          }
+        } catch (err) {
+          renderAutoBackupStatusArea();
+          showToast(err && err.message ? err.message : 'Gagal menghubungkan file auto-backup.', 'error');
+        } finally {
+          btnConnectAutoBackup.disabled = false;
+        }
       });
     }
 
@@ -5378,7 +5483,7 @@ const AdminApp = (() => {
               ${dummyProducts.map(p => `
                 <div class="bg-white rounded-2xl overflow-hidden shadow-xs border border-slate-100 flex flex-col group">
                   <div class="aspect-square w-full relative overflow-hidden bg-slate-100">
-                    <img src="${p.img}" alt="${p.name}" class="w-full h-full object-cover group-hover:scale-105 transition duration-300" onerror="this.src='assets/images/banner1.jpg'" />
+                    <img src="${p.img}" alt="${p.name}" class="w-full h-full object-cover" onerror="this.src='assets/images/banner1.jpg'" />
                     <span class="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[9px] font-bold text-white shadow-xs" style="background-color: ${primColor};">${p.badge}</span>
                     <button type="button" class="absolute bottom-2 right-2 w-7 h-7 rounded-full text-white flex items-center justify-center shadow-md" style="background-color: ${primColor};">
                       <i class="bi bi-cart-plus text-xs"></i>
@@ -5405,7 +5510,7 @@ const AdminApp = (() => {
               ${dummyProducts.map(p => `
                 <div class="bg-white rounded-2xl overflow-hidden border border-slate-200/80 shadow-xs flex flex-col group">
                   <div class="aspect-[4/3] w-full relative overflow-hidden bg-slate-100">
-                    <img src="${p.img}" alt="${p.name}" class="w-full h-full object-cover group-hover:scale-105 transition duration-300" onerror="this.src='assets/images/banner1.jpg'" />
+                    <img src="${p.img}" alt="${p.name}" class="w-full h-full object-cover" onerror="this.src='assets/images/banner1.jpg'" />
                     <div class="absolute top-2 right-2 bg-white/95 px-2 py-0.5 rounded-lg text-[9px] font-bold text-slate-700 shadow-2xs border border-slate-200/60">
                       ${p.badge}
                     </div>

@@ -2277,7 +2277,7 @@ const BuyerStore = (() => {
         <div class="rounded-2xl border-2 border-amber-300/80 bg-white p-4 shadow-xs hover:shadow-md transition-all space-y-3 cursor-pointer group flex flex-col justify-between" onclick="window.location.href='product.html?id=${prod.id}'">
           <div class="space-y-3">
             <div class="w-full aspect-[16/9] rounded-xl bg-slate-100 flex items-center justify-center overflow-hidden relative">
-              <img src="${escapeHtml(prodImg)}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" alt="${escapeHtml(prod.name)}" onerror="this.onerror=null; this.outerHTML='<div class=\\'w-full h-full flex items-center justify-center bg-slate-200 text-slate-400 text-xl font-bold\\'><i class=\\'bi bi-box-seam\\'></i></div>';" />
+              <img src="${escapeHtml(prodImg)}" class="w-full h-full object-cover" alt="${escapeHtml(prod.name)}" onerror="this.onerror=null; this.outerHTML='<div class=\\'w-full h-full flex items-center justify-center bg-slate-200 text-slate-400 text-xl font-bold\\'><i class=\\'bi bi-box-seam\\'></i></div>';" />
               <span class="absolute top-2 left-2 px-2.5 py-0.5 rounded-full bg-amber-500 text-white font-extrabold text-[10px] uppercase shadow-xs tracking-wider">${currentBadge}</span>
               ${effDiscount && effDiscount.has_discount ? `
                 <span class="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-rose-600 text-white font-black text-[10px] uppercase shadow-xs">-${effDiscount.percent}%</span>
@@ -4629,7 +4629,7 @@ const BuyerStore = (() => {
         return `
           <a href="product.html?id=${prod.id}" class="group/mini block p-1 sm:p-1.5 rounded-xl border border-slate-200/90 hover:border-emerald-500 bg-white hover:shadow-md transition flex flex-col justify-between">
             <div class="relative w-full aspect-square rounded-lg overflow-hidden bg-slate-100 shrink-0 mb-0.5 sm:mb-1">
-              <img src="${imgSrc}" class="w-full h-full object-cover group-hover/mini:scale-105 transition duration-300" alt="${escapeHtml(prod.name)}" onerror="this.onerror=null; this.outerHTML='<div class=\\'w-full h-full flex items-center justify-center bg-slate-100 text-slate-400 text-xs\\'><i class=\\'bi bi-image\\'></i></div>';" />
+              <img src="${imgSrc}" class="w-full h-full object-cover" alt="${escapeHtml(prod.name)}" onerror="this.onerror=null; this.outerHTML='<div class=\\'w-full h-full flex items-center justify-center bg-slate-100 text-slate-400 text-xs\\'><i class=\\'bi bi-image\\'></i></div>';" />
               ${effDiscount.has_discount ? `
                 <span class="absolute top-1 right-1 bg-rose-600 text-white text-[8px] font-black px-1 py-0.2 rounded shadow-xs">
                   ${effDiscount.percent}%
@@ -4696,7 +4696,7 @@ const BuyerStore = (() => {
   function renderProductImage(prod) {
     const imgSrc = (Array.isArray(prod.images) && prod.images.length > 0) ? prod.images[0] : prod.image_url;
     if (imgSrc) {
-      return `<img src="${imgSrc}" alt="${escapeHtml(prod.name)}" class="w-full h-full object-cover group-hover:scale-105 transition duration-300" onerror="this.onerror=null; this.outerHTML='<div class=\\'w-full h-full flex items-center justify-center bg-slate-100 text-slate-400 text-3xl\\'><i class=\\'bi bi-images\\'></i></div>';" />`;
+      return `<img src="${imgSrc}" alt="${escapeHtml(prod.name)}" class="w-full h-full object-cover" onerror="this.onerror=null; this.outerHTML='<div class=\\'w-full h-full flex items-center justify-center bg-slate-100 text-slate-400 text-3xl\\'><i class=\\'bi bi-images\\'></i></div>';" />`;
     }
     return `
       <div class="w-full h-full flex items-center justify-center bg-slate-100 text-slate-400 text-3xl">

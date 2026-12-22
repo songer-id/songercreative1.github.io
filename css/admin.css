@@ -5060,3 +5060,16 @@ body.is-editor-typing #btn-fab-live-preview {
     transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s ease !important;
   }
 }
+
+/* Sembunyikan tombol layar penuh mobile pada mode aplikasi PWA (standalone/fullscreen) dan desktop */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  #btn-mobile-fullscreen-toggle {
+    display: none !important;
+  }
+}
+
+@media (min-width: 1024px) {
+  #btn-mobile-fullscreen-toggle {
+    display: none !important;
+  }
+}

@@ -394,10 +394,10 @@ const ProductList = (() => {
   function renderProgramsBadgesHtml(prod, compact = false) {
     const count = getProductProgramsMeta(prod).length;
     if (count === 0) {
-      return `<span class="text-xs text-slate-400 font-medium">-</span>`;
+      return `<span class="pl-program-badge text-xs text-slate-400 font-medium cursor-default">-</span>`;
     }
     const sizeCls = compact ? 'text-[11px]' : 'text-xs';
-    return `<span class="inline-flex items-center ${sizeCls} font-semibold text-[var(--color-primary)] bg-transparent">${count} Program Aktif</span>`;
+    return `<span class="pl-program-badge inline-flex items-center ${sizeCls} font-semibold text-[var(--color-primary)] bg-transparent cursor-default">${count} Program Aktif</span>`;
   }
 
   function formatProgramValueShort(unitType, rawVal) {
@@ -429,8 +429,9 @@ const ProductList = (() => {
     const isTieredAff = affMode === 'tiered';
     const affUnitRaw = String(isTieredAff ? (prod?.affiliate_commission_tier_unit || 'percentage') : (prod?.affiliate_commission_unit || 'percentage')).toLowerCase();
     const affUnit = (affUnitRaw === 'percentage' || affUnitRaw === 'percent') ? 'percent' : 'nominal';
+    const firstAffTier = Array.isArray(prod?.affiliate_commission_tiers) ? prod.affiliate_commission_tiers[0] : null;
     const affRawVal = isTieredAff
-      ? (prod?.affiliate_effective_unit_commission || (Array.isArray(prod?.affiliate_commission_tiers) && prod.affiliate_commission_tiers[0]?.value) || '')
+      ? (prod?.affiliate_effective_unit_commission || (firstAffTier ? (firstAffTier.value ?? firstAffTier.commission_val ?? firstAffTier.commission_pct ?? '') : ''))
       : prod?.affiliate_commission_value;
     const affValStr = formatProgramValueShort(affUnit, affRawVal);
     const affHasTiers = isTieredAff && Array.isArray(prod?.affiliate_commission_tiers) && prod.affiliate_commission_tiers.length > 0;
@@ -690,8 +691,8 @@ const ProductList = (() => {
         </td>
 
         <!-- 3. Harga -->
-        <td class="p-3.5 align-middle whitespace-nowrap">
-          <div class="font-mono text-xs font-semibold text-slate-900">${escapeHtml(priceText)}</div>
+        <td class="p-3.5 align-middle max-w-[125px] whitespace-normal">
+          <div class="font-mono text-xs font-semibold text-slate-900 max-w-[120px] whitespace-normal break-words leading-snug line-clamp-2" title="${escapeHtml(priceText)}">${escapeHtml(priceText)}</div>
         </td>
 
         <!-- 4. Status -->
@@ -1602,7 +1603,9 @@ const ProductList = (() => {
     });
 
     document.querySelectorAll('.btn-delete-product').forEach(btn => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', e => {
+        e.preventDefault();
+        e.stopPropagation();
         const id = btn.getAttribute('data-id');
         const name = btn.getAttribute('data-name') || 'produk ini';
         productToDelete = id;
@@ -1958,32 +1961,41 @@ const ProductList = (() => {
       btnConfirmRestock.addEventListener('click', saveRestockModal);
     }
 
-    // Expandable Row / Card, Metrik Ringan, Ulasan & Program Aktif
+    // Expandable Row / Card (Accordion 1 Baris Terbuka), Metrik Ringan, Ulasan & Program Aktif
     function toggleExpandProduct(id) {
       if (!id) return;
       const key = String(id);
       const willExpand = !expandedProductIds.has(key);
+
+      expandedProductIds.clear();
       if (willExpand) {
         expandedProductIds.add(key);
-      } else {
-        expandedProductIds.delete(key);
       }
 
-      document.querySelectorAll(`.product-detail-row[data-detail-for="${key}"]`).forEach(row => {
-        row.classList.toggle('hidden', !willExpand);
+      document.querySelectorAll('.product-detail-row').forEach(row => {
+        const rowId = row.getAttribute('data-detail-for');
+        row.classList.toggle('hidden', !(willExpand && rowId === key));
       });
-      document.querySelectorAll(`.product-detail-container[data-detail-for="${key}"]`).forEach(box => {
-        box.classList.toggle('hidden', !willExpand);
+      document.querySelectorAll('.product-detail-container').forEach(box => {
+        const boxId = box.getAttribute('data-detail-for');
+        box.classList.toggle('hidden', !(willExpand && boxId === key));
       });
-      document.querySelectorAll(`.product-row-trigger[data-id="${key}"]`).forEach(tr => {
-        tr.classList.toggle('bg-slate-50/60', willExpand);
+      document.querySelectorAll('.product-row-trigger').forEach(tr => {
+        const trId = tr.getAttribute('data-id');
+        tr.classList.toggle('bg-slate-50/60', willExpand && trId === key);
       });
     }
+
+    document.querySelectorAll('.pl-program-badge').forEach(badge => {
+      badge.addEventListener('click', e => {
+        e.stopPropagation();
+      });
+    });
 
     document.querySelectorAll('.product-row-trigger, .product-card-trigger').forEach(triggerEl => {
       triggerEl.addEventListener('click', e => {
         if (e.target && typeof e.target.closest === 'function') {
-          if (e.target.closest('.btn-share-product, .btn-edit-product, .btn-delete-product, .pl-status-select, .btn-open-restock, .product-detail-panel, button, input, select, label, a')) {
+          if (e.target.closest('.btn-share-product, .btn-edit-product, .btn-delete-product, .pl-status-select, .btn-open-restock, .pl-program-badge, .product-detail-panel, button, input, select, label, a')) {
             return;
           }
         }
@@ -2041,6 +2053,7 @@ const ProductList = (() => {
           }
         }
 
+        expandedProductIds.clear();
         expandedProductIds.add(String(id));
         renderList();
       });
@@ -2101,6 +2114,7 @@ const ProductList = (() => {
           }
         }
 
+        expandedProductIds.clear();
         expandedProductIds.add(String(id));
         renderList();
       });
@@ -2216,6 +2230,7 @@ const ProductList = (() => {
       }
 
       closeMetricModal();
+      expandedProductIds.clear();
       expandedProductIds.add(String(id));
       if (appObj && typeof appObj.showToast === 'function') {
         appObj.showToast(metric === 'sales' ? 'Pengaturan Terjual diperbarui.' : 'Pengaturan Rating diperbarui.', 'success');
@@ -2491,6 +2506,7 @@ const ProductList = (() => {
       }
 
       closeProgramModal();
+      expandedProductIds.clear();
       expandedProductIds.add(String(id));
       if (appObj && typeof appObj.showToast === 'function') {
         appObj.showToast('Pengaturan program produk diperbarui.', 'success');

@@ -1215,7 +1215,7 @@
     grid.innerHTML = itemsToRender.map(p => `
       <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs hover:shadow-xl transition flex flex-col justify-between group">
         <a href="product.html?id=${p.id}&store=${currentStoreSlug}" class="block aspect-square bg-slate-100 overflow-hidden cursor-pointer relative">
-          <img src="${p.image_url || 'assets/images/logo-songer-creative.png'}" alt="${escapeHtml(p.name)}" class="w-full h-full object-cover group-hover:scale-105 transition" />
+          <img src="${p.image_url || 'assets/images/logo-songer-creative.png'}" alt="${escapeHtml(p.name)}" class="w-full h-full object-cover" />
           <span class="absolute top-2.5 left-2.5 bg-white/90 backdrop-blur-md px-2 py-0.5 rounded-md text-[10px] font-bold text-slate-700 shadow-xs">
             ${p.category_name || 'Cetak'}
           </span>
