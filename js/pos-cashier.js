@@ -312,7 +312,8 @@ const PosCashier = (() => {
   // ============================================================================
 
   function isProductVisibleInPosCatalog(prod, posSettings) {
-    if (!prod || prod.status === 'draft') return false;
+    if (!prod || prod.status === 'draft' || prod.status === 'paused') return false;
+    if (prod.pos_visible === false) return false;
     if (posSettings && posSettings.catalog_mode === 'separated') {
       if (prod.show_in_pos === false || prod.pos_enabled === false) return false;
       if (prod.visibility_channel === 'online_only') return false;
@@ -1662,7 +1663,7 @@ const PosCashier = (() => {
           <!-- Header -->
           <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-3 shrink-0">
             <div class="flex items-center gap-2.5 min-w-0">
-              ${prod.image_url ? `<img src="${escapeHtml(prod.image_url)}" alt="${escapeHtml(modalState.displayName)}" class="w-10 h-10 rounded-md object-cover border border-slate-200 shrink-0" />` : `<div class="w-10 h-10 rounded-md bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0"><i class="bi bi-box-seam"></i></div>`}
+              ${(prod.image_url || (Array.isArray(prod.images) && prod.images.find(Boolean))) ? `<img src="${escapeHtml(prod.image_url || prod.images.find(Boolean))}" alt="${escapeHtml(modalState.displayName)}" class="w-10 h-10 rounded-md object-cover border border-slate-200 shrink-0 bg-slate-100" onerror="this.onerror=null; const d=document.createElement('div'); d.className='w-10 h-10 rounded-md bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0'; d.innerHTML='<i data-lucide=\\'package\\' class=\\'w-4 h-4\\'></i>'; this.replaceWith(d); if(window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();" />` : `<div class="w-10 h-10 rounded-md bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0"><i data-lucide="package" class="w-4 h-4"></i></div>`}
               <div class="min-w-0">
                 <h3 class="text-sm font-bold text-slate-900 truncate">${escapeHtml(modalState.displayName)}</h3>
                 <p class="text-[11px] text-slate-500 truncate">${escapeHtml(prod.name)}</p>
@@ -1738,6 +1739,9 @@ const PosCashier = (() => {
 
     bindConfigModalEvents();
     refreshModalLiveSummaryOnly();
+    if (window.lucide && typeof window.lucide.createIcons === 'function') {
+      window.lucide.createIcons();
+    }
   }
 
   function bindConfigModalEvents() {
@@ -2058,7 +2062,7 @@ const PosCashier = (() => {
 
     const anyVariants = group.isGroupedCard || group.sourceProducts.some(p => hasAnyVariationsOrExtras(getFullProduct(p)));
     const anyCustomDim = group.sourceProducts.some(p => hasCustomDimension(p));
-    const allPaused = group.sourceProducts.every(p => p.is_active === false);
+    const allPosOnly = group.sourceProducts.every(p => p.status !== 'draft' && p.status !== 'paused' && p.is_active === false && p.pos_visible !== false);
 
     // Highlight active card if any item from this group is in posCart
     const sourceIds = new Set(group.sourceProducts.map(p => String(p.id)));
@@ -2067,9 +2071,10 @@ const PosCashier = (() => {
       .reduce((acc, ci) => acc + ci.qty, 0);
     const isInCart = cartCountForCard > 0;
 
-    const thumbHtml = primary.image_url
-      ? `<img src="${escapeHtml(primary.image_url)}" alt="${posTitle}" class="w-full h-full object-cover" onerror="this.onerror=null; this.parentElement.innerHTML='<div class=\\'w-full h-full flex items-center justify-center text-slate-300\\'><i class=\\'bi bi-box-seam text-2xl\\'></i></div>';" />`
-      : `<div class="w-full h-full flex items-center justify-center text-slate-300"><i class="bi bi-box-seam text-2xl"></i></div>`;
+    const cardImgSrc = String(primary.image_url || (Array.isArray(primary.images) && primary.images.find(Boolean)) || '').trim();
+    const thumbHtml = cardImgSrc
+      ? `<img src="${escapeHtml(cardImgSrc)}" alt="${posTitle}" class="w-full h-full object-cover" onerror="this.onerror=null; this.parentElement.innerHTML='<div class=\\'w-full h-full flex items-center justify-center bg-slate-100 text-slate-400\\'><i data-lucide=\\'package\\' class=\\'w-7 h-7\\'></i></div>'; if(window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();" />`
+      : `<div class="w-full h-full flex items-center justify-center bg-slate-100 text-slate-400"><i data-lucide="package" class="w-7 h-7"></i></div>`;
 
     let tagText = '';
     if (group.isGroupedCard) tagText = `${group.sourceProducts.length} Produk • Variasi`;
@@ -2085,8 +2090,8 @@ const PosCashier = (() => {
         <div class="space-y-2">
           <div class="aspect-[4/3] w-full rounded-md border border-slate-200/80 overflow-hidden bg-slate-100 relative">
             ${thumbHtml}
-            ${allPaused ? `
-              <span class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-slate-800/80 text-white">Jeda</span>
+            ${allPosOnly ? `
+              <span class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-slate-800/80 text-white">POS Only</span>
             ` : ''}
             ${isInCart ? `
               <span class="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold bg-[var(--color-primary)] text-white">×${cartCountForCard}</span>

@@ -1,9 +1,9 @@
 # DOKUMENTASI TEKNIS & ARSITEKTUR FORMULIR PRODUK
 > [!NOTE]
-> **DOKUMEN INI TELAH DIPERBARUI & DIINTEGRASIKAN KE DOKUMEN MASTER BARU:**
-> Seluruh arsitektur, kamus variabel (134 properti), kamus fungsi, alur Step 1 & Step 2, audit duplikasi, serta integrasi menyeluruh telah dimutakhirkan secara lengkap pada dokumen:
-> 👉 [**`docs/PRD_PRODUCT_MASTER.md`**](file:///d:/pos-songer-creative/docs/PRD_PRODUCT_MASTER.md) (**PRODUCT MASTER — PRD & TECHNICAL DOCUMENTATION SONGER CREATIVE**).
-> Silakan gunakan dokumen master tersebut sebagai Single Source of Truth (SSOT) terkini.
+> **DOKUMEN INI TELAH DIPERBARUI & DIINTEGRASIKAN KE DOKUMEN MASTER BARU (`v1.0.51`, 23 Desember 2026):**
+> Seluruh arsitektur, kamus variabel, kamus fungsi, alur Step 1 & Step 2, **Kontrak Terkunci Mode Produk Fisik (`Kasir & Toko Online` vs `Khusus Kasir (POS)`)**, custom dropdown `Saluran Penjualan *` tanpa nilai default awal, auto-format harga ribuan Indonesia, ikon default `package` untuk foto kosong, serta aturan guardrail Non-Fisik/Digital telah dikunci secara lengkap pada dokumen:
+> 👉 [**`docs/PRD_PRODUCT_MASTER.md`**](file:///d:/pos-songer-creative/docs/PRD_PRODUCT_MASTER.md) (**Bagian 29 — Kontrak Terkunci: Mode Produk Fisik**) dan [**`docs/PRD_MASTER.md`**](file:///d:/pos-songer-creative/docs/PRD_MASTER.md).
+> Silakan gunakan `docs/PRD_PRODUCT_MASTER.md` sebagai Single Source of Truth (SSOT) terkini.
 
 **Sistem**: Songer Creative Admin Panel & POS Kasir Multi-Tenant  
 **File Acuan Utama**: `js/product-form.js`, `admin.html`, `js/db.js`, `js/pricing-calculator.js`  

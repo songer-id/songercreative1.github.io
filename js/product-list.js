@@ -13,7 +13,8 @@ const ProductList = (() => {
     product_type: 'all',
     category_id: 'all',
     program: 'all',
-    status: 'all'
+    status: 'all',
+    sort: 'created_desc'
   };
 
   let productToDelete = null;
@@ -74,24 +75,53 @@ const ProductList = (() => {
   }
 
   const STATUS_TRIGGER_BASE_CLASS = 'bg-white text-slate-900 border-[var(--color-primary)] hover:bg-slate-50';
+  const STATUS_TRIGGER_LAYOUT_CLASS = 'pl-status-trigger h-8 px-2.5 rounded-md border text-xs font-semibold flex items-center justify-between gap-1.5 transition cursor-pointer select-none w-[130px] shrink-0 focus:border-[var(--color-primary)] focus:ring-2 focus:ring-[var(--color-primary-subtle)] outline-none';
 
   const STATUS_OPTIONS_META = [
     {
-      key: 'active',
-      label: 'Aktif',
-      actionLabel: 'Aktifkan',
+      key: 'both',
+      label: 'Aktif Keduanya',
+      triggerLabel: 'Aktif',
+      actionLabel: 'Aktifkan di POS & Etalase',
       statusValue: 'published',
       isActiveValue: true,
+      posVisibleValue: true,
       dotClass: 'bg-[var(--color-primary)]',
       triggerClass: STATUS_TRIGGER_BASE_CLASS,
       optionActiveClass: 'bg-[var(--color-primary-subtle)] text-[var(--color-primary)] font-semibold'
     },
     {
       key: 'pos_only',
-      label: 'Jeda',
-      actionLabel: 'Jeda',
+      label: 'POS Only',
+      triggerLabel: 'POS Only',
+      actionLabel: 'Tampilkan hanya di POS Kasir',
       statusValue: 'published',
       isActiveValue: false,
+      posVisibleValue: true,
+      dotClass: 'bg-sky-500',
+      triggerClass: STATUS_TRIGGER_BASE_CLASS,
+      optionActiveClass: 'bg-sky-50 text-sky-700 font-semibold'
+    },
+    {
+      key: 'store_only',
+      label: 'Etalase Only',
+      triggerLabel: 'Etalase',
+      actionLabel: 'Tampilkan hanya di Etalase Toko Online',
+      statusValue: 'published',
+      isActiveValue: true,
+      posVisibleValue: false,
+      dotClass: 'bg-indigo-500',
+      triggerClass: STATUS_TRIGGER_BASE_CLASS,
+      optionActiveClass: 'bg-indigo-50 text-indigo-700 font-semibold'
+    },
+    {
+      key: 'paused',
+      label: 'Jeda',
+      triggerLabel: 'Jeda',
+      actionLabel: 'Jeda (sembunyikan dari POS & Etalase)',
+      statusValue: 'paused',
+      isActiveValue: false,
+      posVisibleValue: false,
       dotClass: 'bg-slate-400',
       triggerClass: STATUS_TRIGGER_BASE_CLASS,
       optionActiveClass: 'bg-slate-100 text-slate-800 font-semibold'
@@ -99,16 +129,20 @@ const ProductList = (() => {
     {
       key: 'draft',
       label: 'Draf',
-      actionLabel: 'Jadikan Draf',
+      triggerLabel: 'Draf',
+      actionLabel: 'Draf',
       statusValue: 'draft',
       isActiveValue: false,
+      posVisibleValue: false,
       dotClass: 'bg-amber-500',
       triggerClass: STATUS_TRIGGER_BASE_CLASS,
-      optionActiveClass: 'bg-amber-50 text-amber-700 font-semibold'
+      optionActiveClass: 'bg-amber-50 text-amber-700 font-semibold',
+      dropdownHidden: true
     }
   ];
 
   function getStatusMetaByKey(statusKey) {
+    if (statusKey === 'active') return STATUS_OPTIONS_META[0];
     return STATUS_OPTIONS_META.find(item => item.key === statusKey) || STATUS_OPTIONS_META[0];
   }
 
@@ -116,8 +150,15 @@ const ProductList = (() => {
     if (prod?.status === 'draft') {
       return getStatusMetaByKey('draft');
     }
-    const isActive = prod?.is_active !== false;
-    return getStatusMetaByKey(isActive ? 'active' : 'pos_only');
+    if (prod?.status === 'paused') {
+      return getStatusMetaByKey('paused');
+    }
+    const isStoreActive = prod?.is_active !== false;
+    const isPosVisible = prod?.pos_visible !== false;
+    if (isStoreActive && isPosVisible) return getStatusMetaByKey('both');
+    if (!isStoreActive && isPosVisible) return getStatusMetaByKey('pos_only');
+    if (isStoreActive && !isPosVisible) return getStatusMetaByKey('store_only');
+    return getStatusMetaByKey('paused');
   }
 
   function getProductPriceDisplay(prod) {
@@ -139,6 +180,62 @@ const ProductList = (() => {
       ? prod.price
       : (materials[0] ? parseFloat(materials[0].price) || 0 : 0);
     return formatIDR(basePrice);
+  }
+
+  function getProductSortPrice(prod) {
+    const materials = Array.isArray(prod?.materials)
+      ? prod.materials.filter(m => m && m.price !== '' && m.price !== null && m.price !== undefined && !isNaN(parseFloat(m.price)))
+      : [];
+
+    if ((prod?.has_variants || materials.length > 1) && materials.length > 0) {
+      return Math.min(...materials.map(m => parseFloat(m.price)));
+    }
+
+    if (typeof prod?.price === 'number' && !isNaN(prod.price)) {
+      return prod.price;
+    }
+    return materials[0] ? (parseFloat(materials[0].price) || 0) : 0;
+  }
+
+  function sortProducts(products, sortKey = 'id') {
+    if (!Array.isArray(products)) return [];
+    const list = products.slice();
+    const key = String(sortKey || 'id');
+
+    list.sort((a, b) => {
+      if (key === 'updated_desc') {
+        const tb = Date.parse(b?.updated_at || b?.created_at || '') || 0;
+        const ta = Date.parse(a?.updated_at || a?.created_at || '') || 0;
+        if (tb !== ta) return tb - ta;
+      } else if (key === 'created_desc') {
+        const tb = Date.parse(b?.created_at || '') || 0;
+        const ta = Date.parse(a?.created_at || '') || 0;
+        if (tb !== ta) return tb - ta;
+      } else if (key === 'price_asc') {
+        const pa = getProductSortPrice(a);
+        const pb = getProductSortPrice(b);
+        if (pa !== pb) return pa - pb;
+      } else if (key === 'price_desc') {
+        const pa = getProductSortPrice(a);
+        const pb = getProductSortPrice(b);
+        if (pa !== pb) return pb - pa;
+      }
+      return String(a?.id || '').localeCompare(String(b?.id || ''), undefined, { numeric: true, sensitivity: 'base' });
+    });
+
+    return list;
+  }
+
+  function formatProductShortDateTime(dateInput) {
+    if (!dateInput) return '-';
+    const d = new Date(dateInput);
+    if (isNaN(d.getTime())) return '-';
+    const day = String(d.getDate()).padStart(2, '0');
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const year = String(d.getFullYear()).slice(-2);
+    const hours = String(d.getHours()).padStart(2, '0');
+    const minutes = String(d.getMinutes()).padStart(2, '0');
+    return `${day}/${month}/${year} (${hours}:${minutes})`;
   }
 
   function flattenFinishingsObj(fins) {
@@ -247,16 +344,17 @@ const ProductList = (() => {
   }
 
   function renderProductThumbHtml(prod, name, sizeClass = 'w-14 h-14') {
-    if (prod?.image_url) {
+    const imgSrc = String(prod?.image_url || (Array.isArray(prod?.images) && prod.images.find(Boolean)) || '').trim();
+    if (imgSrc) {
       return `
         <div class="${sizeClass} rounded-md border border-slate-200 overflow-hidden shrink-0 bg-slate-100">
-          <img src="${escapeHtml(prod.image_url)}" alt="${name}" class="w-full h-full object-cover" onerror="this.onerror=null; this.src='data:image/svg+xml;charset=UTF-8,%3Csvg%20width%3D%2256%22%20height%3D%2256%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22%23f1f5f9%22%2F%3E%3Ctext%20x%3D%2250%25%22%20y%3D%2250%25%22%20dominant-baseline%3D%22middle%22%20text-anchor%3D%22middle%22%20fill%3D%22%2394a3b8%22%20font-size%3D%2210%22%3EFoto%3C%2Ftext%3E%3C%2Fsvg%3E';" />
+          <img src="${escapeHtml(imgSrc)}" alt="${name}" class="w-full h-full object-cover" onerror="this.onerror=null; const p=this.parentElement; if(p){ p.className='${sizeClass} rounded-md border border-slate-200 flex items-center justify-center shrink-0 bg-slate-100 text-slate-400'; p.innerHTML='<i data-lucide=\\'package\\' class=\\'w-5 h-5\\'></i>'; if(window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons(); }" />
         </div>
       `;
     }
     return `
       <div class="${sizeClass} rounded-md border border-slate-200 flex items-center justify-center shrink-0 bg-slate-100 text-slate-400">
-        <i data-lucide="image" class="w-5 h-5"></i>
+        <i data-lucide="package" class="w-5 h-5"></i>
       </div>
     `;
   }
@@ -273,27 +371,66 @@ const ProductList = (() => {
     `;
   }
 
+  function checkStorefrontActivationRequirements(prod) {
+    if (!prod || typeof prod !== 'object') {
+      return { isComplete: false, missing: ['data_produk'] };
+    }
+    const missing = [];
+    const hasCoverImage = (Array.isArray(prod.images) && prod.images.some(img => Boolean(String(img || '').trim()))) ||
+      Boolean(prod.image_url && String(prod.image_url).trim() !== '');
+    if (!hasCoverImage) missing.push('images');
+
+    const cardVar = String(prod.card_variant || '').trim().toUpperCase();
+    if (!['A', 'B', 'C'].includes(cardVar)) missing.push('card_variant');
+
+    const cleanDesc = String(prod.description || '')
+      .replace(/<[^>]*>/g, '')
+      .replace(/&nbsp;/g, ' ')
+      .trim();
+    if (!cleanDesc) missing.push('description');
+
+    const normType = (typeof DB !== 'undefined' && typeof DB.normalizeProductType === 'function')
+      ? DB.normalizeProductType(prod.product_type)
+      : ((String(prod.product_type || '').trim().toLowerCase() === 'non_physical' || String(prod.product_type || '').trim().toLowerCase() === 'non_fisik') ? 'non_physical' : 'physical');
+
+    if (normType === 'physical' && prod.has_shipping !== false) {
+      const sc = prod.shipping_config || {};
+      const weightNum = parseFloat(sc.weight);
+      const hasCouriers = Array.isArray(sc.couriers) && sc.couriers.length > 0;
+      if (isNaN(weightNum) || weightNum <= 0 || !hasCouriers) {
+        missing.push('shipping');
+      }
+    }
+
+    return {
+      isComplete: missing.length === 0,
+      missing
+    };
+  }
+
   function renderStatusDropdownHtml(prod, statusMeta) {
     const prodId = escapeHtml(prod.id);
+    const closedLabel = statusMeta.triggerLabel || statusMeta.label;
     return `
       <div class="relative inline-block pl-status-select" data-id="${prodId}" data-status-key="${statusMeta.key}">
         <button
           type="button"
           aria-haspopup="listbox"
           aria-expanded="false"
-          class="pl-status-trigger h-8 px-2.5 rounded-md border text-xs font-semibold flex items-center justify-between gap-1.5 transition cursor-pointer select-none min-w-[100px] focus:border-[var(--color-primary)] focus:ring-2 focus:ring-[var(--color-primary-subtle)] outline-none ${statusMeta.triggerClass}"
+          title="${escapeHtml(statusMeta.label)}"
+          class="${STATUS_TRIGGER_LAYOUT_CLASS} ${statusMeta.triggerClass}"
         >
-          <span class="inline-flex items-center gap-1.5 truncate">
+          <span class="inline-flex items-center gap-1.5 min-w-0 truncate">
             <span class="pl-status-dot w-2 h-2 rounded-full shrink-0 ${statusMeta.dotClass}"></span>
-            <span class="pl-status-label truncate">${statusMeta.label}</span>
+            <span class="pl-status-label truncate">${escapeHtml(closedLabel)}</span>
           </span>
           <i class="bi bi-chevron-down pl-status-chevron text-[11px] text-[var(--color-primary)] shrink-0 transition-transform duration-150"></i>
         </button>
         <div
           role="listbox"
-          class="pl-status-popover hidden fixed bg-white border border-slate-200 rounded-md shadow-lg p-1 z-[70] min-w-[148px] max-h-60 overflow-y-auto"
+          class="pl-status-popover hidden fixed bg-white border border-slate-200 rounded-md shadow-lg p-1 z-[70] min-w-[164px] max-h-60 overflow-y-auto"
         >
-          ${STATUS_OPTIONS_META.map(opt => {
+          ${STATUS_OPTIONS_META.filter(opt => !opt.dropdownHidden).map(opt => {
             const isSelected = opt.key === statusMeta.key;
             return `
               <button
@@ -459,18 +596,21 @@ const ProductList = (() => {
         checked: hasAffiliate,
         configured: isAffiliateConfigured,
         activeText: `Afiliasi${affValStr ? ' ' + affValStr : ''}${isTieredAff ? ' (Grosir)' : ''}`,
-        inactiveText: 'Program Afiliasi',
+        inactiveText: 'Afiliasi',
         editAria: 'Edit Program Afiliasi'
       }
     ];
 
+    const createdText = formatProductShortDateTime(prod?.created_at);
+    const updatedText = formatProductShortDateTime(prod?.updated_at || prod?.created_at);
+
     return `
-      <div class="product-detail-panel bg-slate-50/70 border-t border-slate-100 px-3.5 py-2.5 sm:px-4 sm:py-3 cursor-default" data-detail-for="${prodId}">
-        <div class="flex flex-col md:flex-row md:flex-wrap md:items-center gap-x-5 gap-y-2 text-xs">
-          <!-- Metrik Ringkas: Terjual, Rating, Ulasan -->
-          <div class="flex flex-wrap items-center gap-2 sm:gap-2.5">
-            <div class="inline-flex items-center gap-1.5 bg-white border border-slate-200 rounded-md px-2.5 py-1">
-              <span class="text-slate-600">Terjual: <strong class="font-mono font-semibold text-slate-900">${salesDisplay}</strong></span>
+      <div class="product-detail-panel bg-slate-50/70 border-t border-slate-100 px-3.5 py-2 sm:px-4 sm:py-2.5 cursor-default" data-detail-for="${prodId}">
+        <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-[11px] sm:text-xs">
+          <!-- Bagian Kiri: Statistik & Program Aktif -->
+          <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-slate-600">
+            <span class="inline-flex items-center gap-1 bg-white border border-slate-200 rounded-md px-2 py-0.5">
+              <span>Terjual: <strong class="font-mono font-semibold text-slate-900">${salesDisplay}</strong></span>
               <button
                 type="button"
                 class="btn-toggle-metric-vis p-0.5 rounded text-slate-400 hover:text-[var(--color-primary)] transition cursor-pointer"
@@ -489,12 +629,12 @@ const ProductList = (() => {
                 title="Edit Terjual"
                 aria-label="Edit Terjual"
               >
-                <i class="bi bi-gear text-[11px]"></i>
+                <i class="bi bi-gear text-[10px]"></i>
               </button>
-            </div>
+            </span>
 
-            <div class="inline-flex items-center gap-1.5 bg-white border border-slate-200 rounded-md px-2.5 py-1">
-              <span class="text-slate-600">Rating: <strong class="font-mono font-semibold text-slate-900">${ratingDisplay}</strong></span>
+            <span class="inline-flex items-center gap-1 bg-white border border-slate-200 rounded-md px-2 py-0.5">
+              <span>Rating: <strong class="font-mono font-semibold text-slate-900">${ratingDisplay}</strong></span>
               <button
                 type="button"
                 class="btn-toggle-metric-vis p-0.5 rounded text-slate-400 hover:text-[var(--color-primary)] transition cursor-pointer"
@@ -513,58 +653,121 @@ const ProductList = (() => {
                 title="Edit Rating"
                 aria-label="Edit Rating"
               >
-                <i class="bi bi-gear text-[11px]"></i>
+                <i class="bi bi-gear text-[10px]"></i>
               </button>
-            </div>
+            </span>
 
             <button
               type="button"
-              class="btn-open-product-reviews inline-flex items-center gap-1 bg-white border border-slate-200 hover:border-[var(--color-primary)] rounded-md px-2.5 py-1 text-slate-600 hover:text-[var(--color-primary)] transition cursor-pointer"
+              class="btn-open-product-reviews inline-flex items-center gap-1 bg-white border border-slate-200 hover:border-[var(--color-primary)] rounded-md px-2 py-0.5 text-slate-600 hover:text-[var(--color-primary)] transition cursor-pointer"
               data-id="${prodId}"
               title="Buka Menu Ulasan Produk"
             >
               <span>Ulasan: <strong class="font-mono font-semibold">${reviewDisplay}</strong></span>
               <i class="bi bi-box-arrow-up-right text-[10px] opacity-70"></i>
             </button>
-          </div>
 
-          <!-- Program Aktif (Sejajar dengan Metrik di Desktop) -->
-          <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 md:pl-4 md:border-l md:border-slate-200">
+            <span class="text-slate-300">|</span>
+
             ${programChips.map(chip => {
               if (!chip.configured) {
                 return `
-                  <div class="inline-flex items-center justify-between sm:justify-start gap-2 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-slate-400">
-                    <span class="text-xs font-normal truncate">${escapeHtml(chip.inactiveText)}</span>
-                  </div>
+                  <span class="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-slate-400 font-normal">
+                    <span class="truncate">${escapeHtml(chip.inactiveText)}</span>
+                  </span>
                 `;
               }
               return `
-                <div class="inline-flex items-center justify-between sm:justify-start gap-2 rounded-md border border-slate-200 bg-white px-2.5 py-1 transition ${chip.checked ? 'text-[var(--color-primary)]' : 'text-slate-500'}">
-                  <span class="text-xs font-semibold truncate">${escapeHtml(chip.activeText)}</span>
-                  <div class="inline-flex items-center gap-1.5 shrink-0">
-                    <input
-                      type="checkbox"
-                      class="chk-toggle-program w-3.5 h-3.5 rounded border-slate-300 cursor-pointer accent-[var(--color-primary)]"
-                      data-id="${prodId}"
-                      data-program="${chip.key}"
-                      ${chip.checked ? 'checked' : ''}
-                      aria-label="Aktifkan ${escapeHtml(chip.activeText)}"
-                    />
-                    <button
-                      type="button"
-                      class="btn-edit-program p-0.5 rounded text-slate-400 hover:text-[var(--color-primary)] transition cursor-pointer"
-                      data-id="${prodId}"
-                      data-program="${chip.key}"
-                      title="${escapeHtml(chip.editAria)}"
-                      aria-label="${escapeHtml(chip.editAria)}"
-                    >
-                      <i class="bi bi-gear text-[11px]"></i>
-                    </button>
-                  </div>
-                </div>
+                <span class="inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 transition ${chip.checked ? 'border-[var(--color-primary)]/30 bg-[var(--color-primary-subtle)] text-[var(--color-primary)] font-semibold' : 'border-slate-200 bg-white text-slate-400 font-normal'}">
+                  <span class="truncate">${escapeHtml(chip.activeText)}</span>
+                  <input
+                    type="checkbox"
+                    class="chk-toggle-program w-3 h-3 rounded border-slate-300 cursor-pointer accent-[var(--color-primary)]"
+                    data-id="${prodId}"
+                    data-program="${chip.key}"
+                    ${chip.checked ? 'checked' : ''}
+                    aria-label="Aktifkan ${escapeHtml(chip.activeText)}"
+                  />
+                  <button
+                    type="button"
+                    class="btn-edit-program p-0.5 rounded transition cursor-pointer ${chip.checked ? 'text-[var(--color-primary)]/70 hover:text-[var(--color-primary)]' : 'text-slate-400 hover:text-[var(--color-primary)]'}"
+                    data-id="${prodId}"
+                    data-program="${chip.key}"
+                    title="${escapeHtml(chip.editAria)}"
+                    aria-label="${escapeHtml(chip.editAria)}"
+                  >
+                    <i class="bi bi-gear text-[10px]"></i>
+                  </button>
+                </span>
               `;
             }).join('')}
           </div>
+
+          <!-- Bagian Kanan: Tanggal Ditambahkan & Diperbarui -->
+          <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-x-2 gap-y-0.5 text-[10px] sm:text-[11px]">
+            <span class="text-slate-500">Ditambahkan: <strong class="font-mono font-medium">${escapeHtml(createdText)}</strong></span>
+            <span class="hidden sm:inline text-slate-300">|</span>
+            <span style="color: var(--color-primary);">Diperbarui: <strong class="font-mono font-semibold">${escapeHtml(updatedText)}</strong></span>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderActionDropdownHtml(prodId, escapedName, triggerSizeClass = 'w-8 h-8') {
+    return `
+      <div class="relative inline-block pl-action-select" data-id="${prodId}">
+        <button
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded="false"
+          title="Aksi produk"
+          class="pl-action-trigger ${triggerSizeClass} rounded-md border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 hover:text-[var(--color-primary)] hover:border-[var(--color-primary)] focus:border-[var(--color-primary)] focus:ring-2 focus:ring-[var(--color-primary-subtle)] outline-none transition inline-flex items-center justify-center cursor-pointer"
+        >
+          <i class="bi bi-chevron-down pl-action-chevron text-xs transition-transform duration-150"></i>
+        </button>
+        <div
+          role="menu"
+          class="pl-action-popover hidden fixed bg-white border border-slate-200 rounded-md shadow-lg p-1 z-[70] min-w-[160px] text-left"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            class="btn-edit-product pl-action-option w-full flex items-center gap-2 px-2.5 py-1.5 rounded text-xs text-slate-700 hover:bg-slate-100/80 hover:text-[var(--color-primary)] text-left transition cursor-pointer"
+            data-id="${prodId}"
+          >
+            <i data-lucide="edit-3" class="w-3.5 h-3.5 shrink-0"></i>
+            <span>Edit</span>
+          </button>
+          <a
+            href="#"
+            role="menuitem"
+            class="btn-preview-product-dummy pl-action-option w-full flex items-center gap-2 px-2.5 py-1.5 rounded text-xs text-slate-700 hover:bg-slate-100/80 hover:text-[var(--color-primary)] text-left transition cursor-pointer"
+            data-id="${prodId}"
+          >
+            <i data-lucide="eye" class="w-3.5 h-3.5 shrink-0"></i>
+            <span>Pratinjau</span>
+          </a>
+          <a
+            href="#"
+            role="menuitem"
+            class="btn-share-product-dummy pl-action-option w-full flex items-center gap-2 px-2.5 py-1.5 rounded text-xs text-slate-700 hover:bg-slate-100/80 hover:text-[var(--color-primary)] text-left transition cursor-pointer"
+            data-id="${prodId}"
+          >
+            <i data-lucide="share-2" class="w-3.5 h-3.5 shrink-0"></i>
+            <span>Bagikan</span>
+          </a>
+          <div class="my-1 border-t border-slate-100"></div>
+          <button
+            type="button"
+            role="menuitem"
+            class="btn-delete-product pl-action-option w-full flex items-center gap-2 px-2.5 py-1.5 rounded text-xs text-rose-600 hover:bg-rose-50 text-left font-medium transition cursor-pointer"
+            data-id="${prodId}"
+            data-name="${escapedName}"
+          >
+            <i data-lucide="trash-2" class="w-3.5 h-3.5 shrink-0"></i>
+            <span>Hapus</span>
+          </button>
         </div>
       </div>
     `;
@@ -576,7 +779,7 @@ const ProductList = (() => {
     const nameRaw = String(prod.name || 'Produk Tanpa Nama').trim();
     const name = escapeHtml(nameRaw);
     const posNameRaw = String(prod.pos_name || '').trim();
-    const showPosName = Boolean(posNameRaw && posNameRaw.toLowerCase() !== nameRaw.toLowerCase());
+    const posDisplayName = posNameRaw || nameRaw;
 
     const statusMeta = getProductStatusMeta(prod);
     const priceText = getProductPriceDisplay(prod);
@@ -596,7 +799,11 @@ const ProductList = (() => {
             ${renderProductThumbHtml(prod, name, 'w-14 h-14')}
             <div class="flex-1 min-w-0">
               <div class="text-sm font-medium text-slate-900 leading-snug truncate block w-full" title="${name}">${name}</div>
-              ${showPosName ? `<div class="text-[11px] text-slate-500 mt-0.5 truncate block w-full" title="POS: ${escapeHtml(posNameRaw)}">POS: ${escapeHtml(posNameRaw)}</div>` : ''}
+              <div class="text-[11px] text-slate-500 mt-0.5 truncate block w-full" title="ID Produk: ${prodId} | POS: ${escapeHtml(posDisplayName)}">
+                <span class="font-mono font-semibold" style="color: var(--color-primary);">ID Produk: ${prodId}</span>
+                <span class="text-slate-300 mx-1">|</span>
+                <span>POS: ${escapeHtml(posDisplayName)}</span>
+              </div>
               <div class="text-[11px] text-slate-400 mt-0.5 truncate block w-full">${categoryName}${subCategoryName}</div>
               <div class="flex items-center flex-wrap gap-1.5 mt-1.5">
                 ${programBadges}
@@ -610,39 +817,10 @@ const ProductList = (() => {
             ${renderStockTriggerHtml(prod, stockMeta)}
           </div>
 
-          <!-- Baris Bawah: Dropdown Status & Tombol Aksi -->
+          <!-- Baris Bawah: Dropdown Status & Dropdown Aksi -->
           <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
             <div>${renderStatusDropdownHtml(prod, statusMeta)}</div>
-            <div class="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                class="btn-share-product min-h-[36px] min-w-[36px] px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50 hover:text-[var(--color-primary)] hover:border-[var(--color-primary)] transition inline-flex items-center justify-center cursor-pointer"
-                data-id="${prodId}"
-                aria-label="Bagikan tautan produk"
-                title="Salin tautan produk"
-              >
-                <i class="bi bi-share text-xs"></i>
-              </button>
-              <button
-                type="button"
-                class="btn-edit-product min-h-[36px] px-3 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-[var(--color-primary)] hover:border-[var(--color-primary)] transition inline-flex items-center gap-1.5 cursor-pointer"
-                data-id="${prodId}"
-                title="Ubah Produk"
-              >
-                <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
-                <span>Edit</span>
-              </button>
-              <button
-                type="button"
-                class="btn-delete-product min-h-[36px] px-3 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-red-50 hover:text-red-600 hover:border-red-200 transition inline-flex items-center gap-1.5 cursor-pointer"
-                data-id="${prodId}"
-                data-name="${name}"
-                title="Hapus Produk"
-              >
-                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                <span>Hapus</span>
-              </button>
-            </div>
+            <div>${renderActionDropdownHtml(prodId, name, 'w-8 h-8')}</div>
           </div>
         </div>
 
@@ -659,7 +837,7 @@ const ProductList = (() => {
     const nameRaw = String(prod.name || 'Produk Tanpa Nama').trim();
     const name = escapeHtml(nameRaw);
     const posNameRaw = String(prod.pos_name || '').trim();
-    const showPosName = Boolean(posNameRaw && posNameRaw.toLowerCase() !== nameRaw.toLowerCase());
+    const posDisplayName = posNameRaw || nameRaw;
 
     const statusMeta = getProductStatusMeta(prod);
     const priceText = getProductPriceDisplay(prod);
@@ -679,7 +857,11 @@ const ProductList = (() => {
             ${renderProductThumbHtml(prod, name, 'w-12 h-12')}
             <div class="min-w-0 flex-1">
               <div class="text-sm font-medium text-slate-900 group-hover:text-[var(--color-primary)] transition truncate block max-w-[210px] xl:max-w-[270px]" title="${name}">${name}</div>
-              ${showPosName ? `<div class="text-[11px] text-slate-500 mt-0.5 truncate block max-w-[210px] xl:max-w-[270px]" title="POS: ${escapeHtml(posNameRaw)}">POS: ${escapeHtml(posNameRaw)}</div>` : ''}
+              <div class="text-[11px] text-slate-500 mt-0.5 truncate block max-w-[210px] xl:max-w-[270px]" title="ID Produk: ${prodId} | POS: ${escapeHtml(posDisplayName)}">
+                <span class="font-mono font-semibold" style="color: var(--color-primary);">ID Produk: ${prodId}</span>
+                <span class="text-slate-300 mx-1">|</span>
+                <span>POS: ${escapeHtml(posDisplayName)}</span>
+              </div>
               <div class="text-[11px] text-slate-400 mt-0.5 truncate block max-w-[210px] xl:max-w-[270px]">${categoryName}${subCategoryName}</div>
             </div>
           </div>
@@ -708,37 +890,8 @@ const ProductList = (() => {
         </td>
 
         <!-- 6. Aksi -->
-        <td class="p-3.5 align-middle whitespace-nowrap">
-          <div class="flex items-center justify-end gap-1.5">
-            <button
-              type="button"
-              class="btn-share-product px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50 hover:text-[var(--color-primary)] hover:border-[var(--color-primary)] transition inline-flex items-center justify-center cursor-pointer"
-              data-id="${prodId}"
-              aria-label="Bagikan tautan produk"
-              title="Salin tautan produk"
-            >
-              <i class="bi bi-share text-xs"></i>
-            </button>
-            <button
-              type="button"
-              class="btn-edit-product px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-[var(--color-primary)] hover:border-[var(--color-primary)] transition inline-flex items-center gap-1 cursor-pointer"
-              data-id="${prodId}"
-              title="Ubah Produk"
-            >
-              <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
-              <span>Edit</span>
-            </button>
-            <button
-              type="button"
-              class="btn-delete-product px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-red-50 hover:text-red-600 hover:border-red-200 transition inline-flex items-center gap-1 cursor-pointer"
-              data-id="${prodId}"
-              data-name="${name}"
-              title="Hapus Produk"
-            >
-              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-              <span>Hapus</span>
-            </button>
-          </div>
+        <td class="p-3.5 align-middle whitespace-nowrap text-right">
+          ${renderActionDropdownHtml(prodId, name, 'w-8 h-8')}
         </td>
       </tr>
       <tr class="product-detail-row ${isExpanded ? '' : 'hidden'}" data-detail-for="${prodId}">
@@ -750,9 +903,13 @@ const ProductList = (() => {
   }
 
   function closeAllFilterDropdowns() {
-    document.querySelectorAll('.pl-select-popover, .pl-status-popover').forEach(pop => pop.classList.add('hidden'));
+    document.querySelectorAll('.pl-select-popover, .pl-status-popover, .pl-action-popover').forEach(pop => pop.classList.add('hidden'));
     document.querySelectorAll('.pl-select-chevron, .pl-status-chevron').forEach(chev => chev.classList.remove('rotate-180'));
-    document.querySelectorAll('.pl-select-trigger, .pl-status-trigger').forEach(trig => trig.setAttribute('aria-expanded', 'false'));
+    document.querySelectorAll('.pl-action-chevron').forEach(chev => {
+      chev.classList.remove('bi-chevron-up');
+      chev.classList.add('bi-chevron-down');
+    });
+    document.querySelectorAll('.pl-select-trigger, .pl-status-trigger, .pl-action-trigger').forEach(trig => trig.setAttribute('aria-expanded', 'false'));
   }
 
   function bindGlobalFilterDropdownListeners() {
@@ -761,7 +918,7 @@ const ProductList = (() => {
 
     document.addEventListener('click', e => {
       if (!e.target || typeof e.target.closest !== 'function') return;
-      if (!e.target.closest('.pl-custom-select') && !e.target.closest('.pl-status-select')) {
+      if (!e.target.closest('.pl-custom-select') && !e.target.closest('.pl-status-select') && !e.target.closest('.pl-action-select')) {
         closeAllFilterDropdowns();
       }
     });
@@ -784,40 +941,47 @@ const ProductList = (() => {
     });
 
     document.addEventListener('scroll', e => {
-      if (e.target && e.target.classList && (e.target.classList.contains('pl-status-popover') || e.target.classList.contains('pl-select-popover'))) {
+      if (e.target && e.target.classList && (e.target.classList.contains('pl-status-popover') || e.target.classList.contains('pl-select-popover') || e.target.classList.contains('pl-action-popover'))) {
         return;
       }
-      if (document.querySelector('.pl-status-popover:not(.hidden)')) {
+      if (document.querySelector('.pl-status-popover:not(.hidden), .pl-action-popover:not(.hidden)')) {
         closeAllFilterDropdowns();
       }
     }, true);
 
     window.addEventListener('resize', () => {
-      if (document.querySelector('.pl-status-popover:not(.hidden)')) {
+      if (document.querySelector('.pl-status-popover:not(.hidden), .pl-action-popover:not(.hidden)')) {
         closeAllFilterDropdowns();
       }
     });
   }
 
-  function renderFilterDropdown({ filterKey, triggerId, selectedValue, options, wrapperClass = '' }) {
+  function renderFilterDropdown({ filterKey, triggerId, selectedValue, options, wrapperClass = '', triggerClass = '', popoverClass = '', leadingIconClass = '' }) {
     const safeOptions = Array.isArray(options) ? options : [];
     const currentOpt = safeOptions.find(opt => String(opt.value) === String(selectedValue)) || safeOptions[0] || { value: 'all', label: 'Pilih...' };
+    const effectiveWrapperClass = wrapperClass || 'w-full';
+    const effectiveTriggerClass = triggerClass || 'w-full';
+    const effectivePopoverClass = popoverClass || 'left-0 right-0';
 
     return `
-      <div class="relative w-full pl-custom-select ${wrapperClass}" data-filter-key="${escapeHtml(filterKey)}">
+      <div class="relative pl-custom-select ${effectiveWrapperClass}" data-filter-key="${escapeHtml(filterKey)}">
         <button
           type="button"
           id="${escapeHtml(triggerId)}"
           aria-haspopup="listbox"
           aria-expanded="false"
-          class="pl-select-trigger w-full h-9 sm:h-10 px-3 rounded-md border border-slate-300 bg-white text-xs sm:text-sm font-normal text-slate-800 flex items-center justify-between gap-2 focus:border-[var(--color-primary)] focus:ring-2 focus:ring-[var(--color-primary-subtle)] outline-none transition cursor-pointer select-none"
+          title="${escapeHtml(currentOpt.label)}"
+          class="pl-select-trigger ${effectiveTriggerClass} h-9 sm:h-10 px-3 rounded-md border border-slate-300 bg-white text-xs sm:text-sm font-normal text-slate-800 flex items-center justify-between gap-2 focus:border-[var(--color-primary)] focus:ring-2 focus:ring-[var(--color-primary-subtle)] outline-none transition cursor-pointer select-none"
         >
-          <span class="truncate text-left">${escapeHtml(currentOpt.label)}</span>
+          <span class="inline-flex items-center gap-1.5 min-w-0 flex-1">
+            ${leadingIconClass ? `<i class="${escapeHtml(leadingIconClass)} text-xs text-slate-500 shrink-0"></i>` : ''}
+            <span class="block min-w-0 overflow-hidden text-ellipsis whitespace-nowrap truncate text-left">${escapeHtml(currentOpt.label)}</span>
+          </span>
           <i class="bi bi-chevron-down pl-select-chevron text-xs text-slate-400 shrink-0 transition-transform duration-150"></i>
         </button>
         <div
           role="listbox"
-          class="pl-select-popover hidden absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-md shadow-lg p-1 z-50 max-h-60 overflow-y-auto"
+          class="pl-select-popover hidden absolute ${effectivePopoverClass} top-full mt-1 bg-white border border-slate-200 rounded-md shadow-lg p-1 z-50 max-h-60 overflow-y-auto"
         >
           ${safeOptions.map(opt => {
             const isSelected = String(opt.value) === String(currentOpt.value);
@@ -853,7 +1017,7 @@ const ProductList = (() => {
           <div class="flex flex-wrap items-center justify-center gap-2.5">
             <button type="button" id="btn-empty-add-product" class="btn-primary-brand px-4 py-2 rounded-md text-xs font-bold text-white shadow-none transition flex items-center gap-1.5 cursor-pointer">
               <i class="bi bi-plus-lg text-xs"></i>
-              <span>Tambah Produk Baru</span>
+              <span>Produk Baru</span>
             </button>
             <button type="button" id="btn-reset-filter" class="px-4 py-2 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-none transition cursor-pointer">
               Reset Filter
@@ -920,9 +1084,9 @@ const ProductList = (() => {
                 <th class="p-3.5 min-w-[220px]">Produk</th>
                 <th class="p-3.5 min-w-[115px]">Stok</th>
                 <th class="p-3.5 min-w-[130px]">Harga</th>
-                <th class="p-3.5 min-w-[125px]">Status</th>
+                <th class="p-3.5 min-w-[150px]">Status</th>
                 <th class="p-3.5 min-w-[135px]">Program</th>
-                <th class="p-3.5 w-44 text-right">Aksi</th>
+                <th class="p-3.5 w-20 text-right">Aksi</th>
               </tr>
             </thead>
             <tbody id="product-list-desktop-body" class="divide-y divide-slate-100">
@@ -966,13 +1130,15 @@ const ProductList = (() => {
           return true;
         });
       }
+      products = sortProducts(products, filterState.sort);
     } catch (err) {
       console.error('[ProductList] Gagal memuat data produk:', err);
     }
 
     const totalCount = allProducts.length;
-    const activeCount = allProducts.filter(p => p && p.status !== 'draft' && p.is_active !== false).length;
-    const posOnlyCount = allProducts.filter(p => p && p.status !== 'draft' && p.is_active === false).length;
+    const activeCount = allProducts.filter(p => p && p.status !== 'draft' && p.status !== 'paused' && p.is_active === true).length;
+    const posOnlyCount = allProducts.filter(p => p && p.status !== 'draft' && p.status !== 'paused' && p.is_active === false && p.pos_visible !== false).length;
+    const pausedCount = allProducts.filter(p => p && p.status === 'paused').length;
     const draftCount = allProducts.filter(p => p && p.status === 'draft').length;
 
     const productTypeOptions = [
@@ -995,12 +1161,15 @@ const ProductList = (() => {
       { value: 'none', label: 'Tanpa Program' }
     ];
 
-    const statusOptions = [
-      { value: 'all', label: 'Semua Status' },
-      { value: 'active', label: 'Aktif' },
-      { value: 'pos_only', label: 'Jeda' },
-      { value: 'draft', label: 'Draf' }
+    const sortOptions = [
+      { value: 'created_desc', label: 'Produk Terbaru' },
+      { value: 'price_desc', label: 'Produk Termahal' },
+      { value: 'price_asc', label: 'Produk Termurah' },
+      { value: 'id', label: 'ID Produk' },
+      { value: 'updated_desc', label: 'Terakhir Diperbarui' }
     ];
+
+    const statCardClass = 'bg-white rounded-lg border-0 shadow-none p-3.5 sm:p-4 flex items-center gap-3';
 
     try {
       container.innerHTML = `
@@ -1014,9 +1183,9 @@ const ProductList = (() => {
         </style>
         <div class="w-full max-w-none space-y-3 px-2 sm:px-0 py-2 sm:py-0 pb-6 sm:pb-12">
 
-          <!-- Ringkasan Metrik Produk -->
-          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div class="bg-white rounded-lg border-0 shadow-none p-3.5 sm:p-4 flex items-center gap-3">
+          <!-- Baris 1: 5 Kartu Statistik (Read-Only) -->
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+            <div class="${statCardClass}">
               <div class="w-10 h-10 rounded-lg bg-[var(--color-primary-subtle)] text-[var(--color-primary)] flex items-center justify-center shrink-0">
                 <i data-lucide="package" class="w-5 h-5"></i>
               </div>
@@ -1026,27 +1195,37 @@ const ProductList = (() => {
               </div>
             </div>
 
-            <div class="bg-white rounded-lg border-0 shadow-none p-3.5 sm:p-4 flex items-center gap-3">
+            <div class="${statCardClass}">
               <div class="w-10 h-10 rounded-lg bg-[var(--color-primary-subtle)] text-[var(--color-primary)] flex items-center justify-center shrink-0">
                 <i data-lucide="store" class="w-5 h-5"></i>
               </div>
               <div class="min-w-0">
-                <div class="text-[11px] font-medium text-slate-500">Aktif</div>
+                <div class="text-[11px] font-medium text-slate-500">Etalase Toko Online</div>
                 <div id="metric-active-count" class="font-mono text-lg sm:text-xl font-bold text-[var(--color-primary)]">${activeCount}</div>
               </div>
             </div>
 
-            <div class="bg-white rounded-lg border-0 shadow-none p-3.5 sm:p-4 flex items-center gap-3">
+            <div class="${statCardClass}">
+              <div class="w-10 h-10 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+                <i data-lucide="monitor" class="w-5 h-5"></i>
+              </div>
+              <div class="min-w-0">
+                <div class="text-[11px] font-medium text-slate-500">POS Only</div>
+                <div id="metric-pos-only-count" class="font-mono text-lg sm:text-xl font-bold text-sky-700">${posOnlyCount}</div>
+              </div>
+            </div>
+
+            <div class="${statCardClass}">
               <div class="w-10 h-10 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
                 <i data-lucide="pause-circle" class="w-5 h-5"></i>
               </div>
               <div class="min-w-0">
                 <div class="text-[11px] font-medium text-slate-500">Jeda</div>
-                <div id="metric-pos-only-count" class="font-mono text-lg sm:text-xl font-bold text-slate-700">${posOnlyCount}</div>
+                <div id="metric-paused-count" class="font-mono text-lg sm:text-xl font-bold text-slate-700">${pausedCount}</div>
               </div>
             </div>
 
-            <div class="bg-white rounded-lg border-0 shadow-none p-3.5 sm:p-4 flex items-center gap-3">
+            <div class="${statCardClass} col-span-2 sm:col-span-1">
               <div class="w-10 h-10 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
                 <i data-lucide="file-text" class="w-5 h-5"></i>
               </div>
@@ -1057,37 +1236,12 @@ const ProductList = (() => {
             </div>
           </div>
 
-          <!-- Kartu Pencarian & Filter -->
+          <!-- Kartu Pencarian, CTA & Filter Tampilan -->
           <div class="bg-white rounded-lg border-0 shadow-none p-3.5 sm:p-4 space-y-3">
-            <!-- Baris Tab Status Cepat & Tombol Tambah Produk Baru -->
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 border-b border-slate-100 pb-3">
-              <div class="flex items-center gap-1.5 overflow-x-auto scrollbar-none">
-                <button type="button" class="quick-status-tab px-3 py-1.5 rounded-md text-xs font-semibold shadow-none transition flex items-center gap-1.5 shrink-0 cursor-pointer ${filterState.status === 'all' ? 'bg-[var(--color-primary)] text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-700'}" data-status="all">
-                  <span>Semua (<span class="quick-status-count">${totalCount}</span>)</span>
-                </button>
-                <button type="button" class="quick-status-tab px-3 py-1.5 rounded-md text-xs font-semibold shadow-none transition flex items-center gap-1.5 shrink-0 cursor-pointer ${filterState.status === 'active' ? 'bg-[var(--color-primary)] text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-700'}" data-status="active">
-                  <span class="w-2 h-2 rounded-full ${filterState.status === 'active' ? 'bg-white' : 'bg-[var(--color-primary)]'}"></span>
-                  <span>Aktif (<span class="quick-status-count">${activeCount}</span>)</span>
-                </button>
-                <button type="button" class="quick-status-tab px-3 py-1.5 rounded-md text-xs font-semibold shadow-none transition flex items-center gap-1.5 shrink-0 cursor-pointer ${filterState.status === 'pos_only' ? 'bg-[var(--color-primary)] text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-700'}" data-status="pos_only">
-                  <span class="w-2 h-2 rounded-full ${filterState.status === 'pos_only' ? 'bg-white' : 'bg-slate-400'}"></span>
-                  <span>Jeda (<span class="quick-status-count">${posOnlyCount}</span>)</span>
-                </button>
-                <button type="button" class="quick-status-tab px-3 py-1.5 rounded-md text-xs font-semibold shadow-none transition flex items-center gap-1.5 shrink-0 cursor-pointer ${filterState.status === 'draft' ? 'bg-[var(--color-primary)] text-white' : 'bg-slate-100 hover:bg-slate-200 text-slate-700'}" data-status="draft">
-                  <span class="w-2 h-2 rounded-full ${filterState.status === 'draft' ? 'bg-white' : 'bg-amber-500'}"></span>
-                  <span>Draf (<span class="quick-status-count">${draftCount}</span>)</span>
-                </button>
-              </div>
-              <button type="button" id="btn-add-product-main" class="btn-primary-brand w-full sm:w-auto sm:ml-auto px-4 h-9 rounded-md text-xs font-bold text-white shadow-none transition inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer">
-                <i class="bi bi-plus-lg text-xs"></i>
-                <span>Tambah Produk Baru</span>
-              </button>
-            </div>
-
-            <!-- Baris Input Cari & Custom Dropdown Filter -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 pt-0.5">
+            <!-- Baris 2: Pencarian & Tombol Aksi Utama -->
+            <div class="flex flex-wrap sm:flex-nowrap items-center gap-2.5">
               <!-- Input Pencarian -->
-              <div class="relative sm:col-span-2 lg:col-span-4">
+              <div class="relative flex-1 min-w-[200px]">
                 <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
                 <input
                   type="text"
@@ -1103,8 +1257,53 @@ const ProductList = (() => {
                 ` : ''}
               </div>
 
+              <!-- Pengaturan Format ID, Buat Promo & Produk Baru -->
+              <div class="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  id="btn-product-id-format"
+                  class="w-9 h-9 sm:w-10 sm:h-10 rounded-md border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 hover:border-[var(--color-primary)] hover:text-[var(--color-primary)] shadow-none transition inline-flex items-center justify-center shrink-0 cursor-pointer"
+                  title="Format ID Produk (hanya dapat diatur 1 kali)"
+                  aria-label="Format ID Produk"
+                >
+                  <i data-lucide="settings" class="w-4 h-4"></i>
+                </button>
+                <button
+                  type="button"
+                  id="btn-create-promo"
+                  class="px-3.5 h-9 sm:h-10 rounded-md border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:border-[var(--color-primary)] hover:text-[var(--color-primary)] shadow-none transition inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+                >
+                  <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                  <span>Buat Promo</span>
+                </button>
+                <button
+                  type="button"
+                  id="btn-add-product-main"
+                  class="btn-primary-brand px-4 h-9 sm:h-10 rounded-md text-xs font-bold text-white shadow-none transition inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+                >
+                  <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                  <span>Produk Baru</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Baris 3: Filter Tampilan -->
+            <div class="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
+              <span class="text-xs font-medium text-slate-500 shrink-0">Filter Tampilan :</span>
+
+              <!-- Urutkan -->
+              ${renderFilterDropdown({
+                filterKey: 'sort',
+                triggerId: 'sort-product-select',
+                selectedValue: filterState.sort,
+                options: sortOptions,
+                wrapperClass: 'w-[155px] sm:w-[165px] shrink-0',
+                triggerClass: 'w-[155px] sm:w-[165px] shrink-0',
+                popoverClass: 'left-0 min-w-[185px]'
+              })}
+
               <!-- Filter Jenis Produk -->
-              <div class="lg:col-span-2">
+              <div class="flex-1 min-w-[130px] sm:flex-initial sm:w-[150px]">
                 ${renderFilterDropdown({
                   filterKey: 'product_type',
                   triggerId: 'filter-product-type-trigger',
@@ -1114,7 +1313,7 @@ const ProductList = (() => {
               </div>
 
               <!-- Filter Kategori -->
-              <div class="lg:col-span-2">
+              <div class="flex-1 min-w-[140px] sm:flex-initial sm:w-[165px]">
                 ${renderFilterDropdown({
                   filterKey: 'category_id',
                   triggerId: 'filter-category-id-trigger',
@@ -1124,22 +1323,12 @@ const ProductList = (() => {
               </div>
 
               <!-- Filter Program -->
-              <div class="lg:col-span-2">
+              <div class="flex-1 min-w-[140px] sm:flex-initial sm:w-[155px]">
                 ${renderFilterDropdown({
                   filterKey: 'program',
                   triggerId: 'filter-program-trigger',
                   selectedValue: filterState.program,
                   options: programOptions
-                })}
-              </div>
-
-              <!-- Filter Status -->
-              <div class="lg:col-span-2">
-                ${renderFilterDropdown({
-                  filterKey: 'status',
-                  triggerId: 'filter-status-trigger',
-                  selectedValue: filterState.status,
-                  options: statusOptions
                 })}
               </div>
             </div>
@@ -1248,6 +1437,23 @@ const ProductList = (() => {
             <div id="program-modal-body" class="px-5 py-4 space-y-3"></div>
 
             <div id="program-modal-footer" class="px-5 py-3.5 border-t border-slate-100 bg-white flex items-center justify-end gap-2.5"></div>
+          </div>
+        </div>
+
+        <!-- MODAL PENGATURAN FORMAT ID PRODUK (1X SEUMUR HIDUP PER AKUN) -->
+        <div id="modal-product-id-format" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-[90] hidden flex items-center justify-center p-4">
+          <div class="bg-white rounded-lg border border-slate-200 shadow-xl max-w-md w-full overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-3">
+              <div class="min-w-0">
+                <h3 class="text-sm sm:text-base font-bold text-slate-900">Format ID Produk</h3>
+                <p class="text-xs text-slate-500 mt-0.5">Atur standar penomoran ID produk toko Anda.</p>
+              </div>
+              <button type="button" id="btn-close-pid-format-x" aria-label="Tutup" class="w-7 h-7 rounded-md text-base leading-none font-semibold text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer shrink-0 flex items-center justify-center" title="Tutup">
+                &times;
+              </button>
+            </div>
+            <div id="pid-format-modal-body" class="px-5 py-4 space-y-3"></div>
+            <div id="pid-format-modal-footer" class="px-5 py-3.5 border-t border-slate-100 bg-white flex items-center justify-end gap-2.5"></div>
           </div>
         </div>
       `;
@@ -1368,30 +1574,16 @@ const ProductList = (() => {
     const btnResetFilter = document.getElementById('btn-reset-filter');
     if (btnResetFilter) {
       btnResetFilter.addEventListener('click', () => {
-        filterState = { search: '', product_type: 'all', category_id: 'all', program: 'all', status: 'all' };
+        filterState = { search: '', product_type: 'all', category_id: 'all', program: 'all', status: 'all', sort: 'created_desc' };
         renderList();
       });
     }
-
-    document.querySelectorAll('.quick-status-tab').forEach(tab => {
-      tab.addEventListener('click', () => {
-        filterState.status = tab.getAttribute('data-status') || 'all';
-        renderList();
-      });
-    });
 
     // Pembaruan & sinkronisasi Custom Dropdown Status (kartu mobile & tabel desktop)
     function updateProductStatusInDb(id, nextStatusKey) {
       const targetMeta = getStatusMetaByKey(nextStatusKey);
       const fullProd = (window.DB && typeof DB.getProductById === 'function') ? DB.getProductById(id) : null;
       if (!fullProd) return false;
-
-      const isCurrentlyDraft = fullProd.status === 'draft';
-      const isTargetDraft = targetMeta.key === 'draft';
-
-      if (!isCurrentlyDraft && !isTargetDraft && typeof DB.toggleActive === 'function') {
-        return DB.toggleActive(id, targetMeta.isActiveValue);
-      }
 
       if (typeof DB.updateProduct === 'function') {
         const flatFinishings = flattenFinishingsObj(fullProd.finishings);
@@ -1401,7 +1593,8 @@ const ProductList = (() => {
           {
             ...fullProd,
             status: targetMeta.statusValue,
-            is_active: targetMeta.isActiveValue
+            is_active: targetMeta.isActiveValue,
+            pos_visible: targetMeta.posVisibleValue
           },
           Array.isArray(fullProd.materials) ? fullProd.materials : [],
           flatFinishings
@@ -1414,12 +1607,14 @@ const ProductList = (() => {
 
     function syncStatusDropdownDom(id, nextStatusKey) {
       const meta = getStatusMetaByKey(nextStatusKey);
+      const closedLabel = meta.triggerLabel || meta.label;
 
       document.querySelectorAll(`.pl-status-select[data-id="${id}"]`).forEach(wrapper => {
         wrapper.setAttribute('data-status-key', meta.key);
         const trig = wrapper.querySelector('.pl-status-trigger');
         if (trig) {
-          trig.className = `pl-status-trigger h-8 px-2.5 rounded-md border text-xs font-semibold flex items-center justify-between gap-1.5 transition cursor-pointer select-none min-w-[100px] focus:border-[var(--color-primary)] focus:ring-2 focus:ring-[var(--color-primary-subtle)] outline-none ${meta.triggerClass}`;
+          trig.title = meta.label;
+          trig.className = `${STATUS_TRIGGER_LAYOUT_CLASS} ${meta.triggerClass}`;
         }
         const dot = wrapper.querySelector('.pl-status-dot');
         if (dot) {
@@ -1427,7 +1622,7 @@ const ProductList = (() => {
         }
         const labelEl = wrapper.querySelector('.pl-status-label');
         if (labelEl) {
-          labelEl.textContent = meta.label;
+          labelEl.textContent = closedLabel;
         }
         wrapper.querySelectorAll('.pl-status-option').forEach(optBtn => {
           const optKey = optBtn.getAttribute('data-value');
@@ -1447,25 +1642,21 @@ const ProductList = (() => {
 
       const allProds = DB.getProducts() || [];
       const totalCnt = allProds.length;
-      const activeCnt = allProds.filter(p => p && p.status !== 'draft' && p.is_active !== false).length;
-      const posOnlyCnt = allProds.filter(p => p && p.status !== 'draft' && p.is_active === false).length;
+      const activeCnt = allProds.filter(p => p && p.status !== 'draft' && p.status !== 'paused' && p.is_active === true).length;
+      const posOnlyCnt = allProds.filter(p => p && p.status !== 'draft' && p.status !== 'paused' && p.is_active === false && p.pos_visible !== false).length;
+      const pausedCnt = allProds.filter(p => p && p.status === 'paused').length;
       const draftCnt = allProds.filter(p => p && p.status === 'draft').length;
 
+      const metricTotal = document.getElementById('metric-total-count');
+      if (metricTotal) metricTotal.textContent = String(totalCnt);
       const metricActive = document.getElementById('metric-active-count');
       if (metricActive) metricActive.textContent = String(activeCnt);
       const metricPosOnly = document.getElementById('metric-pos-only-count');
       if (metricPosOnly) metricPosOnly.textContent = String(posOnlyCnt);
+      const metricPaused = document.getElementById('metric-paused-count');
+      if (metricPaused) metricPaused.textContent = String(pausedCnt);
       const metricDraft = document.getElementById('metric-draft-count');
       if (metricDraft) metricDraft.textContent = String(draftCnt);
-
-      const tabCounts = { all: totalCnt, active: activeCnt, pos_only: posOnlyCnt, draft: draftCnt };
-      document.querySelectorAll('.quick-status-tab').forEach(tab => {
-        const st = tab.getAttribute('data-status');
-        const cntEl = tab.querySelector('.quick-status-count');
-        if (cntEl && Object.prototype.hasOwnProperty.call(tabCounts, st)) {
-          cntEl.textContent = String(tabCounts[st]);
-        }
-      });
     }
 
     document.querySelectorAll('.pl-status-trigger').forEach(trigger => {
@@ -1518,12 +1709,39 @@ const ProductList = (() => {
         if (!id || !nextStatusKey || nextStatusKey === currentKey) return;
 
         try {
+          if (nextStatusKey === 'both' || nextStatusKey === 'store_only' || nextStatusKey === 'active') {
+            const fullProd = (window.DB && typeof DB.getProductById === 'function') ? DB.getProductById(id) : null;
+            const activationCheck = checkStorefrontActivationRequirements(fullProd);
+            if (!activationCheck.isComplete) {
+              syncStatusDropdownDom(id, currentKey);
+              if (appObj && typeof appObj.showToast === 'function') {
+                appObj.showToast('Lengkapi data etalase terlebih dahulu.', 'warning');
+              }
+              try {
+                if (typeof sessionStorage !== 'undefined') {
+                  sessionStorage.setItem('sc_pending_force_storefront_id', String(id));
+                }
+              } catch (_) {}
+              if (window.ProductForm && typeof window.ProductForm.setPendingEditForceStorefront === 'function') {
+                window.ProductForm.setPendingEditForceStorefront(id);
+              }
+              if (appObj && typeof appObj.navigate === 'function') {
+                appObj.navigate('edit', id);
+              } else if (window.ProductForm && typeof window.ProductForm.loadProductForEdit === 'function') {
+                window.ProductForm.loadProductForEdit(id, { forceEnableStorefront: true });
+              }
+              return;
+            }
+          }
+
           const updated = updateProductStatusInDb(id, nextStatusKey);
           if (updated) {
             if (appObj && typeof appObj.showToast === 'function') {
               const toastMap = {
-                active: 'Status produk diubah menjadi Aktif.',
-                pos_only: 'Status produk diubah menjadi Jeda.',
+                both: 'Status produk diubah menjadi Aktif Keduanya (POS & Etalase).',
+                pos_only: 'Status produk diubah menjadi POS Only.',
+                store_only: 'Status produk diubah menjadi Etalase Only.',
+                paused: 'Status produk diubah menjadi Jeda.',
                 draft: 'Produk disimpan sebagai Draf.'
               };
               appObj.showToast(toastMap[nextStatusKey] || 'Status produk diperbarui.', 'info');
@@ -1546,6 +1764,72 @@ const ProductList = (() => {
 
     // Catatan: klik tombol .btn-edit-product ditangani oleh delegasi global di js/admin-app.js
     // agar tidak terjadi pemanggilan ganda navigate('edit', id).
+    // Tutup dropdown aksi saat tombol Edit di dalam popover diklik (tetap biarkan event bubble ke admin-app.js).
+    document.querySelectorAll('.pl-action-popover .btn-edit-product').forEach(btn => {
+      btn.addEventListener('click', () => {
+        closeAllFilterDropdowns();
+      });
+    });
+
+    // Dropdown Aksi Baris Desktop
+    document.querySelectorAll('.pl-action-trigger').forEach(trigger => {
+      trigger.addEventListener('click', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        const wrapper = trigger.closest('.pl-action-select');
+        if (!wrapper) return;
+        const popover = wrapper.querySelector('.pl-action-popover');
+        const chevron = trigger.querySelector('.pl-action-chevron');
+        const wasOpen = popover && !popover.classList.contains('hidden');
+
+        closeAllFilterDropdowns();
+
+        if (popover && !wasOpen) {
+          popover.classList.remove('hidden');
+          trigger.setAttribute('aria-expanded', 'true');
+          if (chevron) {
+            chevron.classList.remove('bi-chevron-down');
+            chevron.classList.add('bi-chevron-up');
+          }
+
+          const rect = trigger.getBoundingClientRect();
+          const popRect = popover.getBoundingClientRect();
+          const vh = window.innerHeight || document.documentElement.clientHeight;
+          const vw = window.innerWidth || document.documentElement.clientWidth;
+
+          let topPos = rect.bottom + 4;
+          if (vh - rect.bottom < popRect.height + 12 && rect.top > popRect.height + 12) {
+            topPos = rect.top - popRect.height - 4;
+          }
+          const leftPos = Math.min(Math.max(8, rect.right - popRect.width), Math.max(8, vw - popRect.width - 8));
+
+          popover.style.top = `${Math.max(8, topPos)}px`;
+          popover.style.left = `${leftPos}px`;
+        }
+      });
+    });
+
+    document.querySelectorAll('.btn-preview-product-dummy').forEach(btn => {
+      btn.addEventListener('click', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        closeAllFilterDropdowns();
+        if (appObj && typeof appObj.showToast === 'function') {
+          appObj.showToast('Pratinjau produk (segera tersedia).', 'info');
+        }
+      });
+    });
+
+    document.querySelectorAll('.btn-share-product-dummy').forEach(btn => {
+      btn.addEventListener('click', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        closeAllFilterDropdowns();
+        if (appObj && typeof appObj.showToast === 'function') {
+          appObj.showToast('Bagikan produk (segera tersedia).', 'info');
+        }
+      });
+    });
 
     function copyTextToClipboard(text) {
       if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
@@ -1606,6 +1890,7 @@ const ProductList = (() => {
       btn.addEventListener('click', e => {
         e.preventDefault();
         e.stopPropagation();
+        closeAllFilterDropdowns();
         const id = btn.getAttribute('data-id');
         const name = btn.getAttribute('data-name') || 'produk ini';
         productToDelete = id;
@@ -1995,7 +2280,7 @@ const ProductList = (() => {
     document.querySelectorAll('.product-row-trigger, .product-card-trigger').forEach(triggerEl => {
       triggerEl.addEventListener('click', e => {
         if (e.target && typeof e.target.closest === 'function') {
-          if (e.target.closest('.btn-share-product, .btn-edit-product, .btn-delete-product, .pl-status-select, .btn-open-restock, .pl-program-badge, .product-detail-panel, button, input, select, label, a')) {
+          if (e.target.closest('.btn-share-product, .btn-edit-product, .btn-delete-product, .pl-status-select, .pl-action-select, .btn-open-restock, .pl-program-badge, .product-detail-panel, button, input, select, label, a')) {
             return;
           }
         }
@@ -2530,6 +2815,134 @@ const ProductList = (() => {
         if (e.target === modalProgram) closeProgramModal();
       });
     }
+
+    // Modal Format ID Produk (1x Seumur Hidup per Akun)
+    const modalPidFormat = document.getElementById('modal-product-id-format');
+    const pidBody = document.getElementById('pid-format-modal-body');
+    const pidFooter = document.getElementById('pid-format-modal-footer');
+    const btnClosePidX = document.getElementById('btn-close-pid-format-x');
+    const btnOpenPidFormat = document.getElementById('btn-product-id-format');
+
+    function closePidFormatModal() {
+      if (modalPidFormat) modalPidFormat.classList.add('hidden');
+    }
+
+    function openProductIdFormatModal() {
+      if (!modalPidFormat || !pidBody || !pidFooter || !window.DB || typeof DB.getProductIdFormat !== 'function') return;
+      const fmt = DB.getProductIdFormat();
+
+      if (fmt.locked) {
+        const exampleId = DB.formatProductId(fmt.prefix, fmt.digits, fmt.next_number || 1);
+        pidBody.innerHTML = `
+          <div class="p-3.5 rounded-md bg-slate-50 border border-slate-200 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-semibold text-slate-600">Status Pengaturan</span>
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-200 text-slate-700">Terkunci</span>
+            </div>
+            <div class="flex items-center justify-between gap-2 text-xs">
+              <span class="text-slate-600">Huruf Awalan (Prefix)</span>
+              <span class="font-mono font-semibold text-slate-900">${fmt.prefix ? escapeHtml(fmt.prefix) : '(Tanpa Prefix)'}</span>
+            </div>
+            <div class="flex items-center justify-between gap-2 text-xs">
+              <span class="text-slate-600">Jumlah Digit Angka</span>
+              <span class="font-mono font-semibold text-slate-900">${fmt.digits} digit</span>
+            </div>
+            <div class="flex items-center justify-between gap-2 text-xs pt-1 border-t border-slate-200">
+              <span class="text-slate-600">Format ID Berikutnya</span>
+              <span class="font-mono font-bold" style="color: var(--color-primary);">${escapeHtml(exampleId)}</span>
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-500 leading-relaxed">
+            Format ID produk sudah dikunci permanen dan otomatis digunakan setiap kali menambahkan produk baru.
+          </p>
+        `;
+        pidFooter.innerHTML = `
+          <button type="button" id="btn-close-pid-format-btn" class="px-4 py-2 rounded-md border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-none transition cursor-pointer">
+            Tutup
+          </button>
+        `;
+        const btnClose = document.getElementById('btn-close-pid-format-btn');
+        if (btnClose) btnClose.addEventListener('click', closePidFormatModal);
+      } else {
+        const initPreview = DB.formatProductId(fmt.prefix || '', fmt.digits || 4, 1);
+        pidBody.innerHTML = `
+          <div class="p-3 rounded-md bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed flex items-start gap-2">
+            <i class="bi bi-exclamation-triangle-fill text-amber-600 shrink-0 mt-0.5"></i>
+            <div>
+              <strong>Perhatian:</strong> Pengaturan format ID produk <strong>hanya dapat ditentukan 1 kali saja</strong> dan tidak dapat diubah lagi setelah disimpan.
+            </div>
+          </div>
+          <div class="space-y-1.5">
+            <label for="input-pid-prefix" class="block text-xs font-semibold text-slate-700">Huruf Awalan / Prefix (Opsional)</label>
+            <input type="text" id="input-pid-prefix" maxlength="12" value="${escapeHtml(fmt.prefix || '')}" placeholder="Contoh: SC-" class="w-full h-9 px-3 rounded-md border border-slate-300 text-sm font-mono text-slate-900 focus:border-[var(--color-primary)] outline-none bg-white" />
+          </div>
+          <div class="space-y-1.5">
+            <label for="select-pid-digits" class="block text-xs font-semibold text-slate-700">Jumlah Digit Angka</label>
+            <select id="select-pid-digits" class="w-full h-9 px-3 rounded-md border border-slate-300 text-sm font-medium text-slate-900 focus:border-[var(--color-primary)] outline-none bg-white cursor-pointer">
+              <option value="3" ${fmt.digits === 3 ? 'selected' : ''}>3 Digit (001)</option>
+              <option value="4" ${fmt.digits === 4 ? 'selected' : ''}>4 Digit (0001)</option>
+              <option value="5" ${fmt.digits === 5 ? 'selected' : ''}>5 Digit (00001)</option>
+              <option value="6" ${fmt.digits === 6 ? 'selected' : ''}>6 Digit (000001)</option>
+            </select>
+          </div>
+          <div class="p-3 rounded-md bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+            <span class="text-xs text-slate-600">Contoh Pratinjau ID</span>
+            <span id="pid-format-preview" class="font-mono text-sm font-bold" style="color: var(--color-primary);">${escapeHtml(initPreview)}</span>
+          </div>
+        `;
+        pidFooter.innerHTML = `
+          <button type="button" id="btn-cancel-pid-format" class="px-4 py-2 rounded-md border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-none transition cursor-pointer">
+            Batal
+          </button>
+          <button type="button" id="btn-save-pid-format" class="btn-primary-brand px-4 py-2 rounded-md text-xs font-bold text-white shadow-none transition cursor-pointer">
+            Simpan &amp; Kunci Format
+          </button>
+        `;
+
+        const inpPrefix = document.getElementById('input-pid-prefix');
+        const selDigits = document.getElementById('select-pid-digits');
+        const prevEl = document.getElementById('pid-format-preview');
+        const refreshPreview = () => {
+          if (!prevEl) return;
+          prevEl.textContent = DB.formatProductId(inpPrefix ? inpPrefix.value : '', selDigits ? selDigits.value : 4, 1);
+        };
+        if (inpPrefix) inpPrefix.addEventListener('input', refreshPreview);
+        if (selDigits) selDigits.addEventListener('change', refreshPreview);
+
+        const btnCancel = document.getElementById('btn-cancel-pid-format');
+        if (btnCancel) btnCancel.addEventListener('click', closePidFormatModal);
+
+        const btnSave = document.getElementById('btn-save-pid-format');
+        if (btnSave) {
+          btnSave.addEventListener('click', () => {
+            const res = DB.lockAndApplyProductIdFormat(inpPrefix ? inpPrefix.value : '', selDigits ? selDigits.value : 4);
+            if (!res || !res.ok) {
+              if (appObj && typeof appObj.showToast === 'function') {
+                appObj.showToast((res && res.error) || 'Format ID gagal dikunci.', 'error');
+              }
+              return;
+            }
+            closePidFormatModal();
+            if (appObj && typeof appObj.showToast === 'function') {
+              appObj.showToast('Format ID produk berhasil dikunci.', 'success');
+            }
+            renderList();
+          });
+        }
+      }
+
+      modalPidFormat.classList.remove('hidden');
+    }
+
+    if (btnOpenPidFormat) {
+      btnOpenPidFormat.addEventListener('click', openProductIdFormatModal);
+    }
+    if (btnClosePidX) btnClosePidX.addEventListener('click', closePidFormatModal);
+    if (modalPidFormat) {
+      modalPidFormat.addEventListener('click', e => {
+        if (e.target === modalPidFormat) closePidFormatModal();
+      });
+    }
   }
 
   return {
@@ -2538,7 +2951,8 @@ const ProductList = (() => {
     },
     render() {
       renderList();
-    }
+    },
+    checkStorefrontActivationRequirements
   };
 })();
 

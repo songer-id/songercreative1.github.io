@@ -4576,7 +4576,9 @@ const BuyerStore = (() => {
   function renderSponsorInternalProductsCard(promos, config = {}) {
     const s = promos?.sponsor_internal || promos || {};
     if (s.active === false && s.is_active === false) return '';
-    const allProducts = (typeof DB !== 'undefined' && DB.getProducts) ? DB.getProducts().filter(p => p.is_active !== false) : [];
+    const allProducts = (typeof DB !== 'undefined' && DB.getProducts)
+      ? DB.getProducts({ status: 'active' }).filter(p => p && p.status !== 'draft' && p.status !== 'paused' && p.is_active === true)
+      : [];
     if (allProducts.length === 0) return '';
 
     const bgColor = (s.bg_color !== undefined && s.bg_color !== '') ? s.bg_color : ((config.bg_color !== undefined && config.bg_color !== '') ? config.bg_color : '#ffffff');
