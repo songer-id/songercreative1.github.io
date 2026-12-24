@@ -1008,6 +1008,7 @@ input[type="radio"]:active {
 .step1-section-card .nested-card-box,
 .step2-section-card .nested-card-box,
 .step2-section-card .variation-card-block,
+.step2-section-card .standalone-variation-card,
 .step2-section-card #card-extra-service,
 .step2-section-card #card-custom-dimension-pxl,
 .step2-section-card #local-delivery-rates-box {
@@ -2712,10 +2713,8 @@ input::-webkit-calendar-picker-indicator {
 
   #step-pane-1,
   #step2-cards-container {
-    padding-left: 0.375rem !important;
-    /* px-1.5 tipis */
-    padding-right: 0.375rem !important;
-    /* px-1.5 tipis */
+    padding-left: 0 !important;
+    padding-right: 0 !important;
     padding-bottom: 1rem !important;
     width: 100% !important;
     max-width: 100% !important;
@@ -2794,7 +2793,7 @@ input::-webkit-calendar-picker-indicator {
   }
 
   /* Hapus kotak ber-border di dalam kartu seksi (Zero Nested Borders) */
-  .step2-section-card .variation-card-block,
+  .step2-section-card #combination-matrix-section,
   .step2-section-card #card-extra-service,
   .step2-section-card #card-custom-dimension-pxl,
   .step2-section-card #local-delivery-rates-box,
@@ -3902,10 +3901,8 @@ button:focus-visible {
 
   #step-pane-1,
   #step2-cards-container {
-    padding-left: 0.375rem !important;
-    /* px-1.5 tipis */
-    padding-right: 0.375rem !important;
-    /* px-1.5 tipis */
+    padding-left: 0 !important;
+    padding-right: 0 !important;
     padding-top: 0 !important;
     padding-bottom: 1rem !important;
     gap: 0.625rem !important;

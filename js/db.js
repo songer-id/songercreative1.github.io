@@ -2356,7 +2356,9 @@ const DB = (() => {
             discount_value: prod.discount_value || 0,
             monthly_promo_label: prod.monthly_promo_label ? String(prod.monthly_promo_label).trim() : '',
             custom_labels: Array.isArray(prod.custom_labels) ? prod.custom_labels : (typeof prod.custom_labels === 'string' && prod.custom_labels.trim() ? prod.custom_labels.split(',').map(s => s.trim()).filter(Boolean) : []),
-            card_footer_text: typeof prod.card_footer_text === 'string' ? prod.card_footer_text : ''
+            card_footer_text: typeof prod.card_footer_text === 'string' ? prod.card_footer_text : '',
+            terms_and_conditions: typeof prod.terms_and_conditions === 'string' ? prod.terms_and_conditions : '',
+            digital_codes: Array.isArray(prod.digital_codes) ? prod.digital_codes : []
           };
         }).filter(Boolean);
 
@@ -2476,6 +2478,8 @@ const DB = (() => {
         images: images,
         image_url: images.length > 0 ? images[0] : (product.image_url || null),
         custom_labels: Array.isArray(product.custom_labels) ? product.custom_labels : (typeof product.custom_labels === 'string' && product.custom_labels.trim() ? product.custom_labels.split(',').map(s => s.trim()).filter(Boolean) : []),
+        terms_and_conditions: typeof product.terms_and_conditions === 'string' ? product.terms_and_conditions : '',
+        digital_codes: Array.isArray(product.digital_codes) ? product.digital_codes : [],
         card_footer_text: product.card_footer_text || 'Proses Cepat & Garansi Presisi',
         footer_badge_icon: product.footer_badge_icon || 'clock',
         footer_bg_color: product.footer_bg_color || null,
@@ -2659,6 +2663,8 @@ const DB = (() => {
         image_url: images.length > 0 ? images[0] : null,
         images: images,
         description: productData.description ? productData.description.trim() : null,
+        terms_and_conditions: typeof productData.terms_and_conditions === 'string' ? productData.terms_and_conditions : '',
+        digital_codes: Array.isArray(productData.digital_codes) ? JSON.parse(JSON.stringify(productData.digital_codes)) : [],
         custom_labels: Array.isArray(productData.custom_labels) ? productData.custom_labels.filter(Boolean) : (typeof productData.custom_labels === 'string' && productData.custom_labels.trim() ? productData.custom_labels.split(',').map(s => s.trim()).filter(Boolean) : []),
         custom_footer_1: productData.custom_footer_1 || {
           text: productData.card_footer_text ? productData.card_footer_text.trim() : '',
@@ -2744,6 +2750,9 @@ const DB = (() => {
           is_wholesale_enabled: m.is_wholesale_enabled !== undefined ? Boolean(m.is_wholesale_enabled) : undefined,
           wholesale_tiers: Array.isArray(m.wholesale_tiers) ? m.wholesale_tiers : [],
           ...(m.order_multiple !== undefined ? { order_multiple: m.order_multiple } : {}),
+          ...(m.max_order_type !== undefined ? { max_order_type: m.max_order_type } : {}),
+          ...(m.max_order_qty !== undefined ? { max_order_qty: m.max_order_qty } : {}),
+          ...(m.max_order_period !== undefined ? { max_order_period: m.max_order_period ? JSON.parse(JSON.stringify(m.max_order_period)) : null } : {}),
           ...(m.is_unlimited_max_order !== undefined ? { is_unlimited_max_order: Boolean(m.is_unlimited_max_order) } : {}),
           ...(m.variation_scopes !== undefined ? { variation_scopes: m.variation_scopes ? JSON.parse(JSON.stringify(m.variation_scopes)) : null } : {}),
           ...(m.image_url !== undefined ? { image_url: m.image_url || '' } : {}),
@@ -3010,6 +3019,12 @@ const DB = (() => {
         image_url: images.length > 0 ? images[0] : null,
         images: images,
         description: productData.description ? productData.description.trim() : null,
+        terms_and_conditions: productData.terms_and_conditions !== undefined
+          ? (typeof productData.terms_and_conditions === 'string' ? productData.terms_and_conditions : '')
+          : (typeof products[index].terms_and_conditions === 'string' ? products[index].terms_and_conditions : ''),
+        digital_codes: productData.digital_codes !== undefined
+          ? (Array.isArray(productData.digital_codes) ? JSON.parse(JSON.stringify(productData.digital_codes)) : [])
+          : (Array.isArray(products[index].digital_codes) ? JSON.parse(JSON.stringify(products[index].digital_codes)) : []),
         custom_labels: productData.custom_labels !== undefined ? (Array.isArray(productData.custom_labels) ? productData.custom_labels.filter(Boolean) : (typeof productData.custom_labels === 'string' && productData.custom_labels.trim() ? productData.custom_labels.split(',').map(s => s.trim()).filter(Boolean) : [])) : (products[index].custom_labels || []),
         custom_footer_1: productData.custom_footer_1 !== undefined ? productData.custom_footer_1 : (products[index].custom_footer_1 || {
           text: products[index].card_footer_text || '',
@@ -3109,6 +3124,9 @@ const DB = (() => {
           is_wholesale_enabled: m.is_wholesale_enabled !== undefined ? Boolean(m.is_wholesale_enabled) : undefined,
           wholesale_tiers: Array.isArray(m.wholesale_tiers) ? m.wholesale_tiers : [],
           ...(m.order_multiple !== undefined ? { order_multiple: m.order_multiple } : {}),
+          ...(m.max_order_type !== undefined ? { max_order_type: m.max_order_type } : {}),
+          ...(m.max_order_qty !== undefined ? { max_order_qty: m.max_order_qty } : {}),
+          ...(m.max_order_period !== undefined ? { max_order_period: m.max_order_period ? JSON.parse(JSON.stringify(m.max_order_period)) : null } : {}),
           ...(m.is_unlimited_max_order !== undefined ? { is_unlimited_max_order: Boolean(m.is_unlimited_max_order) } : {}),
           ...(m.variation_scopes !== undefined ? { variation_scopes: m.variation_scopes ? JSON.parse(JSON.stringify(m.variation_scopes)) : null } : {}),
           ...(m.image_url !== undefined ? { image_url: m.image_url || '' } : {}),
