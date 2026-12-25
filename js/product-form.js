@@ -22,15 +22,18 @@ const ProductForm = (() => {
   let setSidebarState = null;
   let openMobilePreview = null;
   let closeMobilePreview = null;
-  let isLivePreviewOpen = true; // Desktop preview sidebar open/collapsed state
+  let isLivePreviewOpen = false; // Desktop preview sidebar open/collapsed state
   let isPreviewTestMode = false;
   let previewStep1Tab = 'preview'; // 'preview' | 'design'
   let hasEnteredCardDesignTab = false; // Penanda sesi pertama kali masuk Desain Kartu (Task 2.9B)
   let previewSimulationState = {
     isDiscountSimulated: false,
-    isDiscountSimulatedStep2: false
+    isDiscountSimulatedStep2: false,
+    customSimDiscountType: 'percent',
+    customSimDiscountValue: ''
   };
   let pendingDefaultCardPreset = null;
+  let isCardDesignDirty = false;
   let autoScrollVariationTableToRight = null;
   let setVariantDimensionsState = null;
   let triggerPendingVariantDimensionsAutoScroll = null;
@@ -43,19 +46,6 @@ const ProductForm = (() => {
   let cardDesignSnapshotKey = null;
   let cardLegacyOptionValues = {};
   let activeCardPresetDropdown = null;
-
-  const PROMO_LABEL_SUGGESTIONS = [
-    'Promo Bulanan',
-    'Diskon Spesial',
-    'Penawaran Khusus',
-    'Harga Promo',
-    'Promo Terbatas',
-    'Promo Akhir Bulan',
-    'Diskon Pelanggan',
-    'Penawaran Spesial',
-    'Promo Akhir Pekan',
-    'Potongan Harga Spesial'
-  ];
 
   const FOOTER_ICONS_CATALOG = [
     { id: 'none', label: 'Tanpa Ikon', icon: 'ban', category: 'Umum' },
@@ -591,10 +581,14 @@ const ProductForm = (() => {
     if (!force && cardDesignSnapshot && cardDesignSnapshotKey === currentKey) {
       return;
     }
+    const curGlobalFrame = (typeof DB !== 'undefined' && DB.getGlobalCardFrame)
+      ? DB.getGlobalCardFrame()
+      : { border_width: '0px', border_color: '#e2e8f0', border_radius: '0px' };
     cardDesignSnapshot = {
       card_variant: primaryState.card_variant || 'A',
       use_default_card_design: primaryState.use_default_card_design,
       card_config: primaryState.card_config ? JSON.parse(JSON.stringify(primaryState.card_config)) : null,
+      global_card_frame: curGlobalFrame,
       custom_footer_1: primaryState.custom_footer_1 ? JSON.parse(JSON.stringify(primaryState.custom_footer_1)) : null,
       custom_footer_2: primaryState.custom_footer_2 ? JSON.parse(JSON.stringify(primaryState.custom_footer_2)) : null,
       footer_bg_color: primaryState.footer_bg_color,
@@ -843,7 +837,10 @@ const ProductForm = (() => {
     if (!colorStr || typeof colorStr !== 'string') return false;
     const str = colorStr.trim();
     if (!str || str.toLowerCase() === 'transparent') return false;
-    if (/rgba\([^)]*,\s*0(?:\.0+)?\s*\)/i.test(str)) return false;
+    const rgbaMatch = str.match(/rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*([\d.]+)\s*\)/i);
+    if (rgbaMatch) {
+      return parseFloat(rgbaMatch[1]) >= 0.9;
+    }
     return Boolean(parseColorToRgb(str));
   }
 
@@ -1386,7 +1383,8 @@ const ProductForm = (() => {
     promo_display_mode: 'daily', // Mode standar: 'daily' (Promo Harian)
     discount_type: 'percent', // Bentuk diskon harian: [%] Persen | [IDR] Potongan Rp
     discount_value: '', // Nilai diskon harian
-    monthly_promo_label: '', // Label teks promo harian
+    monthly_promo_label: '', // Kompatibilitas data lama
+    daily_promo_wholesale_mode: 'single', // 'stack' | 'single'
     promo_start_date: null,
     promo_end_date: null,
     has_custom_labels: false,
@@ -5851,6 +5849,42 @@ const ProductForm = (() => {
     refreshPosNameSuggestionChipsUI();
   }
 
+  function isProductImageRequired(channelArg = null) {
+    const normCh = channelArg
+      ? normalizeSalesChannelValue(channelArg, channelArg !== 'pos_only')
+      : normalizeSalesChannelValue(primaryState.sales_channel, primaryState.is_active);
+    const sets = (typeof DB !== 'undefined' && typeof DB.getSettings === 'function') ? (DB.getSettings() || {}) : {};
+    if (normCh === 'pos_only') {
+      return sets.product_image_req_pos_only === 'required';
+    }
+    return sets.product_image_req_both !== 'optional';
+  }
+
+  function renderPreviewFallbackPhotoInner(fallbackLabel = 'Foto Produk') {
+    const sets = (typeof DB !== 'undefined' && typeof DB.getSettings === 'function') ? (DB.getSettings() || {}) : {};
+    const mode = ['product_icon', 'image_text', 'manual_upload'].includes(sets.product_default_image_mode)
+      ? sets.product_default_image_mode
+      : 'product_icon';
+    const defUrl = typeof sets.product_default_image_url === 'string' ? sets.product_default_image_url.trim() : '';
+    if (mode === 'manual_upload' && defUrl) {
+      return `<img src="${escapeHtml(defUrl)}" class="w-full h-full object-cover" alt="${escapeHtml(fallbackLabel)}" />`;
+    }
+    if (mode === 'image_text') {
+      return `
+        <div class="w-full h-full flex flex-col items-center justify-center bg-slate-100 text-slate-400 px-2 text-center">
+          <i class="bi bi-image text-3xl mb-1 text-slate-300"></i>
+          <span class="text-[10px] font-semibold text-slate-400 leading-tight">Gambar Belum di upload</span>
+        </div>
+      `;
+    }
+    return `
+      <div class="w-full h-full flex flex-col items-center justify-center bg-slate-100 text-slate-400">
+        <i class="bi bi-box-seam text-4xl mb-1 text-slate-300"></i>
+        <span class="text-[10px] font-semibold text-slate-400">${escapeHtml(fallbackLabel)}</span>
+      </div>
+    `;
+  }
+
   // Kondisi Gerbang (Gating): Cek kelengkapan seluruh data wajib di Step 1
   function isStep1Complete() {
     // 1. Jenis Produk / Layanan (Fisik atau Non Fisik)
@@ -5867,8 +5901,8 @@ const ProductForm = (() => {
     if (primaryState.is_active && !primaryState.card_variant) {
       return false;
     }
-    // 3. Foto Produk (Minimal 1 foto sebagai cover jika toko aktif)
-    if (primaryState.is_active && (!primaryState.images || primaryState.images.length === 0)) {
+    // 3. Foto Produk (Mengikuti pengaturan saluran penjualan)
+    if (isProductImageRequired(normChannel) && (!primaryState.images || primaryState.images.length === 0)) {
       if (!primaryState.image_url) return false;
     }
     // 4. Nama POS Kasir wajib untuk semua produk; Nama Etalase wajib jika toko aktif
@@ -5895,11 +5929,7 @@ const ProductForm = (() => {
     const defaultCatId = allCats.length > 0 ? allCats[0].id : null;
     const allSubs = defaultCatId ? DB.getSubCategories(defaultCatId) : [];
     const defaultSubId = allSubs.length > 0 ? allSubs[0].id : null;
-    const savedDefaultVariant = (typeof DB !== 'undefined' && DB.getSettings)
-      ? String((DB.getSettings() || {}).default_card_variant || '').trim().toUpperCase()
-      : '';
-    const hasSavedDefaultVariant = ['A', 'B', 'C'].includes(savedDefaultVariant);
-    const initialCardVariant = hasSavedDefaultVariant ? savedDefaultVariant : 'A';
+    const initialCardVariant = 'A';
 
     initialCardFooterText = '';
     isFooterTouched = true;
@@ -5917,14 +5947,18 @@ const ProductForm = (() => {
     };
 
     currentStep = 1;
+    isLivePreviewOpen = false;
     isPreviewTestMode = false;
     previewStep1Tab = 'preview';
     hasEnteredCardDesignTab = false;
     previewSimulationState = {
       isDiscountSimulated: false,
-      isDiscountSimulatedStep2: false
+      isDiscountSimulatedStep2: false,
+      customSimDiscountType: 'percent',
+      customSimDiscountValue: ''
     };
     pendingDefaultCardPreset = null;
+    isCardDesignDirty = false;
     pendingAutoScrollVariantDimensions = false;
     cardDesignSnapshot = null;
     cardDesignSnapshotKey = null;
@@ -5992,6 +6026,9 @@ const ProductForm = (() => {
       show_shipping_for_non_physical: false,
       has_layer_3: false,
       show_badge: true,
+      show_rating: true,
+      show_sales: true,
+      pending_default_card_preset: null,
       rating_avg: 5.0,
       sales_count: 0,
       admin_card_preview_metrics: {
@@ -6002,9 +6039,9 @@ const ProductForm = (() => {
       category_id: '', // Default '' (kosong, seller wajib memilih sendiri!)
       sub_category_id: null,
       sub_category_determined: false,
-      card_variant: hasSavedDefaultVariant ? savedDefaultVariant : '', // Default '' kecuali sudah ada default_card_variant tersimpan
-      card_variant_manual_override: hasSavedDefaultVariant,
-      card_variant_override: hasSavedDefaultVariant,
+      card_variant: '', // Tanpa nilai default pada produk baru (wajib dipilih oleh penjual)
+      card_variant_manual_override: false,
+      card_variant_override: false,
       card_config: null,
       use_default_card_design: true,
       variation_labels: {
@@ -6057,6 +6094,7 @@ const ProductForm = (() => {
       discount_type: 'percent',
       discount_value: '',
       monthly_promo_label: '',
+      daily_promo_wholesale_mode: 'single',
       promo_start_date: null,
       promo_end_date: null,
       has_custom_labels: false,
@@ -6105,7 +6143,6 @@ const ProductForm = (() => {
       images: [],
       image_aspect_ratio: (initialCardVariant === 'C' ? '4:3' : (initialCardVariant === 'B' ? '3:4' : '1:1')),
       description: '',
-      is_active: true,
       has_variants: false,
       _savedNonVariantPrice: '',
       _savedNonVariantCostPrice: '',
@@ -6275,6 +6312,7 @@ const ProductForm = (() => {
         discount_type: primaryState.discount_type || 'percent',
         discount_value: primaryState.discount_value ?? '',
         monthly_promo_label: normStr(primaryState.monthly_promo_label),
+        daily_promo_wholesale_mode: primaryState.daily_promo_wholesale_mode === 'stack' ? 'stack' : 'single',
         has_affiliate_commission: Boolean(primaryState.has_affiliate_commission),
         affiliate_commission_mode: primaryState.affiliate_commission_mode || 'single',
         affiliate_commission_unit: primaryState.has_affiliate_commission ? (primaryState.affiliate_commission_unit || 'percentage') : 'percentage',
@@ -6441,6 +6479,8 @@ const ProductForm = (() => {
     initialEditSnapshot = null;
     currentEditingId = null;
     formMode = 'create';
+    pendingDefaultCardPreset = null;
+    isCardDesignDirty = false;
     if (typeof ProductForm !== 'undefined') {
       ProductForm.initialEditSnapshot = null;
     }
@@ -6651,9 +6691,14 @@ const ProductForm = (() => {
     hasEnteredCardDesignTab = true;
     previewSimulationState = {
       isDiscountSimulated: false,
-      isDiscountSimulatedStep2: false
+      isDiscountSimulatedStep2: false,
+      customSimDiscountType: 'percent',
+      customSimDiscountValue: ''
     };
-    pendingDefaultCardPreset = null;
+    pendingDefaultCardPreset = (prod.status === 'draft' && prod.pending_default_card_preset && typeof prod.pending_default_card_preset === 'object')
+      ? JSON.parse(JSON.stringify(prod.pending_default_card_preset))
+      : null;
+    isCardDesignDirty = false;
     pendingAutoScrollVariantDimensions = false;
     cardDesignSnapshot = null;
     cardDesignSnapshotKey = null;
@@ -6750,6 +6795,8 @@ const ProductForm = (() => {
           ? true
           : (prod.has_shipping !== undefined ? Boolean(prod.has_shipping) : true));
 
+    isLivePreviewOpen = Boolean(resolvedIsActive && (prod.card_variant || 'A'));
+
     _voucherUiState = {
       inputMode: 'manual',
       bulkChips: [],
@@ -6799,6 +6846,9 @@ const ProductForm = (() => {
       show_shipping_for_non_physical: prod.show_shipping_for_non_physical || false,
       has_layer_3: false,
       show_badge: prod.card_variant === 'B' ? false : resolvedHasLabels,
+      show_rating: prod.show_rating !== undefined ? Boolean(prod.show_rating) : (prod.card_config ? (prod.card_config.show_rating !== false) : true),
+      show_sales: prod.show_sales !== undefined ? Boolean(prod.show_sales) : (prod.card_config ? ((prod.card_config.show_sales !== false) && (prod.card_config.show_sales_count !== false)) : true),
+      pending_default_card_preset: (prod.status === 'draft' && prod.pending_default_card_preset) ? JSON.parse(JSON.stringify(prod.pending_default_card_preset)) : null,
       rating_avg: (prod.rating_avg !== undefined && prod.rating_avg !== null && !isNaN(parseFloat(prod.rating_avg))) ? parseFloat(prod.rating_avg) : 5.0,
       sales_count: (prod.sales_count !== undefined && prod.sales_count !== null && !isNaN(parseInt(prod.sales_count))) ? parseInt(prod.sales_count, 10) : 0,
       admin_card_preview_metrics: (prod.admin_card_preview_metrics && typeof prod.admin_card_preview_metrics === 'object') ? JSON.parse(JSON.stringify(prod.admin_card_preview_metrics)) : {
@@ -6864,6 +6914,7 @@ const ProductForm = (() => {
       discount_type: prod.discount_type || 'percent',
       discount_value: (prod.discount_value !== undefined && prod.discount_value !== null && prod.discount_value !== '') ? prod.discount_value : '',
       monthly_promo_label: (prod.monthly_promo_label !== undefined && prod.monthly_promo_label !== null) ? prod.monthly_promo_label : ((prod.promo_label !== undefined && prod.promo_label !== null) ? prod.promo_label : ''),
+      daily_promo_wholesale_mode: prod.daily_promo_wholesale_mode === 'stack' ? 'stack' : 'single',
       promo_start_date: prod.promo_start_date || null,
       promo_end_date: prod.promo_end_date || null,
       has_custom_labels: resolvedHasLabels,
@@ -7171,6 +7222,8 @@ const ProductForm = (() => {
         primaryState: { ...primaryState },
         materialsState: Array.isArray(materialsState) ? JSON.parse(JSON.stringify(materialsState)) : [],
         finishingsState: finishingsState ? JSON.parse(JSON.stringify(finishingsState)) : {},
+        pendingDefaultCardPreset: pendingDefaultCardPreset ? JSON.parse(JSON.stringify(pendingDefaultCardPreset)) : null,
+        isCardDesignDirty: Boolean(isCardDesignDirty),
         currentStep: currentStep || 1,
         savedAt: new Date().toISOString()
       };
@@ -7213,6 +7266,7 @@ const ProductForm = (() => {
         : (p.is_active === false ? 'pos_only' : (legacyHasChannelHint ? 'both' : ''));
       primaryState.sales_channel = resolvedDraftChannel;
       primaryState.is_active = resolvedDraftChannel === 'both' ? true : (resolvedDraftChannel === 'pos_only' ? false : null);
+      isLivePreviewOpen = Boolean(primaryState.is_active && primaryState.card_variant && typeof window !== 'undefined' && window.innerWidth >= 1024);
       if (primaryState.is_active === false) {
         primaryState.pos_visible = true;
         primaryState.has_shipping = false;
@@ -7242,6 +7296,18 @@ const ProductForm = (() => {
       if (p.show_badge !== undefined) {
         primaryState.show_badge = Boolean(p.show_badge);
       }
+      if (p.show_rating !== undefined) {
+        primaryState.show_rating = Boolean(p.show_rating);
+      }
+      if (p.show_sales !== undefined) {
+        primaryState.show_sales = Boolean(p.show_sales);
+      }
+      pendingDefaultCardPreset = (draft.pendingDefaultCardPreset && typeof draft.pendingDefaultCardPreset === 'object')
+        ? JSON.parse(JSON.stringify(draft.pendingDefaultCardPreset))
+        : ((p.pending_default_card_preset && typeof p.pending_default_card_preset === 'object')
+            ? JSON.parse(JSON.stringify(p.pending_default_card_preset))
+            : null);
+      isCardDesignDirty = Boolean(draft.isCardDesignDirty);
       if (Array.isArray(p.custom_dimension_suggestions)) {
         primaryState.custom_dimension_suggestions = p.custom_dimension_suggestions.slice(0, 6);
       }
@@ -7346,7 +7412,7 @@ const ProductForm = (() => {
       btnDock.title = titleText;
       btnDock.setAttribute('aria-label', titleText);
       btnDock.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
-      if (!primaryState.is_active) {
+      if (!primaryState.is_active || primaryState.sales_channel === 'pos_only' || !primaryState.card_variant) {
         btnDock.classList.add('hidden');
         btnDock.style.display = 'none';
       } else {
@@ -7375,8 +7441,12 @@ const ProductForm = (() => {
     const ratingVal = metricsCfg.rating ? metricsCfg.rating.manual_value : null;
     const salesSrc = metricsCfg.sales ? metricsCfg.sales.source : null;
     const salesVal = metricsCfg.sales ? metricsCfg.sales.manual_value : null;
-    let cfgShowRating = primaryState.card_config ? (primaryState.card_config.show_rating !== false) : true;
-    let cfgShowSales = primaryState.card_config ? ((primaryState.card_config.show_sales !== false) && (primaryState.card_config.show_sales_count !== false)) : true;
+    let cfgShowRating = primaryState.show_rating !== undefined
+      ? Boolean(primaryState.show_rating)
+      : (primaryState.card_config ? (primaryState.card_config.show_rating !== false) : true);
+    let cfgShowSales = primaryState.show_sales !== undefined
+      ? Boolean(primaryState.show_sales)
+      : (primaryState.card_config ? ((primaryState.card_config.show_sales !== false) && (primaryState.card_config.show_sales_count !== false)) : true);
     if (primaryState.card_variant === 'B' && cfgShowRating && cfgShowSales) {
       cfgShowSales = false;
     }
@@ -7388,7 +7458,7 @@ const ProductForm = (() => {
         <div class="w-full relative">
 
           <!-- WIZARD FORM COLUMN -->
-          <div id="wizard-form-col" class="w-full ${isLivePreviewOpen && primaryState.is_active ? 'lg:pr-[320px] xl:pr-[340px]' : ''} ${currentStep === 2 ? 'space-y-0' : 'space-y-4 sm:space-y-6'} transition-all duration-300">
+          <div id="wizard-form-col" class="w-full ${isLivePreviewOpen && primaryState.is_active && Boolean(primaryState.card_variant) ? 'lg:pr-[320px] xl:pr-[340px]' : ''} ${currentStep === 2 ? 'space-y-0' : 'space-y-4 sm:space-y-6'} transition-all duration-300">
 
             <!-- ============================================== -->
             <!-- STEP 1 PANE: DUA KARTU UTAMA -->
@@ -7662,10 +7732,9 @@ const ProductForm = (() => {
                       <div class="flex items-center justify-between flex-wrap gap-2 mb-1.5">
                         <label class="block text-xs font-bold text-slate-800 flex items-center gap-1.5 flex-wrap">
                           <span>Foto Produk</span>
-                          <span id="photo-required-mark" class="${!primaryState.is_active ? 'hidden' : 'text-red-500'}">*</span>
-                          <span id="photo-optional-badge" class="${!primaryState.is_active ? 'text-[11px] font-normal text-slate-400' : 'hidden'}">${normalizeProductTypeValue(primaryState.product_type) === 'physical' ? '(Opsional)' : '(Opsional, maks. 1 foto)'}</span>
+                          <span id="photo-required-mark" class="${isProductImageRequired() ? 'text-red-500' : 'hidden'}">*</span>
+                          <span id="photo-optional-badge" class="${isProductImageRequired() ? 'hidden' : 'text-[11px] font-normal text-slate-400'}">${(!primaryState.is_active && normalizeProductTypeValue(primaryState.product_type) !== 'physical') ? '(Opsional, maks. 1 foto)' : '(Opsional)'}</span>
                         </label>
-                        <span id="gallery-ratio-badge" class="${!primaryState.is_active ? 'hidden' : 'inline-flex'} items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Rasio ${getActiveCardRatioInfo().ratioText}</span>
                       </div>
 
                       <div>
@@ -8029,10 +8098,18 @@ const ProductForm = (() => {
                   <hr class="border-slate-100" />
                   <div class="flex items-center justify-between gap-3">
                     <div>
-                      <label class="block text-xs font-bold text-slate-800">
-                        Rating Produk
-                      </label>
-                      <p class="text-xs text-slate-500 mt-0.5">Tampilkan bintang dan nilai rating ulasan di kartu produk.</p>
+                      <div class="flex items-center gap-1.5">
+                        <label class="block text-xs font-bold text-slate-800">
+                          Rating Produk
+                        </label>
+                        <div class="lg:hidden group relative cursor-pointer inline-flex items-center text-slate-400 hover:text-slate-600 btn-help-popover shrink-0" tabindex="0" aria-label="Info Rating Produk">
+                          <i class="bi bi-info-circle text-xs"></i>
+                          <div class="admin-help-tooltip hidden group-hover:block group-focus:block absolute left-0 top-5 z-50 w-64 max-w-[calc(100vw-2.5rem)] p-2.5 bg-slate-900 text-white text-[11px] rounded-xl shadow-xl pointer-events-none leading-relaxed font-normal">
+                            Tampilkan bintang dan nilai rating ulasan di kartu produk.
+                          </div>
+                        </div>
+                      </div>
+                      <p class="hidden lg:block text-xs text-slate-500 mt-0.5">Tampilkan bintang dan nilai rating ulasan di kartu produk.</p>
                     </div>
                     <!-- Toggle Switch Rating -->
                     <label class="relative inline-flex items-center select-none shrink-0 cursor-pointer">
@@ -8056,7 +8133,7 @@ const ProductForm = (() => {
                         </button>
                       </div>
                       <p id="cfg-rating-source-desc" class="text-xs text-slate-500 mt-1.5 leading-relaxed">
-                        ${ratingSrc === 'auto' ? 'Nilai rating otomatis diambil dari ulasan toko nyata.' : (ratingSrc === 'manual' ? 'Nilai rating ditentukan sendiri secara manual oleh seller.' : 'Pilih sumber data untuk menampilkan rating di kartu produk.')}
+                        ${ratingSrc === 'auto' ? 'Nilai rating otomatis diambil dari ulasan toko nyata.' : (ratingSrc === 'manual' ? 'Nilai rating diatur secara manual oleh penjual.' : 'Pilih sumber data untuk menampilkan rating di kartu produk.')}
                       </p>
                     </div>
 
@@ -8090,10 +8167,18 @@ const ProductForm = (() => {
                   <hr class="border-slate-100" />
                   <div class="flex items-center justify-between gap-3">
                     <div>
-                      <label class="block text-xs font-bold text-slate-800">
-                        Teks Terjual
-                      </label>
-                      <p class="text-xs text-slate-500 mt-0.5">Tampilkan jumlah transaksi / produk terjual di kartu produk.</p>
+                      <div class="flex items-center gap-1.5">
+                        <label class="block text-xs font-bold text-slate-800">
+                          Teks Terjual
+                        </label>
+                        <div class="lg:hidden group relative cursor-pointer inline-flex items-center text-slate-400 hover:text-slate-600 btn-help-popover shrink-0" tabindex="0" aria-label="Info Teks Terjual">
+                          <i class="bi bi-info-circle text-xs"></i>
+                          <div class="admin-help-tooltip hidden group-hover:block group-focus:block absolute left-0 top-5 z-50 w-64 max-w-[calc(100vw-2.5rem)] p-2.5 bg-slate-900 text-white text-[11px] rounded-xl shadow-xl pointer-events-none leading-relaxed font-normal">
+                            Tampilkan jumlah transaksi / produk terjual di kartu produk.
+                          </div>
+                        </div>
+                      </div>
+                      <p class="hidden lg:block text-xs text-slate-500 mt-0.5">Tampilkan jumlah transaksi / produk terjual di kartu produk.</p>
                     </div>
                     <!-- Toggle Switch Terjual -->
                     <label class="relative inline-flex items-center select-none shrink-0 cursor-pointer">
@@ -8117,7 +8202,7 @@ const ProductForm = (() => {
                         </button>
                       </div>
                       <p id="cfg-sales-source-desc" class="text-xs text-slate-500 mt-1.5 leading-relaxed">
-                        ${salesSrc === 'auto' ? 'Jumlah terjual otomatis dihitung dari total transaksi nyata.' : (salesSrc === 'manual' ? 'Jumlah terjual ditentukan sendiri secara manual oleh seller.' : 'Pilih sumber data untuk menampilkan jumlah terjual di kartu produk.')}
+                        ${salesSrc === 'auto' ? 'Jumlah terjual otomatis dihitung dari total transaksi nyata.' : (salesSrc === 'manual' ? 'Jumlah terjual diatur secara manual oleh penjual.' : 'Pilih sumber data untuk menampilkan jumlah terjual di kartu produk.')}
                       </p>
                     </div>
 
@@ -8182,16 +8267,16 @@ const ProductForm = (() => {
         </div>
 
         <!-- Floating Action Button (FAB) Buka Preview di Step 1 Desktop (Horizontal di Kanan Bawah) -->
-        <button type="button" id="btn-expand-preview-sidebar" class="${(isLivePreviewOpen || !primaryState.is_active || currentStep !== 1) ? 'hidden' : 'hidden lg:flex'} btn-primary-brand fixed right-6 bottom-6 z-25 text-white px-4 py-2.5 rounded-lg shadow-xl flex items-center gap-2 text-xs font-bold transition-all duration-200 cursor-pointer select-none active:scale-95 group" title="Buka Pratinjau">
+        <button type="button" id="btn-expand-preview-sidebar" class="${(isLivePreviewOpen || !primaryState.is_active || !primaryState.card_variant || currentStep !== 1) ? 'hidden' : 'hidden lg:flex'} btn-primary-brand fixed right-6 bottom-6 z-25 text-white px-4 py-2.5 rounded-lg shadow-xl flex items-center gap-2 text-xs font-bold transition-all duration-200 cursor-pointer select-none active:scale-95 group" title="Buka Pratinjau">
           <i class="bi bi-eye text-sm"></i>
           <span>Pratinjau</span>
         </button>
 
         <!-- DESKTOP FIXED OFF-CANVAS PREVIEW SIDEBAR (DOCK KANAN SEJATI) -->
-        <aside id="desktop-preview-sidebar" class="fixed right-0 top-16 h-[calc(100vh-4rem)] w-[320px] xl:w-[340px] bg-white border-l border-slate-200 shadow-none z-30 flex flex-col transition-transform duration-300 ease-in-out max-lg:hidden ${isLivePreviewOpen && primaryState.is_active ? 'translate-x-0' : 'translate-x-full'}" style="${currentStep === 1 ? `background-color: ${getThemeBodyColor()};` : ''}">
+        <aside id="desktop-preview-sidebar" class="fixed right-0 top-16 h-[calc(100vh-4rem)] w-[320px] xl:w-[340px] bg-white border-l border-slate-200 shadow-none z-30 flex flex-col transition-transform duration-300 ease-in-out max-lg:hidden ${isLivePreviewOpen && primaryState.is_active && Boolean(primaryState.card_variant) ? 'translate-x-0' : 'translate-x-full'}" style="${currentStep === 1 ? `background-color: ${getThemeBodyColor()};` : ''}">
 
           <!-- Unified Desktop Dock Drawer Toggle Tab (Step 1 & Step 2 Identik) -->
-          <button type="button" id="btn-dock-toggle-preview" class="desktop-preview-dock-trigger hidden lg:flex items-center justify-center cursor-pointer select-none group" title="${isLivePreviewOpen ? 'Tutup Pratinjau' : 'Buka Pratinjau'}" aria-label="${isLivePreviewOpen ? 'Tutup Pratinjau' : 'Buka Pratinjau'}" aria-expanded="${isLivePreviewOpen ? 'true' : 'false'}" style="${!primaryState.is_active ? 'display: none !important;' : ''}">
+          <button type="button" id="btn-dock-toggle-preview" class="desktop-preview-dock-trigger hidden lg:flex items-center justify-center cursor-pointer select-none group" title="${isLivePreviewOpen ? 'Tutup Pratinjau' : 'Buka Pratinjau'}" aria-label="${isLivePreviewOpen ? 'Tutup Pratinjau' : 'Buka Pratinjau'}" aria-expanded="${isLivePreviewOpen ? 'true' : 'false'}" style="${(!primaryState.is_active || !primaryState.card_variant) ? 'display: none !important;' : ''}">
             <span id="btn-dock-toggle-preview-icon" class="flex items-center justify-center pointer-events-none transition-transform duration-150 group-hover:scale-110">
               ${isLivePreviewOpen ? getDockPreviewToggleSvg(true) : getDockPreviewToggleSvg(false)}
             </span>
@@ -8237,6 +8322,18 @@ const ProductForm = (() => {
 
             <!-- Visual Customization Controls: Accordion Editor (Step 1 Only) -->
             <div id="card-customization-section" class="hidden w-full bg-transparent border-0 shadow-none p-0 space-y-3">
+              <!-- Toggle Gunakan Warna Tema Toko -->
+              <div class="border border-slate-200 rounded-lg bg-white px-3 py-2.5">
+                <label class="flex items-center justify-between gap-2 cursor-pointer select-none">
+                  <div class="min-w-0">
+                    <span class="block text-xs font-normal text-slate-800">Gunakan Warna Tema Toko</span>
+                  </div>
+                  <span class="relative inline-flex items-center shrink-0">
+                    <input type="checkbox" id="cfg-use-theme-color" class="sr-only peer" />
+                    <div class="w-8 h-[18px] bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3.5 after:w-3.5 after:transition-all peer-checked:bg-[var(--color-primary)]"></div>
+                  </span>
+                </label>
+              </div>
               <!-- Accordion Groups Container -->
               <div class="space-y-2">
                 <!-- Kelompok 1: Bingkai Kartu -->
@@ -8296,13 +8393,6 @@ const ProductForm = (() => {
                         </div>
                       </div>
                       <div>
-                        <label class="block text-[10px] font-normal text-slate-500 uppercase tracking-wider mb-0.5">Tombol Beli</label>
-                        <div class="flex items-center gap-1.5">
-                          <input type="color" id="cfg-btn-color" value="${getPrimaryThemeColor()}" class="w-7 h-7 rounded cursor-pointer border-0 p-0" />
-                          <input type="text" id="cfg-btn-text" value="${getPrimaryThemeColor()}" class="w-full px-1.5 py-1 text-[11px] font-mono font-normal border border-slate-200 rounded bg-white" />
-                        </div>
-                      </div>
-                      <div>
                         <label class="block text-[10px] font-normal text-slate-500 uppercase tracking-wider mb-0.5">Teks Terjual</label>
                         <div class="flex items-center gap-1.5">
                           <input type="color" id="cfg-sales-color" value="#64748b" class="w-7 h-7 rounded cursor-pointer border-0 p-0" />
@@ -8323,7 +8413,7 @@ const ProductForm = (() => {
                     <i id="accordion-icon-promo" class="bi bi-chevron-down text-slate-400 text-xs transition-transform duration-200"></i>
                   </button>
                   <div id="accordion-body-promo" class="hidden p-3 border-t border-slate-100 space-y-3" role="region" aria-labelledby="btn-accordion-promo">
-                    <p id="cfg-promo-unified-hint" class="text-[11px] text-amber-600 font-normal bg-amber-50/60 border border-amber-100 rounded-md px-2.5 py-1.5 leading-snug">Elemen promo di pratinjau hanya tampil saat toggle Simulasi Diskon diaktifkan.</p>
+                    <p id="cfg-promo-unified-hint" class="${isSimulateDiscountActive() ? 'hidden ' : ''}text-[11px] text-amber-600 font-normal bg-amber-50/60 border border-amber-100 rounded-md px-2.5 py-1.5 leading-snug">Elemen promo di pratinjau hanya tampil saat toggle Simulasi Diskon diaktifkan.</p>
                     <!-- 1. Harga Coret -->
                     <div class="space-y-2 pb-2.5 border-b border-slate-100">
                       <div class="flex items-center justify-between py-1.5 px-2 rounded-md select-none text-xs text-slate-700 font-normal">
@@ -8582,7 +8672,7 @@ const ProductForm = (() => {
 
         <!-- FLOATING STRIP BUTTON TO EXPAND DESKTOP SIDEBAR HAS BEEN MOVED TO SUBNAVBAR [PRATINJAU] -->
         <!-- MOBILE FLOATING ACTION BUTTON (FAB) (Posisikan di tengah bawah) -->
-        <button type="button" id="btn-fab-live-preview" class="btn-primary-brand lg:hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-40 active:scale-95 text-white px-3.5 py-2 rounded-lg shadow-lg flex items-center gap-1.5 text-xs font-bold transition-all duration-200 cursor-pointer select-none">
+        <button type="button" id="btn-fab-live-preview" class="${(primaryState.is_active && primaryState.sales_channel !== 'pos_only' && Boolean(primaryState.card_variant)) ? '' : 'hidden '}btn-primary-brand lg:hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-40 active:scale-95 text-white px-3.5 py-2 rounded-lg shadow-lg flex items-center gap-1.5 text-xs font-bold transition-all duration-200 cursor-pointer select-none">
           <i class="bi bi-eye text-sm"></i>
           <span>Pratinjau</span>
         </button>
@@ -8621,6 +8711,18 @@ const ProductForm = (() => {
 
             <!-- Panel Kustomisasi Desain Mobile: Accordion Editor (Step 1 Only) -->
             <div id="card-customization-section-mob" class="hidden w-full bg-transparent border-0 shadow-none p-0 space-y-3">
+              <!-- Toggle Gunakan Warna Tema Toko Mobile -->
+              <div class="border border-slate-200 rounded-lg bg-white px-3 py-2.5">
+                <label class="flex items-center justify-between gap-2 cursor-pointer select-none">
+                  <div class="min-w-0">
+                    <span class="block text-xs font-normal text-slate-800">Gunakan Warna Tema Toko</span>
+                  </div>
+                  <span class="relative inline-flex items-center shrink-0">
+                    <input type="checkbox" id="cfg-use-theme-color-mob" class="sr-only peer" />
+                    <div class="w-8 h-[18px] bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3.5 after:w-3.5 after:transition-all peer-checked:bg-[var(--color-primary)]"></div>
+                  </span>
+                </label>
+              </div>
               <!-- Accordion Groups Container Mobile -->
               <div class="space-y-2">
                 <!-- Kelompok 1: Bingkai Kartu Mobile -->
@@ -8680,13 +8782,6 @@ const ProductForm = (() => {
                         </div>
                       </div>
                       <div>
-                        <label class="block card-tool-label text-[11px] leading-4 font-normal text-slate-500 mb-0.5">Tombol Beli</label>
-                        <div class="flex items-center gap-1.5">
-                          <input type="color" id="cfg-btn-color-mob" value="${getPrimaryThemeColor()}" class="w-7 h-7 rounded cursor-pointer border-0 p-0" />
-                          <input type="text" id="cfg-btn-text-mob" value="${getPrimaryThemeColor()}" class="w-full px-1.5 py-1 text-[11px] font-mono font-normal border border-slate-200 rounded bg-white" />
-                        </div>
-                      </div>
-                      <div>
                         <label class="block card-tool-label text-[11px] leading-4 font-normal text-slate-500 mb-0.5">Teks Terjual</label>
                         <div class="flex items-center gap-1.5">
                           <input type="color" id="cfg-sales-color-mob" value="#64748b" class="w-7 h-7 rounded cursor-pointer border-0 p-0" />
@@ -8707,7 +8802,7 @@ const ProductForm = (() => {
                     <i id="accordion-icon-promo-mob" class="bi bi-chevron-down text-slate-400 text-xs transition-transform duration-200"></i>
                   </button>
                   <div id="accordion-body-promo-mob" class="hidden p-3 border-t border-slate-100 space-y-3" role="region" aria-labelledby="btn-accordion-promo-mob">
-                    <p id="cfg-promo-unified-hint-mob" class="text-[11px] text-amber-600 font-normal bg-amber-50/60 border border-amber-100 rounded-md px-2.5 py-1.5 leading-snug">Elemen promo di pratinjau hanya tampil saat toggle Simulasi Diskon diaktifkan.</p>
+                    <p id="cfg-promo-unified-hint-mob" class="${isSimulateDiscountActive() ? 'hidden ' : ''}text-[11px] text-amber-600 font-normal bg-amber-50/60 border border-amber-100 rounded-md px-2.5 py-1.5 leading-snug">Elemen promo di pratinjau hanya tampil saat toggle Simulasi Diskon diaktifkan.</p>
                     <!-- 1. Harga Coret Mobile -->
                     <div class="space-y-2 pb-2.5 border-b border-slate-100">
                       <div class="flex items-center justify-between py-1.5 px-2 rounded-md select-none text-xs text-slate-700 font-normal">
@@ -9325,7 +9420,7 @@ const ProductForm = (() => {
       ratingDescEl.textContent = ratingSrc === 'auto'
         ? 'Nilai rating otomatis diambil dari ulasan toko nyata.'
         : (ratingSrc === 'manual'
-          ? 'Nilai rating ditentukan sendiri secara manual oleh seller.'
+          ? 'Nilai rating diatur secara manual oleh penjual.'
           : 'Pilih sumber data untuk menampilkan rating di kartu produk.');
     }
 
@@ -9377,7 +9472,7 @@ const ProductForm = (() => {
       salesDescEl.textContent = salesSrc === 'auto'
         ? 'Jumlah terjual otomatis dihitung dari total transaksi nyata.'
         : (salesSrc === 'manual'
-          ? 'Jumlah terjual ditentukan sendiri secara manual oleh seller.'
+          ? 'Jumlah terjual diatur secara manual oleh penjual.'
           : 'Pilih sumber data untuk menampilkan jumlah terjual di kartu produk.');
     }
 
@@ -9424,13 +9519,51 @@ const ProductForm = (() => {
   function markCardDesignAsCustom() {
     captureCardDesignSnapshot();
     primaryState.use_default_card_design = false;
+    isCardDesignDirty = true;
     saveCardConfigInputs();
     syncEyeToggleIcons();
     syncFeatureSubpanels();
     updateProductCardLivePreview();
   }
 
-  function handleApplyDefaultCardDesign() {
+  function hasUnsavedCardDesignChanges() {
+    if (!primaryState.is_active || !primaryState.card_variant) return false;
+    const toggleDesk = document.getElementById('cfg-save-as-default-toggle');
+    const toggleMob = document.getElementById('cfg-save-as-default-toggle-mob');
+    if (toggleDesk?.checked || toggleMob?.checked) return true;
+    if (isCardDesignDirty) return true;
+
+    const currentKey = getCurrentCardDesignKey();
+    if (!cardDesignSnapshot || cardDesignSnapshotKey !== currentKey) return false;
+
+    if (Boolean(primaryState.use_default_card_design !== false) !== Boolean(cardDesignSnapshot.use_default_card_design !== false)) {
+      return true;
+    }
+    const normCfg = (obj) => JSON.stringify(obj && typeof obj === 'object' ? obj : null);
+    if (normCfg(primaryState.card_config) !== normCfg(cardDesignSnapshot.card_config)) {
+      return true;
+    }
+    if (
+      Boolean(primaryState.enable_countdown !== false) !== Boolean(cardDesignSnapshot.enable_countdown !== false) ||
+      Boolean(primaryState.ticket_has_bg) !== Boolean(cardDesignSnapshot.ticket_has_bg) ||
+      String(primaryState.countdown_style || 'bg') !== String(cardDesignSnapshot.countdown_style || 'bg')
+    ) {
+      return true;
+    }
+    if (cardDesignSnapshot.global_card_frame && primaryState.card_config) {
+      const snapGf = cardDesignSnapshot.global_card_frame;
+      if (
+        String(primaryState.card_config.border_width || '0px') !== String(snapGf.border_width || '0px') ||
+        String(primaryState.card_config.border_color || '#e2e8f0').toLowerCase() !== String(snapGf.border_color || '#e2e8f0').toLowerCase() ||
+        String(primaryState.card_config.border_radius || '0px') !== String(snapGf.border_radius || '0px')
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function handleApplyDefaultCardDesign(silent = false) {
     captureCardDesignSnapshot();
     const variant = primaryState.card_variant || 'A';
     primaryState.use_default_card_design = true;
@@ -9450,11 +9583,98 @@ const ProductForm = (() => {
     primaryState.show_badge = true;
     loadCardConfigInputs(variant);
     saveCardConfigInputs();
+    const snapWasDefault = !cardDesignSnapshot || (cardDesignSnapshot.use_default_card_design !== false && !cardDesignSnapshot.card_config);
+    isCardDesignDirty = !snapWasDefault;
     syncEyeToggleIcons();
     syncFeatureSubpanels();
     updateProductCardLivePreview();
-    if (typeof App !== 'undefined' && App.showToast) {
+    if (!silent && typeof App !== 'undefined' && App.showToast) {
       App.showToast('Desain bawaan diterapkan.', 'info');
+    }
+  }
+
+  function showUnsavedCardDesignConfirmModal(skipConfirm = false) {
+    if (typeof closeAllCardPresetDropdowns === 'function') closeAllCardPresetDropdowns(false);
+    let modal = document.getElementById('modal-unsaved-card-design-confirm');
+    if (!modal) {
+      const div = document.createElement('div');
+      div.id = 'modal-unsaved-card-design-confirm';
+      div.className = 'fixed inset-0 z-[105] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs';
+      div.innerHTML = `
+        <div class="bg-white rounded-lg border border-slate-200 max-w-md w-full p-5 space-y-4 shadow-xl">
+          <div class="flex items-start gap-3">
+            <div class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0" style="background-color: var(--color-primary-subtle); color: var(--color-primary);">
+              <i class="bi bi-palette text-base"></i>
+            </div>
+            <div class="space-y-1 min-w-0">
+              <h3 class="text-sm sm:text-base font-bold text-slate-900">Perubahan Desain Kartu Belum Disimpan</h3>
+              <p class="text-xs text-slate-600 leading-relaxed">Anda memiliki penyesuaian pada Desain Kartu yang belum disimpan. Pilih tindakan yang ingin digunakan untuk produk ini:</p>
+            </div>
+          </div>
+          <div class="flex flex-col gap-2 pt-2 border-t border-slate-100">
+            <button type="button" id="btn-ucd-save-new" class="btn-primary-brand w-full h-9 px-4 rounded-md text-xs font-bold text-white transition cursor-pointer">
+              Simpan dengan Desain Baru
+            </button>
+            <button type="button" id="btn-ucd-use-default" class="w-full h-9 px-4 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition cursor-pointer">
+              Gunakan Desain Default
+            </button>
+            <button type="button" id="btn-ucd-back-design" class="w-full h-8 px-3 rounded-md bg-transparent hover:bg-slate-50 text-xs font-semibold text-slate-600 hover:text-[var(--color-primary)] transition cursor-pointer">
+              Kembali ke Desain Kartu
+            </button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(div);
+      modal = div;
+    }
+
+    modal.classList.remove('hidden');
+
+    const closeModal = () => modal.classList.add('hidden');
+    const btnSaveNew = document.getElementById('btn-ucd-save-new');
+    const btnUseDef = document.getElementById('btn-ucd-use-default');
+    const btnBackDesign = document.getElementById('btn-ucd-back-design');
+
+    if (btnSaveNew) {
+      btnSaveNew.onclick = () => {
+        closeModal();
+        const savedOk = handleSaveCardDesign(true);
+        if (savedOk === false) return;
+        handleFormSubmit(false, skipConfirm, 'keep');
+      };
+    }
+
+    if (btnUseDef) {
+      btnUseDef.onclick = () => {
+        closeModal();
+        handleApplyDefaultCardDesign(true);
+        pendingDefaultCardPreset = null;
+        const saveDefToggle = document.getElementById('cfg-save-as-default-toggle');
+        const saveDefToggleMob = document.getElementById('cfg-save-as-default-toggle-mob');
+        if (saveDefToggle) saveDefToggle.checked = false;
+        if (saveDefToggleMob) saveDefToggleMob.checked = false;
+        captureCardDesignSnapshot(true);
+        isCardDesignDirty = false;
+        handleFormSubmit(false, skipConfirm, 'default');
+      };
+    }
+
+    if (btnBackDesign) {
+      btnBackDesign.onclick = () => {
+        closeModal();
+        if (currentStep !== 1 && typeof goToStep === 'function') {
+          goToStep(1);
+        }
+        previewStep1Tab = 'design';
+        hasEnteredCardDesignTab = true;
+        if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
+          if (typeof setSidebarState === 'function') setSidebarState(true);
+        } else if (typeof openMobilePreview === 'function') {
+          openMobilePreview();
+        }
+        if (typeof updatePreviewSidebarHeader === 'function') updatePreviewSidebarHeader();
+        updateProductCardLivePreview();
+      };
     }
   }
 
@@ -9484,6 +9704,142 @@ const ProductForm = (() => {
     const gBrd = Math.round(g * opacity + 255 * (1 - opacity));
     const bBrd = Math.round(b * opacity + 255 * (1 - opacity));
     return `#${((1 << 24) + (rBrd << 16) + (gBrd << 8) + bBrd).toString(16).slice(1)}`;
+  }
+
+  function getBrandSoftTintRgba(hexColor, alpha = 0.14) {
+    const rgb = parseColorToRgb(hexColor || getPrimaryThemeColor());
+    if (!rgb) return `rgba(51, 181, 137, ${alpha})`;
+    return `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${alpha})`;
+  }
+
+  function isThemeColorModeEnabled() {
+    const dEl = document.getElementById('cfg-use-theme-color');
+    const mEl = document.getElementById('cfg-use-theme-color-mob');
+    if (dEl || mEl) {
+      const isMobOpen = (typeof isMobilePreviewSheetOpen === 'function') ? isMobilePreviewSheetOpen() : false;
+      if (isMobOpen && mEl) return Boolean(mEl.checked);
+      if (dEl) return Boolean(dEl.checked);
+      if (mEl) return Boolean(mEl.checked);
+    }
+    return Boolean(primaryState.card_config?.use_theme_color);
+  }
+
+  function applyThemeColorSyncToConfig(variantCode, cfg, brandHexOverride = null) {
+    if (!cfg || !cfg.use_theme_color) return cfg;
+    const vCode = variantCode || primaryState.card_variant || 'A';
+    const brandHex = sanitizeHexColor(brandHexOverride || getPrimaryThemeColor(), '#33b589');
+    const softTint = getBrandSoftTintRgba(brandHex, 0.14);
+    const cdStyle = vCode === 'C' ? 'bg' : (cfg.countdown_style === 'border' ? 'border' : 'bg');
+    const bStyle = cfg.badge_style === 'border' ? 'border' : 'bg';
+
+    cfg.price_color = brandHex;
+    cfg.discount_badge_bg_color = brandHex;
+    cfg.discount_badge_border_color = brandHex;
+
+    cfg.countdown_style = cdStyle;
+    cfg.countdown_text_color = brandHex;
+    cfg.countdown_icon_color = brandHex;
+    if (cdStyle === 'border') {
+      cfg.countdown_border_color = brandHex;
+    } else {
+      cfg.countdown_bg_color = softTint;
+    }
+    if (vCode === 'A' || vCode === 'B') {
+      cfg.ticket_has_bg = true;
+    }
+
+    cfg.badge_style = bStyle;
+    cfg.badge_text_color = brandHex;
+    if (bStyle === 'border') {
+      cfg.badge_border_color = brandHex;
+    } else {
+      cfg.badge_bg_color = softTint;
+    }
+
+    if (vCode === 'C') {
+      cfg.footer_bg_color = brandHex;
+      cfg.footer_2_text_color = brandHex;
+      cfg.footer_2_bg_color = softTint;
+    }
+    return cfg;
+  }
+
+  function syncThemeColorLocksDOM() {
+    const isOn = isThemeColorModeEnabled();
+    const vCode = primaryState.card_variant || 'A';
+    const isMobOpen = (typeof isMobilePreviewSheetOpen === 'function') ? isMobilePreviewSheetOpen() : false;
+    const cdStyleEl = isMobOpen
+      ? (document.getElementById('cfg-countdown-style-mob') || document.getElementById('cfg-countdown-style'))
+      : (document.getElementById('cfg-countdown-style') || document.getElementById('cfg-countdown-style-mob'));
+    const bStyleEl = isMobOpen
+      ? (document.getElementById('cfg-badge-style-mob') || document.getElementById('cfg-badge-style'))
+      : (document.getElementById('cfg-badge-style') || document.getElementById('cfg-badge-style-mob'));
+    const cdStyle = vCode === 'C' ? 'bg' : (cdStyleEl?.value === 'border' ? 'border' : 'bg');
+    const bStyle = (bStyleEl?.value === 'border' ? 'border' : 'bg');
+
+    const brandHex = sanitizeHexColor(getPrimaryThemeColor(), '#33b589');
+    const softSwatchHex = hexToSubtleHex(brandHex, 0.14);
+    const softTintRgba = getBrandSoftTintRgba(brandHex, 0.14);
+
+    const setFieldLock = (ids, locked, nextVal = undefined, isHexInput = false) => {
+      ids.forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.disabled = Boolean(locked);
+        if (locked) {
+          el.classList.add('opacity-50', 'cursor-not-allowed');
+          if (isHexInput) el.classList.add('bg-slate-100');
+          if (nextVal !== undefined) el.value = nextVal;
+        } else {
+          el.classList.remove('opacity-50', 'cursor-not-allowed', 'bg-slate-100');
+          if (isHexInput && typeof el.value === 'string' && el.value.startsWith('rgba(')) {
+            el.value = softSwatchHex;
+          }
+        }
+      });
+    };
+
+    setFieldLock(['cfg-price-color', 'cfg-price-color-mob'], isOn, brandHex, false);
+    setFieldLock(['cfg-price-text', 'cfg-price-text-mob'], isOn, brandHex, true);
+    setFieldLock(['cfg-discount-badge-bg-color', 'cfg-discount-badge-bg-color-mob'], isOn, brandHex, false);
+    setFieldLock(['cfg-discount-badge-bg-hex', 'cfg-discount-badge-bg-hex-mob'], isOn, brandHex, true);
+
+    setFieldLock(['cfg-countdown-text-color', 'cfg-countdown-text-color-mob'], isOn, brandHex, false);
+    setFieldLock(['cfg-countdown-text-hex', 'cfg-countdown-text-hex-mob'], isOn, brandHex, true);
+    setFieldLock(['cfg-countdown-bg-color', 'cfg-countdown-bg-color-mob'], isOn && cdStyle === 'bg', softSwatchHex, false);
+    setFieldLock(['cfg-countdown-bg-hex', 'cfg-countdown-bg-hex-mob'], isOn && cdStyle === 'bg', softTintRgba, true);
+    setFieldLock(['cfg-countdown-border-color', 'cfg-countdown-border-color-mob'], isOn && cdStyle === 'border', brandHex, false);
+    setFieldLock(['cfg-countdown-border-hex', 'cfg-countdown-border-hex-mob'], isOn && cdStyle === 'border', brandHex, true);
+
+    ['cfg-ticket-has-bg', 'cfg-ticket-has-bg-mob'].forEach(id => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const lockTicket = isOn && (vCode === 'A' || vCode === 'B');
+      if (lockTicket) el.checked = true;
+      el.disabled = lockTicket;
+      const lbl = el.closest('label');
+      if (lbl) {
+        lbl.classList.toggle('opacity-60', lockTicket);
+        lbl.classList.toggle('cursor-not-allowed', lockTicket);
+        lbl.classList.toggle('cursor-pointer', !lockTicket);
+      }
+    });
+
+    const lockBadge = isOn && vCode !== 'B';
+    setFieldLock(['cfg-badge-text-color', 'cfg-badge-text-color-mob'], lockBadge, brandHex, false);
+    setFieldLock(['cfg-badge-text-hex', 'cfg-badge-text-hex-mob'], lockBadge, brandHex, true);
+    setFieldLock(['cfg-badge-bg-color', 'cfg-badge-bg-color-mob'], lockBadge && bStyle === 'bg', softSwatchHex, false);
+    setFieldLock(['cfg-badge-bg-hex', 'cfg-badge-bg-hex-mob'], lockBadge && bStyle === 'bg', softTintRgba, true);
+    setFieldLock(['cfg-badge-border-color', 'cfg-badge-border-color-mob'], lockBadge && bStyle === 'border', brandHex, false);
+    setFieldLock(['cfg-badge-border-hex', 'cfg-badge-border-hex-mob'], lockBadge && bStyle === 'border', brandHex, true);
+
+    const lockC = isOn && vCode === 'C';
+    setFieldLock(['cfg-footer-bg-color', 'cfg-footer-bg-color-side', 'cfg-footer-bg-color-mob'], lockC, brandHex, false);
+    setFieldLock(['cfg-footer-bg-hex', 'cfg-footer-bg-hex-side', 'cfg-footer-bg-hex-mob'], lockC, brandHex, true);
+    setFieldLock(['cfg-footer-2-text-color', 'cfg-footer-2-text-color-side', 'cfg-footer-2-text-color-mob'], lockC, brandHex, false);
+    setFieldLock(['cfg-footer-2-text-hex', 'cfg-footer-2-text-hex-side', 'cfg-footer-2-text-hex-mob'], lockC, brandHex, true);
+    setFieldLock(['cfg-footer-2-bg-color', 'cfg-footer-2-bg-color-side', 'cfg-footer-2-bg-color-mob'], lockC, softSwatchHex, false);
+    setFieldLock(['cfg-footer-2-bg-hex', 'cfg-footer-2-bg-hex-side', 'cfg-footer-2-bg-hex-mob'], lockC, softTintRgba, true);
   }
 
   function getThemeDefaultBadgeColors(variantCode) {
@@ -9681,6 +10037,7 @@ const ProductForm = (() => {
       defaultVal: 0,
       presets: [
         { value: 0, label: '0 px' },
+        { value: 2, label: '2 px' },
         { value: 4, label: '4 px' },
         { value: 8, label: '8 px' },
         { value: 16, label: '16 px' },
@@ -9700,6 +10057,7 @@ const ProductForm = (() => {
       defaultVal: 4,
       presets: [
         { value: 0, label: '0 px' },
+        { value: 2, label: '2 px' },
         { value: 4, label: '4 px' },
         { value: 6, label: '6 px' },
         { value: 8, label: '8 px' },
@@ -9719,6 +10077,7 @@ const ProductForm = (() => {
       defaultVal: 4,
       presets: [
         { value: 0, label: '0 px' },
+        { value: 2, label: '2 px' },
         { value: 4, label: '4 px' },
         { value: 6, label: '6 px' },
         { value: 8, label: '8 px' },
@@ -9738,6 +10097,7 @@ const ProductForm = (() => {
       defaultVal: 4,
       presets: [
         { value: 0, label: '0 px' },
+        { value: 2, label: '2 px' },
         { value: 4, label: '4 px' },
         { value: 6, label: '6 px' },
         { value: 8, label: '8 px' },
@@ -10116,6 +10476,7 @@ const ProductForm = (() => {
         else borderWrap.classList.add('hidden');
       }
     });
+    syncThemeColorLocksDOM();
   }
 
   function setCountdownStyleMode(mode, variantOverride = null) {
@@ -10156,6 +10517,7 @@ const ProductForm = (() => {
         else borderWrap.classList.add('hidden');
       }
     });
+    syncThemeColorLocksDOM();
   }
 
   function isMobilePreviewSheetOpen() {
@@ -10395,23 +10757,25 @@ const ProductForm = (() => {
     const defThemeColor = getPrimaryThemeColor();
     const modelDef = getModelDefaultCardConfig(primaryState.card_variant || 'A');
     const defBadgeColors = getThemeDefaultBadgeColors(primaryState.card_variant || 'A');
+    const globalFrame = (typeof DB !== 'undefined' && DB.getGlobalCardFrame)
+      ? DB.getGlobalCardFrame()
+      : { border_width: '0px', border_color: '#e2e8f0', border_radius: '0px' };
 
-    const rawBw = getVal('cfg-border-width', 'cfg-border-width-mob', '0');
+    const rawBw = getVal('cfg-border-width', 'cfg-border-width-mob', globalFrame.border_width || '0');
     const bwVal = parseBorderWidth(rawBw, 0);
-    const rawBr = getVal('cfg-border-radius', 'cfg-border-radius-mob', '0');
+    const rawBr = getVal('cfg-border-radius', 'cfg-border-radius-mob', globalFrame.border_radius || '0');
     const brVal = parseBorderRadius(rawBr, 0);
+    const useThemeColor = getChkStrict('cfg-use-theme-color', 'cfg-use-theme-color-mob', Boolean(primaryState.card_config?.use_theme_color));
 
-    return {
+    const cfgOut = {
+      use_theme_color: useThemeColor,
       bg_color: getVal('cfg-bg-color', 'cfg-bg-color-mob', '#ffffff'),
-      border_color: getVal('cfg-border-color', 'cfg-border-color-mob', modelDef.border_color || '#e2e8f0'),
+      border_color: getVal('cfg-border-color', 'cfg-border-color-mob', globalFrame.border_color || '#e2e8f0'),
       border_width: `${bwVal}px`,
       border_radius: `${brVal}px`,
       title_color: getVal('cfg-title-color', 'cfg-title-color-mob', '#0f172a'),
       price_color: getVal('cfg-price-color', 'cfg-price-color-mob', modelDef.price_color || defThemeColor),
-      btn_color: getVal('cfg-btn-color', 'cfg-btn-color-mob', modelDef.btn_color || defThemeColor),
-      show_rating: Boolean(document.getElementById('cfg-show-rating')?.checked),
-      show_sales: Boolean(document.getElementById('cfg-show-sales')?.checked),
-      show_sales_count: Boolean(document.getElementById('cfg-show-sales')?.checked),
+      btn_color: defThemeColor,
       sales_text_color: sanitizeHexColor(getVal('cfg-sales-color', 'cfg-sales-color-mob', '#64748b'), '#64748b'),
       show_strikethrough_price: true,
       strike_price_color: getVal('cfg-strike-color', 'cfg-strike-color-mob', '#94a3b8'),
@@ -10446,6 +10810,10 @@ const ProductForm = (() => {
         footer_2_text_color: primaryState.footer_2_text_color || getVal('cfg-footer-2-text-color-side', 'cfg-footer-2-text-color-mob', '#ffffff')
       } : {})
     };
+    if (useThemeColor) {
+      applyThemeColorSyncToConfig(primaryState.card_variant || 'A', cfgOut, defThemeColor);
+    }
+    return cfgOut;
   }
 
   function loadCardConfigInputs(variantCode) {
@@ -10460,8 +10828,11 @@ const ProductForm = (() => {
     const modelDefault = getModelDefaultCardConfig(variantCode);
     const storeCustomCfg = (customFlags[key] && configGroup[key]) ? configGroup[key] : {};
     const defaultCfg = { ...modelDefault, ...storeCustomCfg };
-    const cfg = (!useDefault && primaryState.card_config) ? { ...defaultCfg, ...primaryState.card_config } : defaultCfg;
+    const cfg = (!useDefault && primaryState.card_config) ? { ...defaultCfg, ...primaryState.card_config } : { ...defaultCfg };
     const defThemeColor = getPrimaryThemeColor();
+    const globalFrame = (typeof DB !== 'undefined' && DB.getGlobalCardFrame)
+      ? DB.getGlobalCardFrame()
+      : { border_width: '0px', border_color: '#e2e8f0', border_radius: '0px' };
 
     const setVal = (id, val) => {
       const el = document.getElementById(id);
@@ -10476,10 +10847,17 @@ const ProductForm = (() => {
       if (elMob) elMob.checked = val === true;
     };
 
+    const useThemeColorVal = Boolean(cfg.use_theme_color);
+    setChk('cfg-use-theme-color', useThemeColorVal);
+    if (useThemeColorVal) {
+      applyThemeColorSyncToConfig(variantCode, cfg, defThemeColor);
+    }
+
     setVal('cfg-bg-color', cfg.bg_color || defaultCfg.bg_color || '#ffffff');
     setVal('cfg-bg-text', cfg.bg_color || defaultCfg.bg_color || '#ffffff');
-    setVal('cfg-border-color', cfg.border_color || defaultCfg.border_color || '#e2e8f0');
-    setVal('cfg-border-text', cfg.border_color || defaultCfg.border_color || '#e2e8f0');
+    const effBorderColor = globalFrame.border_color || '#e2e8f0';
+    setVal('cfg-border-color', effBorderColor);
+    setVal('cfg-border-text', effBorderColor);
 
     const syncLegacyTrack = (specKey, parsedNum) => {
       const spec = CARD_PRESET_DROPDOWN_SPECS[specKey];
@@ -10491,12 +10869,12 @@ const ProductForm = (() => {
       }
     };
 
-    const bwNum = parseBorderWidth(cfg.border_width, 0);
+    const bwNum = parseBorderWidth(globalFrame.border_width, 0);
     syncLegacyTrack('border-width', bwNum);
     setVal('cfg-border-width', bwNum);
     updateBorderWidthPresetButtons(bwNum);
 
-    const brNum = parseBorderRadius(cfg.border_radius, 0);
+    const brNum = parseBorderRadius(globalFrame.border_radius, 0);
     syncLegacyTrack('border-radius', brNum);
     setVal('cfg-border-radius', brNum);
     updateBorderRadiusPresetButtons(brNum);
@@ -10504,16 +10882,15 @@ const ProductForm = (() => {
     setVal('cfg-title-text', cfg.title_color || '#0f172a');
     setVal('cfg-price-color', cfg.price_color || defaultCfg.price_color || defThemeColor);
     setVal('cfg-price-text', cfg.price_color || defaultCfg.price_color || defThemeColor);
-    setVal('cfg-btn-color', cfg.btn_color || defaultCfg.btn_color || defThemeColor);
-    setVal('cfg-btn-text', cfg.btn_color || defaultCfg.btn_color || defThemeColor);
 
-    let showRatingVal = cfg.show_rating !== false;
-    let showSalesVal = true;
-    if (cfg.show_sales !== undefined) {
-      showSalesVal = cfg.show_sales !== false;
-    } else if (cfg.show_sales_count !== undefined) {
-      showSalesVal = cfg.show_sales_count !== false;
-    }
+    let showRatingVal = primaryState.show_rating !== undefined
+      ? Boolean(primaryState.show_rating)
+      : (cfg.show_rating !== false);
+    let showSalesVal = primaryState.show_sales !== undefined
+      ? Boolean(primaryState.show_sales)
+      : (cfg.show_sales !== undefined
+          ? cfg.show_sales !== false
+          : (cfg.show_sales_count !== undefined ? cfg.show_sales_count !== false : true));
     if (variantCode === 'B' && showRatingVal && showSalesVal) {
       showSalesVal = false;
     }
@@ -10660,6 +11037,7 @@ const ProductForm = (() => {
     if (typeof syncFooterInlineValidation === 'function') {
       syncFooterInlineValidation({ showRequired: false, showLength: true, showSimilarity: true });
     }
+    syncThemeColorLocksDOM();
     captureCardDesignSnapshot();
     syncEyeToggleIcons();
     syncFeatureSubpanels();
@@ -10699,7 +11077,7 @@ const ProductForm = (() => {
     }
   }
 
-  function handleSaveCardDesign() {
+  function handleSaveCardDesign(silent = false) {
     try {
       syncStateFromDOM();
       const f1Val = (primaryState.card_footer_text || '').trim();
@@ -10758,6 +11136,18 @@ const ProductForm = (() => {
       // Pertahankan salinan desain mandiri pada produk aktif saat disimpan
       primaryState.use_default_card_design = false;
       saveCardConfigInputs();
+      if (primaryState.card_config && typeof DB !== 'undefined' && DB.saveGlobalCardFrame) {
+        DB.saveGlobalCardFrame({
+          border_width: primaryState.card_config.border_width,
+          border_color: primaryState.card_config.border_color,
+          border_radius: primaryState.card_config.border_radius
+        });
+      }
+      if (primaryState.card_variant === 'C' && primaryState.card_config?.use_theme_color) {
+        primaryState.footer_bg_color = primaryState.card_config.footer_bg_color;
+        primaryState.footer_2_bg_color = primaryState.card_config.footer_2_bg_color;
+        primaryState.footer_2_text_color = primaryState.card_config.footer_2_text_color;
+      }
       const saveDefToggle = document.getElementById('cfg-save-as-default-toggle');
       const saveDefToggleMob = document.getElementById('cfg-save-as-default-toggle-mob');
       const isSaveDefault = Boolean(saveDefToggle?.checked || saveDefToggleMob?.checked);
@@ -10766,6 +11156,8 @@ const ProductForm = (() => {
           variant: primaryState.card_variant,
           config: JSON.parse(JSON.stringify(primaryState.card_config || {}))
         };
+      } else {
+        pendingDefaultCardPreset = null;
       }
       if (saveDefToggle) saveDefToggle.checked = false;
       if (saveDefToggleMob) saveDefToggleMob.checked = false;
@@ -10789,8 +11181,10 @@ const ProductForm = (() => {
         syncCardPresetDropdownUI(specKey, parsed);
       });
       captureCardDesignSnapshot(true);
+      isCardDesignDirty = false;
+      if (formMode === 'create') saveDraftToStorage();
 
-      if (typeof App !== 'undefined' && App.showToast) {
+      if (!silent && typeof App !== 'undefined' && App.showToast) {
         const mLabel = primaryState.card_variant === 'B' ? 'Kartu Minimalis' : (primaryState.card_variant === 'C' ? 'Kartu Detail' : 'Kartu Klasik');
         App.showToast(`Desain kartu ${mLabel} berhasil disimpan!`, 'success');
       }
@@ -10988,12 +11382,37 @@ const ProductForm = (() => {
       const saveDefToggleMob = document.getElementById('cfg-save-as-default-toggle-mob');
       if (saveDefToggle) saveDefToggle.checked = false;
       if (saveDefToggleMob) saveDefToggleMob.checked = false;
+      pendingDefaultCardPreset = null;
+      isCardDesignDirty = false;
 
+      if (cardDesignSnapshot?.global_card_frame) {
+        const gf = cardDesignSnapshot.global_card_frame;
+        const gfBw = parseBorderWidth(gf.border_width, 0);
+        const gfBr = parseBorderRadius(gf.border_radius, 0);
+        const gfBc = gf.border_color || '#e2e8f0';
+        ['cfg-border-color', 'cfg-border-text', 'cfg-border-color-mob', 'cfg-border-text-mob'].forEach(id => {
+          const el = document.getElementById(id);
+          if (el) el.value = gfBc;
+        });
+        ['cfg-border-width', 'cfg-border-width-mob'].forEach(id => {
+          const el = document.getElementById(id);
+          if (el) el.value = gfBw;
+        });
+        updateBorderWidthPresetButtons(gfBw);
+        ['cfg-border-radius', 'cfg-border-radius-mob'].forEach(id => {
+          const el = document.getElementById(id);
+          if (el) el.value = gfBr;
+        });
+        updateBorderRadiusPresetButtons(gfBr);
+      }
+
+      syncThemeColorLocksDOM();
       syncEyeToggleIcons();
       syncFeatureSubpanels();
       syncMetricSourcesDOM();
       syncCardAccordionDOM();
       saveCardConfigInputs();
+      if (formMode === 'create') saveDraftToStorage();
       updateProductCardLivePreview();
 
       if (typeof App !== 'undefined' && App.showToast) {
@@ -12409,6 +12828,176 @@ const ProductForm = (() => {
     }
   }
 
+  function showQuickDiscountSimulationModal() {
+    const roots = [
+      document.getElementById('preview-scoped-modal-root'),
+      document.getElementById('preview-scoped-modal-root-mob')
+    ].filter(Boolean);
+    if (roots.length === 0) return;
+
+    const initType = previewSimulationState.customSimDiscountType === 'nominal' ? 'nominal' : 'percent';
+    const initRawVal = previewSimulationState.customSimDiscountValue;
+    const initDisplayVal = (initRawVal !== '' && initRawVal !== null && initRawVal !== undefined && Number(initRawVal) > 0)
+      ? (initType === 'nominal' ? formatThousandID(initRawVal) : String(initRawVal))
+      : '';
+
+    const modalInner = `
+      <div class="preview-scoped-modal-card bg-white rounded-lg shadow-xl max-w-[244px] w-full p-3.5 text-left space-y-2.5 border border-slate-200 relative animate-modal-pop pointer-events-auto">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <h3 class="text-xs font-bold text-slate-900 leading-tight">Simulasi Diskon</h3>
+            <p class="text-[10px] text-slate-500 mt-0.5 leading-snug">Hanya untuk tampilan pratinjau (tidak mengubah data form).</p>
+          </div>
+          <button type="button" class="btn-sim-popup-cancel text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer leading-none">
+            <i class="bi bi-x-lg text-xs"></i>
+          </button>
+        </div>
+
+        <div class="space-y-1.5">
+          <div class="grid grid-cols-2 gap-1.5">
+            <button type="button" data-sim-type="percent" class="btn-sim-type-opt py-1.5 px-2 rounded-md border text-[11px] font-semibold cursor-pointer transition ${initType !== 'nominal' ? 'border-[var(--color-primary)] bg-[var(--color-primary-subtle)] text-[var(--color-primary)]' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}">
+              [%] Persen
+            </button>
+            <button type="button" data-sim-type="nominal" class="btn-sim-type-opt py-1.5 px-2 rounded-md border text-[11px] font-semibold cursor-pointer transition ${initType === 'nominal' ? 'border-[var(--color-primary)] bg-[var(--color-primary-subtle)] text-[var(--color-primary)]' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}">
+              [IDR] Rp
+            </button>
+          </div>
+
+          <input
+            type="${initType === 'nominal' ? 'text' : 'number'}"
+            inputmode="${initType === 'nominal' ? 'numeric' : 'decimal'}"
+            min="0"
+            step="any"
+            value="${escapeHtml(initDisplayVal)}"
+            placeholder="${initType === 'nominal' ? 'Cth. 10.000' : 'Cth. 20'}"
+            class="input-sim-discount-value w-full h-8 px-2.5 rounded-md border border-slate-300 text-xs font-bold text-slate-900 focus:border-[var(--color-primary)] outline-none bg-white"
+          />
+          <div class="sim-discount-popup-error text-[10px] text-red-500 font-medium hidden"></div>
+        </div>
+
+        <div class="flex items-center gap-1.5 pt-0.5">
+          <button type="button" class="btn-sim-popup-cancel px-2.5 py-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold transition cursor-pointer">
+            Batal
+          </button>
+          <button type="button" class="btn-sim-popup-apply flex-1 py-1.5 px-2.5 rounded-md text-white text-[11px] font-bold transition cursor-pointer btn-primary-brand" style="background-color: var(--color-primary);">
+            Terapkan Simulasi
+          </button>
+        </div>
+      </div>
+    `;
+
+    const closeAllSimPopups = () => {
+      roots.forEach(r => r.classList.add('hidden'));
+      syncSimulateDiscountUI();
+    };
+
+    roots.forEach(root => {
+      root.className = root.id === 'preview-scoped-modal-root'
+        ? 'absolute inset-0 z-50 flex items-center justify-center p-2 bg-slate-900/50 backdrop-blur-xs pointer-events-auto'
+        : 'absolute inset-0 z-[100] flex items-center justify-center p-2 bg-slate-900/50 backdrop-blur-xs pointer-events-auto';
+      root.innerHTML = modalInner;
+      root.classList.remove('hidden');
+
+      let activeType = initType;
+      const valInp = root.querySelector('.input-sim-discount-value');
+      const errEl = root.querySelector('.sim-discount-popup-error');
+      const cardEl = root.querySelector('.preview-scoped-modal-card');
+      if (cardEl) cardEl.onclick = (e) => e.stopPropagation();
+
+      root.querySelectorAll('.btn-sim-type-opt').forEach(btn => {
+        btn.onclick = (e) => {
+          e.preventDefault();
+          activeType = btn.getAttribute('data-sim-type') === 'nominal' ? 'nominal' : 'percent';
+          root.querySelectorAll('.btn-sim-type-opt').forEach(b => {
+            const isSel = b.getAttribute('data-sim-type') === activeType;
+            b.className = `btn-sim-type-opt py-1.5 px-2 rounded-md border text-[11px] font-semibold cursor-pointer transition ${isSel ? 'border-[var(--color-primary)] bg-[var(--color-primary-subtle)] text-[var(--color-primary)]' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}`;
+          });
+          if (valInp) {
+            if (activeType === 'nominal') {
+              valInp.type = 'text';
+              valInp.inputMode = 'numeric';
+              valInp.placeholder = 'Cth. 10.000';
+              formatCurrencyInputLive(valInp);
+            } else {
+              valInp.type = 'number';
+              valInp.inputMode = 'decimal';
+              valInp.placeholder = 'Cth. 20';
+              const nVal = parsePriceInteger(valInp.value);
+              valInp.value = (!isNaN(nVal) && nVal > 0) ? String(nVal) : '';
+            }
+            valInp.classList.remove('border-red-500');
+          }
+          if (errEl) errEl.classList.add('hidden');
+        };
+      });
+
+      if (valInp) {
+        valInp.oninput = () => {
+          if (activeType === 'nominal') {
+            formatCurrencyInputLive(valInp);
+          }
+          valInp.classList.remove('border-red-500');
+          if (errEl) errEl.classList.add('hidden');
+        };
+      }
+
+      root.querySelectorAll('.btn-sim-popup-cancel').forEach(btn => {
+        btn.onclick = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          closeAllSimPopups();
+        };
+      });
+
+      const applyBtn = root.querySelector('.btn-sim-popup-apply');
+      if (applyBtn) {
+        applyBtn.onclick = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const rawVal = valInp ? valInp.value : '';
+          const numVal = activeType === 'nominal' ? parsePriceInteger(rawVal) : parseFloat(rawVal);
+          if (rawVal === '' || isNaN(numVal) || numVal <= 0) {
+            if (valInp) valInp.classList.add('border-red-500');
+            if (errEl) {
+              errEl.textContent = 'Masukkan nilai diskon lebih dari 0.';
+              errEl.classList.remove('hidden');
+            }
+            if (valInp) valInp.focus();
+            return;
+          }
+          if (activeType === 'percent' && numVal > 100) {
+            if (valInp) valInp.classList.add('border-red-500');
+            if (errEl) {
+              errEl.textContent = 'Persentase diskon maksimal 100%.';
+              errEl.classList.remove('hidden');
+            }
+            if (valInp) valInp.focus();
+            return;
+          }
+
+          previewSimulationState.customSimDiscountType = activeType;
+          previewSimulationState.customSimDiscountValue = numVal;
+          if (currentStep === 2) {
+            previewSimulationState.isDiscountSimulatedStep2 = true;
+          } else {
+            previewSimulationState.isDiscountSimulated = true;
+          }
+          roots.forEach(r => r.classList.add('hidden'));
+          syncSimulateDiscountUI();
+          updateProductCardLivePreview();
+        };
+      }
+
+      root.onclick = (e) => {
+        if (e.target === root) {
+          e.preventDefault();
+          e.stopPropagation();
+          closeAllSimPopups();
+        }
+      };
+    });
+  }
+
   function isSimulateDiscountActive() {
     if (currentStep === 2) {
       return Boolean(previewSimulationState && previewSimulationState.isDiscountSimulatedStep2);
@@ -12417,53 +13006,48 @@ const ProductForm = (() => {
   }
 
   function toggleSimulateDiscount(forceState) {
-    if (currentStep === 2) {
-      const targetState = (typeof forceState === 'boolean')
-        ? forceState
-        : !Boolean(previewSimulationState && previewSimulationState.isDiscountSimulatedStep2);
+    const curActive = isSimulateDiscountActive();
+    const targetState = (typeof forceState === 'boolean') ? forceState : !curActive;
 
-      if (targetState) {
-        const check = canActivateStep2DiscountSimulation();
-        if (!check.allowed) {
-          previewSimulationState.isDiscountSimulatedStep2 = false;
-          ['cfg-simulate-countdown-preview', 'cfg-simulate-countdown-preview-mob'].forEach(id => {
-            const el = document.getElementById(id);
-            if (el) el.checked = false;
-          });
-          syncSimulateDiscountUI();
-          showPreviewTestModeAlert(check);
-          return false;
-        }
-        previewSimulationState.isDiscountSimulatedStep2 = true;
-      } else {
+    if (!targetState) {
+      if (currentStep === 2) {
         previewSimulationState.isDiscountSimulatedStep2 = false;
+      } else {
+        previewSimulationState.isDiscountSimulated = false;
       }
-
-      ['cfg-simulate-countdown-preview', 'cfg-simulate-countdown-preview-mob'].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.checked = previewSimulationState.isDiscountSimulatedStep2;
-      });
-
       syncSimulateDiscountUI();
       updateProductCardLivePreview();
-      return previewSimulationState.isDiscountSimulatedStep2;
+      return false;
     }
 
-    if (typeof forceState === 'boolean') {
-      previewSimulationState.isDiscountSimulated = forceState;
+    const realPromo = getActivePromoValidationInfo();
+    if (!realPromo.isValid) {
+      if (currentStep === 2) {
+        previewSimulationState.isDiscountSimulatedStep2 = false;
+      } else {
+        previewSimulationState.isDiscountSimulated = false;
+      }
+      syncSimulateDiscountUI();
+      showQuickDiscountSimulationModal();
+      return false;
+    }
+
+    if (currentStep === 2) {
+      const check = canActivateStep2DiscountSimulation();
+      if (!check.allowed) {
+        previewSimulationState.isDiscountSimulatedStep2 = false;
+        syncSimulateDiscountUI();
+        showPreviewTestModeAlert(check);
+        return false;
+      }
+      previewSimulationState.isDiscountSimulatedStep2 = true;
     } else {
-      previewSimulationState.isDiscountSimulated = !previewSimulationState.isDiscountSimulated;
+      previewSimulationState.isDiscountSimulated = true;
     }
-    const isActive = previewSimulationState.isDiscountSimulated;
-
-    ['cfg-simulate-countdown-preview', 'cfg-simulate-countdown-preview-mob'].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) el.checked = isActive;
-    });
 
     syncSimulateDiscountUI();
     updateProductCardLivePreview();
-    return isActive;
+    return true;
   }
 
   function syncSimulateDiscountUI() {
@@ -12492,6 +13076,11 @@ const ProductForm = (() => {
           iconBox.innerHTML = '<i class="bi bi-eye-slash-fill"></i>';
         }
       }
+    });
+
+    ['cfg-promo-unified-hint', 'cfg-promo-unified-hint-mob'].forEach(hintId => {
+      const hintEl = document.getElementById(hintId);
+      if (hintEl) hintEl.classList.toggle('hidden', isActive);
     });
   }
 
@@ -14803,19 +15392,67 @@ const ProductForm = (() => {
     return false;
   }
 
+  function hasActiveWholesaleForPromo() {
+    if (!primaryState.has_wholesale) return false;
+    const hasValidTier = (tiers) => Array.isArray(tiers) && tiers.some(t => {
+      if (!t) return false;
+      const minQ = parseInt(t.min_qty, 10) || 0;
+      const rawP = t.price !== undefined && t.price !== null && t.price !== '' ? t.price : t.discount;
+      const p = parsePriceInteger(rawP);
+      const disc = !isNaN(p) ? p : (parseFloat(rawP) || 0);
+      return minQ > 0 && disc > 0;
+    });
+    if (primaryState.has_variants) {
+      const validMats = (materialsState || []).filter(m => m && m.name && m.name.trim() !== '');
+      return validMats.some(m => isMatWholesaleActive(m) && hasValidTier(m.wholesale_tiers || primaryState.wholesale_by_variant?.[m.id]));
+    }
+    return hasValidTier(primaryState.wholesale_tiers);
+  }
+
+  function refreshPromoWholesaleRuleVisibility() {
+    const box = document.getElementById('promo-daily-wholesale-rule-box');
+    if (!box) return;
+    box.classList.toggle('hidden', !hasActiveWholesaleForPromo());
+  }
+
+  function createPromoDiscountCalculator(isValid, discountType, discountValue) {
+    return function (priceToDiscount) {
+      if (!isValid || priceToDiscount <= 0 || discountValue <= 0) {
+        return {
+          hasDiscount: false,
+          discPercent: 0,
+          discountedPrice: priceToDiscount,
+          strikePrice: 0
+        };
+      }
+      let percent = 0;
+      let discounted = priceToDiscount;
+      if (discountType === 'percent') {
+        percent = Math.min(100, Math.round(discountValue));
+        discounted = Math.round(priceToDiscount * (1 - (percent / 100)));
+      } else {
+        percent = priceToDiscount > 0 ? Math.min(100, Math.round((discountValue / priceToDiscount) * 100)) : 0;
+        discounted = Math.max(0, priceToDiscount - discountValue);
+      }
+      return {
+        hasDiscount: discounted < priceToDiscount,
+        discPercent: percent,
+        discountedPrice: discounted,
+        strikePrice: priceToDiscount
+      };
+    };
+  }
+
   function getActivePromoValidationInfo() {
     // 1. Evaluasi Promo Bulanan
     const toggleMonthlyEl = document.getElementById('toggle-promo-monthly');
     const isMonthlyChecked = toggleMonthlyEl
-      ? Boolean(toggleMonthlyEl.checked || primaryState.auto_monthly_promo || primaryState.include_in_monthly_promo)
+      ? Boolean(toggleMonthlyEl.checked)
       : Boolean(primaryState.auto_monthly_promo || primaryState.include_in_monthly_promo);
     const selectMonthlyTypeEl = document.getElementById('select-monthly-promo-type');
     const mType = (selectMonthlyTypeEl && selectMonthlyTypeEl.value) ? selectMonthlyTypeEl.value : (primaryState.monthly_discount_type || 'percent');
     const inputMonthlyValEl = document.getElementById('input-monthly-promo-value');
-    let rawMVal = (inputMonthlyValEl && inputMonthlyValEl.value !== '') ? inputMonthlyValEl.value : primaryState.monthly_discount_value;
-    if (rawMVal === '' || rawMVal === null || rawMVal === undefined) {
-      rawMVal = primaryState.monthly_discount_value;
-    }
+    const rawMVal = inputMonthlyValEl ? inputMonthlyValEl.value : primaryState.monthly_discount_value;
     const mNum = (rawMVal !== '' && rawMVal !== null && rawMVal !== undefined)
       ? (mType === 'nominal' ? parsePriceInteger(rawMVal) : parseFloat(rawMVal))
       : NaN;
@@ -14827,37 +15464,27 @@ const ProductForm = (() => {
       (mType !== 'percent' || mNum <= 100)
     );
 
-    // 2. Evaluasi Promo Harian
+    // 2. Evaluasi Diskon Setiap Hari
     const toggleDailyEl = document.getElementById('toggle-promo-daily') || document.getElementById('toggle-monthly-discount');
     const isDailyChecked = toggleDailyEl
-      ? Boolean(toggleDailyEl.checked || primaryState.has_daily_promo || primaryState.has_monthly_discount)
+      ? Boolean(toggleDailyEl.checked)
       : Boolean(primaryState.has_daily_promo || primaryState.has_monthly_discount);
     const selectDailyTypeEl = document.getElementById('select-promo-discount-type') || document.getElementById('select-monthly-discount-type');
     const dType = (selectDailyTypeEl && selectDailyTypeEl.value) ? selectDailyTypeEl.value : (primaryState.discount_type || 'percent');
     const inputDailyValEl = document.getElementById('input-promo-discount-value') || document.getElementById('input-discount-val');
-    let rawDVal = (inputDailyValEl && inputDailyValEl.value !== '') ? inputDailyValEl.value : primaryState.discount_value;
-    if (rawDVal === '' || rawDVal === null || rawDVal === undefined) {
-      rawDVal = primaryState.discount_value;
-    }
+    const rawDVal = inputDailyValEl ? inputDailyValEl.value : primaryState.discount_value;
     const dNum = (rawDVal !== '' && rawDVal !== null && rawDVal !== undefined)
       ? (dType === 'nominal' ? parsePriceInteger(rawDVal) : parseFloat(rawDVal))
       : NaN;
-    const inputPromoLabelEl = document.getElementById('input-promo-label');
-    let rawPromoLabel = (inputPromoLabelEl && inputPromoLabelEl.value !== '') ? inputPromoLabelEl.value : primaryState.monthly_promo_label;
-    if (rawPromoLabel === undefined || rawPromoLabel === null) {
-      rawPromoLabel = primaryState.monthly_promo_label;
-    }
-    const promoLabel = (rawPromoLabel !== undefined && rawPromoLabel !== null ? String(rawPromoLabel) : '').trim();
 
     const isDailyValid = Boolean(
       isDailyChecked &&
       !isNaN(dNum) &&
       dNum > 0 &&
-      promoLabel.length > 0 &&
       (dType !== 'percent' || dNum <= 100)
     );
 
-    // 3. Evaluasi Deadline Waktu Berakhir Promo Harian (Countdown)
+    // 3. Evaluasi Deadline Waktu Berakhir Promo (Countdown)
     const rawPromoEndDate = (document.getElementById('input-promo-end-date')?.value || primaryState.promo_end_date || '').toString().trim();
     let isDeadlineValid = false;
     let countdownTimeLeft = '1Jam';
@@ -14881,27 +15508,27 @@ const ProductForm = (() => {
       }
     }
 
-    const isValid = isDailyValid || isMonthlyValid;
+    const isValid = isMonthlyValid || isDailyValid;
 
-    // Prioritas: Promo Harian (jika valid) -> Promo Bulanan (jika valid)
+    // Prioritas: Promo Bulanan (jika valid) -> Diskon Setiap Hari (jika valid)
     let activeType = null;
     let discountType = 'percent';
     let discountValue = 0;
     let activeLabel = '';
     let hasCountdown = false;
 
-    if (isDailyValid) {
-      activeType = 'daily';
-      discountType = dType === 'nominal' ? 'nominal' : 'percent';
-      discountValue = dNum;
-      activeLabel = promoLabel;
-      hasCountdown = isDeadlineValid;
-    } else if (isMonthlyValid) {
+    if (isMonthlyValid) {
       activeType = 'monthly';
       discountType = mType === 'nominal' ? 'nominal' : 'percent';
       discountValue = mNum;
-      activeLabel = 'Diskon Bulanan';
+      activeLabel = 'Promo Bulanan';
       hasCountdown = false;
+    } else if (isDailyValid) {
+      activeType = 'daily';
+      discountType = dType === 'nominal' ? 'nominal' : 'percent';
+      discountValue = dNum;
+      activeLabel = 'Diskon Setiap Hari';
+      hasCountdown = isDeadlineValid;
     }
 
     return {
@@ -14915,31 +15542,61 @@ const ProductForm = (() => {
       hasCountdown,
       isDeadlineValid,
       countdownTimeLeft,
-      calculateDiscount: function(priceToDiscount) {
-        if (!isValid || priceToDiscount <= 0 || discountValue <= 0) {
-          return {
-            hasDiscount: false,
-            discPercent: 0,
-            discountedPrice: priceToDiscount,
-            strikePrice: 0
-          };
-        }
-        let percent = 0;
-        let discounted = priceToDiscount;
-        if (discountType === 'percent') {
-          percent = Math.min(100, Math.round(discountValue));
-          discounted = Math.round(priceToDiscount * (1 - (percent / 100)));
+      calculateDiscount: createPromoDiscountCalculator(isValid, discountType, discountValue)
+    };
+  }
+
+  function getEffectivePreviewPromoInfo() {
+    const realPromo = getActivePromoValidationInfo();
+    if (realPromo.isValid) return realPromo;
+    const simVal = Number(previewSimulationState.customSimDiscountValue);
+    const simType = previewSimulationState.customSimDiscountType === 'nominal' ? 'nominal' : 'percent';
+    const isSimValid = Boolean(isSimulateDiscountActive() && !isNaN(simVal) && simVal > 0 && (simType !== 'percent' || simVal <= 100));
+    if (isSimValid) {
+      return {
+        ...realPromo,
+        isValid: true,
+        activeType: 'simulation',
+        discountType: simType,
+        discountValue: simVal,
+        activeLabel: 'Simulasi Diskon',
+        calculateDiscount: createPromoDiscountCalculator(true, simType, simVal)
+      };
+    }
+    return realPromo;
+  }
+
+  function resolveUnitPricingWithPromoAndWholesale(baseUnitPrice, curQty, promoInfo, isDiscountActive, customWholesaleTiers = null) {
+    let unitPriceAfterDiscount = baseUnitPrice;
+    let step2StrikePrice = 0;
+    if (isDiscountActive && baseUnitPrice > 0 && promoInfo && promoInfo.isValid) {
+      const discRes = promoInfo.calculateDiscount(baseUnitPrice);
+      unitPriceAfterDiscount = discRes.discountedPrice;
+      step2StrikePrice = discRes.strikePrice;
+    }
+    const wholesaleInfo = getPreviewWholesaleDiscount(curQty, unitPriceAfterDiscount, customWholesaleTiers);
+    let finalUnitPrice = unitPriceAfterDiscount;
+    if (wholesaleInfo && wholesaleInfo.hasDiscount) {
+      const wholesaleOnlyUnitPrice = Math.max(0, baseUnitPrice - wholesaleInfo.discountPerPcs);
+      if (isDiscountActive && promoInfo && promoInfo.activeType === 'daily') {
+        const mode = primaryState.daily_promo_wholesale_mode === 'stack' ? 'stack' : 'single';
+        if (mode === 'stack') {
+          finalUnitPrice = Math.max(0, unitPriceAfterDiscount - wholesaleInfo.discountPerPcs);
         } else {
-          percent = priceToDiscount > 0 ? Math.min(100, Math.round((discountValue / priceToDiscount) * 100)) : 0;
-          discounted = Math.max(0, priceToDiscount - discountValue);
+          finalUnitPrice = Math.min(unitPriceAfterDiscount, wholesaleOnlyUnitPrice);
+          if (wholesaleOnlyUnitPrice < unitPriceAfterDiscount && baseUnitPrice > finalUnitPrice) {
+            step2StrikePrice = baseUnitPrice;
+          }
         }
-        return {
-          hasDiscount: discounted < priceToDiscount,
-          discPercent: percent,
-          discountedPrice: discounted,
-          strikePrice: priceToDiscount
-        };
+      } else {
+        finalUnitPrice = Math.max(0, unitPriceAfterDiscount - wholesaleInfo.discountPerPcs);
       }
+    }
+    return {
+      unitPriceAfterDiscount,
+      step2StrikePrice,
+      wholesaleInfo,
+      finalUnitPrice
     };
   }
 
@@ -14968,10 +15625,10 @@ const ProductForm = (() => {
       }
     }
 
-    // 2. Validasi Promo (Bulanan atau Harian)
+    // 2. Validasi Promo (Bulanan atau Diskon Setiap Hari)
     const promoInfo = getActivePromoValidationInfo();
     if (!promoInfo.isValid) {
-      missingItems.push('Promo Bulanan atau Promo Harian');
+      missingItems.push('Promo Bulanan atau Diskon Setiap Hari');
       let promoTarget = null;
       const toggleDaily = document.getElementById('toggle-promo-daily') || document.getElementById('toggle-monthly-discount');
       const isDailyOn = toggleDaily ? toggleDaily.checked : Boolean(primaryState.has_daily_promo || primaryState.has_monthly_discount);
@@ -14979,11 +15636,8 @@ const ProductForm = (() => {
       const isMonthlyOn = toggleMonthly ? toggleMonthly.checked : Boolean(primaryState.auto_monthly_promo || primaryState.include_in_monthly_promo);
 
       if (isDailyOn && !promoInfo.isDailyValid) {
-        const promoLabelInp = document.getElementById('input-promo-label');
         const promoValInp = document.getElementById('input-promo-discount-value') || document.getElementById('input-discount-val');
-        if (promoLabelInp && (!promoLabelInp.value || promoLabelInp.value.trim() === '')) {
-          promoTarget = promoLabelInp;
-        } else if (promoValInp) {
+        if (promoValInp) {
           promoTarget = promoValInp;
         }
       } else if (isMonthlyOn && !promoInfo.isMonthlyValid) {
@@ -15000,7 +15654,7 @@ const ProductForm = (() => {
       }
 
       if (promoTarget) {
-        invalidTargets.push({ el: promoTarget, label: 'Promo Bulanan atau Promo Harian' });
+        invalidTargets.push({ el: promoTarget, label: 'Promo Bulanan atau Diskon Setiap Hari' });
       }
     }
 
@@ -15035,11 +15689,14 @@ const ProductForm = (() => {
     const modelDefault = (customFlags[vKey] && variantsConfig[vKey]) ? { ...baseModelDefault, ...variantsConfig[vKey] } : baseModelDefault;
 
     const defCardThemeColor = getPrimaryThemeColor();
-    const defaultBorderColor = modelDefault.border_color || (vCode === 'B' ? '#e9d5ff' : (vCode === 'C' ? '#fed7aa' : '#e2e8f0'));
+    const globalFrame = (typeof DB !== 'undefined' && DB.getGlobalCardFrame)
+      ? DB.getGlobalCardFrame()
+      : { border_width: '0px', border_color: '#e2e8f0', border_radius: '0px' };
+    const defaultBorderColor = globalFrame.border_color || modelDefault.border_color || (vCode === 'B' ? '#e9d5ff' : (vCode === 'C' ? '#fed7aa' : '#e2e8f0'));
     const defaultBgColor = modelDefault.bg_color || '#ffffff';
     const defaultTitleColor = modelDefault.title_color || '#0f172a';
     const defaultPriceColor = modelDefault.price_color || defCardThemeColor;
-    const defaultBtnColor = modelDefault.btn_color || defCardThemeColor;
+    const defaultBtnColor = defCardThemeColor;
     const defaultSalesTextColor = modelDefault.sales_text_color || '#64748b';
 
     const isCustomMode = primaryState.use_default_card_design === false;
@@ -15073,7 +15730,7 @@ const ProductForm = (() => {
     const rawBorder = getLiveVal('cfg-border-color', 'cfg-border-color-mob');
     const rawTitle = getLiveVal('cfg-title-color', 'cfg-title-color-mob');
     const rawPrice = getLiveVal('cfg-price-color', 'cfg-price-color-mob');
-    const rawBtn = getLiveVal('cfg-btn-color', 'cfg-btn-color-mob');
+    const useThemeColorOn = isThemeColorModeEnabled();
 
     const rawSalesTextHex = getLiveVal('cfg-sales-hex', 'cfg-sales-hex-mob');
     const rawSalesTextColor = getLiveVal('cfg-sales-color', 'cfg-sales-color-mob');
@@ -15088,6 +15745,10 @@ const ProductForm = (() => {
       }
     }
 
+    const effBorderColor = isCardDesignDirty
+      ? pickColor(rawBorder, primaryState.card_config?.border_color, defaultBorderColor)
+      : defaultBorderColor;
+
     return {
       vCode,
       vKey,
@@ -15100,10 +15761,10 @@ const ProductForm = (() => {
       defaultBtnColor,
       defaultSalesTextColor,
       bgColor: pickColor(rawBg, primaryState.card_config?.bg_color, defaultBgColor),
-      borderColor: pickColor(rawBorder, primaryState.card_config?.border_color, defaultBorderColor),
+      borderColor: effBorderColor,
       titleColor: pickColor(rawTitle, primaryState.card_config?.title_color, defaultTitleColor),
-      priceColor: pickColor(rawPrice, primaryState.card_config?.price_color, defaultPriceColor),
-      btnColor: pickColor(rawBtn, primaryState.card_config?.btn_color, defaultBtnColor),
+      priceColor: useThemeColorOn ? defCardThemeColor : pickColor(rawPrice, primaryState.card_config?.price_color, defaultPriceColor),
+      btnColor: defCardThemeColor,
       salesTextColor
     };
   }
@@ -15307,9 +15968,8 @@ const ProductForm = (() => {
     const baseMin = rawMinUnit;
     const baseMax = rawMaxUnit;
 
-    // Task 2.10A Tahap 2: Diskon Step 2 hanya aktif saat Simulasi Diskon ON, harga valid, dan promo aktual valid
     const isPriceValid = isActualProductPriceValid();
-    const promoInfo = getActivePromoValidationInfo();
+    const promoInfo = getEffectivePreviewPromoInfo();
     const step2HasDiscount = Boolean(isSimulateDiscountActive() && isPriceValid && promoInfo.isValid);
     const effHasDiscount = step2HasDiscount;
 
@@ -15354,37 +16014,21 @@ const ProductForm = (() => {
 
     if (primaryState.has_custom_dimension && dimPricing.isValid) {
       const effUnitPrice = dimPricing.unitPrice;
-      let unitPriceAfterDiscount = effUnitPrice;
-      let step2StrikePrice = 0;
-      if (step2HasDiscount && effUnitPrice > 0) {
-        const discRes = promoInfo.calculateDiscount(effUnitPrice);
-        unitPriceAfterDiscount = discRes.discountedPrice;
-        step2StrikePrice = discRes.strikePrice;
-      }
-      baseUnitPriceAfterDiscount = unitPriceAfterDiscount;
-      wholesaleInfo = getPreviewWholesaleDiscount(curQty, unitPriceAfterDiscount, rule.wholesale_tiers);
-      let finalUnitPrice = unitPriceAfterDiscount;
-      if (wholesaleInfo.hasDiscount) {
-        finalUnitPrice = Math.max(0, unitPriceAfterDiscount - wholesaleInfo.discountPerPcs);
-      }
+      const priced = resolveUnitPricingWithPromoAndWholesale(effUnitPrice, curQty, promoInfo, step2HasDiscount, rule.wholesale_tiers);
+      baseUnitPriceAfterDiscount = priced.unitPriceAfterDiscount;
+      wholesaleInfo = priced.wholesaleInfo;
+      const finalUnitPrice = priced.finalUnitPrice;
+      const step2StrikePrice = priced.step2StrikePrice;
       headerUnitPrice = finalUnitPrice;
       headerStrikeUnitPrice = step2StrikePrice ? step2StrikePrice : effUnitPrice;
       grandTotalPrice = finalUnitPrice * curQty;
       grandStrikePrice = step2StrikePrice ? (step2StrikePrice * curQty) : grandTotalPrice;
     } else {
-      let unitPriceAfterDiscount = displayBasePrice;
-      let step2StrikePrice = 0;
-      if (step2HasDiscount && displayBasePrice > 0) {
-        const discRes = promoInfo.calculateDiscount(displayBasePrice);
-        unitPriceAfterDiscount = discRes.discountedPrice;
-        step2StrikePrice = discRes.strikePrice;
-      }
-      baseUnitPriceAfterDiscount = unitPriceAfterDiscount;
-      wholesaleInfo = getPreviewWholesaleDiscount(curQty, unitPriceAfterDiscount, rule.wholesale_tiers);
-      let finalUnitPrice = unitPriceAfterDiscount;
-      if (wholesaleInfo.hasDiscount) {
-        finalUnitPrice = Math.max(0, unitPriceAfterDiscount - wholesaleInfo.discountPerPcs);
-      }
+      const priced = resolveUnitPricingWithPromoAndWholesale(displayBasePrice, curQty, promoInfo, step2HasDiscount, rule.wholesale_tiers);
+      baseUnitPriceAfterDiscount = priced.unitPriceAfterDiscount;
+      wholesaleInfo = priced.wholesaleInfo;
+      const finalUnitPrice = priced.finalUnitPrice;
+      const step2StrikePrice = priced.step2StrikePrice;
       headerUnitPrice = finalUnitPrice + extrasActivePrice;
       headerStrikeUnitPrice = (step2StrikePrice ? step2StrikePrice : displayBasePrice) + extrasActivePrice;
       const productSubtotal = finalUnitPrice * curQty;
@@ -16382,9 +17026,8 @@ const ProductForm = (() => {
     const comboUnitBase = v1Price + v2Price + v3Price + v4Price;
     const displayBasePrice = primaryState.has_variants ? comboUnitBase : (!isNaN(parsePriceInteger(primaryState.price)) ? parsePriceInteger(primaryState.price) : comboUnitBase);
 
-    // Task 2.10A Tahap 2: Diskon live drawer hanya aktif saat Simulasi Diskon ON, harga valid, dan promo aktual valid
     const isPriceValid = isActualProductPriceValid();
-    const promoInfo = getActivePromoValidationInfo();
+    const promoInfo = getEffectivePreviewPromoInfo();
     const step2HasDiscount = Boolean(isSimulateDiscountActive() && isPriceValid && promoInfo.isValid);
     const effHasDiscount = step2HasDiscount;
 
@@ -16443,37 +17086,21 @@ const ProductForm = (() => {
 
     if (primaryState.has_custom_dimension && dimPricing.isValid) {
       const effUnitPrice = dimPricing.unitPrice;
-      let unitPriceAfterDiscount = effUnitPrice;
-      let step2StrikePrice = 0;
-      if (step2HasDiscount && effUnitPrice > 0) {
-        const discRes = promoInfo.calculateDiscount(effUnitPrice);
-        unitPriceAfterDiscount = discRes.discountedPrice;
-        step2StrikePrice = discRes.strikePrice;
-      }
-      baseUnitPriceAfterDiscount = unitPriceAfterDiscount;
-      wholesaleInfo = getPreviewWholesaleDiscount(curQty, unitPriceAfterDiscount, rule.wholesale_tiers);
-      let finalUnitPrice = unitPriceAfterDiscount;
-      if (wholesaleInfo.hasDiscount) {
-        finalUnitPrice = Math.max(0, unitPriceAfterDiscount - wholesaleInfo.discountPerPcs);
-      }
+      const priced = resolveUnitPricingWithPromoAndWholesale(effUnitPrice, curQty, promoInfo, step2HasDiscount, rule.wholesale_tiers);
+      baseUnitPriceAfterDiscount = priced.unitPriceAfterDiscount;
+      wholesaleInfo = priced.wholesaleInfo;
+      const finalUnitPrice = priced.finalUnitPrice;
+      const step2StrikePrice = priced.step2StrikePrice;
       headerUnitPrice = finalUnitPrice;
       headerStrikeUnitPrice = step2StrikePrice ? step2StrikePrice : effUnitPrice;
       grandTotalPrice = finalUnitPrice * curQty;
       grandStrikePrice = step2StrikePrice ? (step2StrikePrice * curQty) : grandTotalPrice;
     } else {
-      let unitPriceAfterDiscount = displayBasePrice;
-      let step2StrikePrice = 0;
-      if (step2HasDiscount && displayBasePrice > 0) {
-        const discRes = promoInfo.calculateDiscount(displayBasePrice);
-        unitPriceAfterDiscount = discRes.discountedPrice;
-        step2StrikePrice = discRes.strikePrice;
-      }
-      baseUnitPriceAfterDiscount = unitPriceAfterDiscount;
-      wholesaleInfo = getPreviewWholesaleDiscount(curQty, unitPriceAfterDiscount, rule.wholesale_tiers);
-      let finalUnitPrice = unitPriceAfterDiscount;
-      if (wholesaleInfo.hasDiscount) {
-        finalUnitPrice = Math.max(0, unitPriceAfterDiscount - wholesaleInfo.discountPerPcs);
-      }
+      const priced = resolveUnitPricingWithPromoAndWholesale(displayBasePrice, curQty, promoInfo, step2HasDiscount, rule.wholesale_tiers);
+      baseUnitPriceAfterDiscount = priced.unitPriceAfterDiscount;
+      wholesaleInfo = priced.wholesaleInfo;
+      const finalUnitPrice = priced.finalUnitPrice;
+      const step2StrikePrice = priced.step2StrikePrice;
       headerUnitPrice = finalUnitPrice + extrasActivePrice;
       headerStrikeUnitPrice = (step2StrikePrice ? step2StrikePrice : displayBasePrice) + extrasActivePrice;
       const productSubtotal = finalUnitPrice * curQty;
@@ -17755,8 +18382,8 @@ const ProductForm = (() => {
       }
     }
 
-    // 3. Hitung diskon promo harian / bulanan & simulasi (Task 2.10A Tahap 2)
-    const s1PromoInfo = getActivePromoValidationInfo();
+    // 3. Hitung diskon promo bulanan / harian & simulasi
+    const s1PromoInfo = getEffectivePreviewPromoInfo();
     let hasDiscount = false;
     let discPercent = 0;
     let discountedPrice = basePrice;
@@ -17765,6 +18392,9 @@ const ProductForm = (() => {
       hasDiscount = dRes.hasDiscount;
       discPercent = dRes.discPercent;
       discountedPrice = dRes.discountedPrice;
+    } else if (s1PromoInfo.isValid && basePrice <= 0) {
+      const sampleRes = s1PromoInfo.calculateDiscount(100000);
+      discPercent = sampleRes.discPercent;
     }
 
     // 6. Config Styling & Display Toggles (Perbaiki Bug Kartu Live Preview Berwarna Hitam)
@@ -17781,10 +18411,14 @@ const ProductForm = (() => {
     const defaultTitleColor = activeCardColors.defaultTitleColor;
     const defaultPriceColor = activeCardColors.defaultPriceColor;
     const defaultBtnColor = activeCardColors.defaultBtnColor;
-    const defaultBorderWidth = parseBorderWidth(modelDefault.border_width, 0);
-    const defaultBorderRadius = parseBorderRadius(modelDefault.border_radius, 0);
+    const globalFrame = (typeof DB !== 'undefined' && DB.getGlobalCardFrame)
+      ? DB.getGlobalCardFrame()
+      : { border_width: '0px', border_color: '#e2e8f0', border_radius: '0px' };
+    const defaultBorderWidth = parseBorderWidth(globalFrame.border_width, 0);
+    const defaultBorderRadius = parseBorderRadius(globalFrame.border_radius, 0);
 
     const isCustomMode = primaryState.use_default_card_design === false;
+    const useThemeColorOn = isThemeColorModeEnabled();
 
     const safeBg = activeCardColors.bgColor;
     const safeBorder = activeCardColors.borderColor;
@@ -17805,13 +18439,13 @@ const ProductForm = (() => {
       return fallbackVal;
     };
 
-    const rawBw = getLiveDomVal('cfg-border-width', 'cfg-border-width-mob', primaryState.card_config?.border_width);
-    const borderWidthNum = isCustomMode
+    const rawBw = getLiveDomVal('cfg-border-width', 'cfg-border-width-mob', globalFrame.border_width);
+    const borderWidthNum = isCardDesignDirty
       ? parseBorderWidth(rawBw, defaultBorderWidth)
       : defaultBorderWidth;
 
-    const rawBr = getLiveDomVal('cfg-border-radius', 'cfg-border-radius-mob', primaryState.card_config?.border_radius);
-    const borderRadiusNum = isCustomMode
+    const rawBr = getLiveDomVal('cfg-border-radius', 'cfg-border-radius-mob', globalFrame.border_radius);
+    const borderRadiusNum = isCardDesignDirty
       ? parseBorderRadius(rawBr, defaultBorderRadius)
       : defaultBorderRadius;
 
@@ -17837,6 +18471,8 @@ const ProductForm = (() => {
       showRatingChecked = deskRatingEl.checked;
     } else if (mobRatingEl) {
       showRatingChecked = mobRatingEl.checked;
+    } else if (primaryState.show_rating !== undefined) {
+      showRatingChecked = Boolean(primaryState.show_rating);
     } else if (primaryState.card_config) {
       showRatingChecked = primaryState.card_config.show_rating !== false;
     } else {
@@ -17852,6 +18488,8 @@ const ProductForm = (() => {
       showSalesChecked = deskSalesEl.checked;
     } else if (mobSalesEl) {
       showSalesChecked = mobSalesEl.checked;
+    } else if (primaryState.show_sales !== undefined) {
+      showSalesChecked = Boolean(primaryState.show_sales);
     } else if (primaryState.card_config) {
       if (primaryState.card_config.show_sales !== undefined) {
         showSalesChecked = primaryState.card_config.show_sales !== false;
@@ -17888,6 +18526,7 @@ const ProductForm = (() => {
       show_ticket_icon: getLiveChk('cfg-show-ticket-icon', 'cfg-show-ticket-icon-mob', primaryState.card_config ? primaryState.card_config.show_ticket_icon !== false : true),
       ticket_has_bg: (variant === 'A')
         ? (() => {
+            if (useThemeColorOn) return true;
             if (!isCustomMode) return Boolean(modelDefault.ticket_has_bg);
             const dEl = document.getElementById('cfg-ticket-has-bg');
             const mEl = document.getElementById('cfg-ticket-has-bg-mob');
@@ -17990,8 +18629,8 @@ const ProductForm = (() => {
     const rawDiscBg = getLiveDomVal('cfg-discount-badge-bg-color', 'cfg-discount-badge-bg-color-mob', null);
     const rawDiscBorder = getLiveDomVal('cfg-discount-badge-border-color', 'cfg-discount-badge-border-color-mob', null);
     const discBadgeTextColor = isCustomMode ? (primaryState.card_config?.discount_badge_text_color || rawDiscText || '#ffffff') : (modelDefault.discount_badge_text_color || '#ffffff');
-    const discBadgeBgColor = isCustomMode ? (primaryState.card_config?.discount_badge_bg_color || rawDiscBg || defDiscBg) : defDiscBg;
-    const discBadgeBorderColor = isCustomMode ? (primaryState.card_config?.discount_badge_border_color || rawDiscBorder || discBadgeBgColor) : defDiscBorder;
+    const discBadgeBgColor = useThemeColorOn ? defCardThemeColor : (isCustomMode ? (primaryState.card_config?.discount_badge_bg_color || rawDiscBg || defDiscBg) : defDiscBg);
+    const discBadgeBorderColor = useThemeColorOn ? defCardThemeColor : (isCustomMode ? (primaryState.card_config?.discount_badge_border_color || rawDiscBorder || discBadgeBgColor) : defDiscBorder);
     const discBadgeStyle = `background-color: ${discBadgeBgColor}; color: ${discBadgeTextColor}; border: 1px solid ${discBadgeBorderColor}; border-radius: ${discBadgeRadius};`;
 
     // Badge Custom Styles (label khusus)
@@ -18006,18 +18645,25 @@ const ProductForm = (() => {
     const rawBadgeText = getLiveDomVal('cfg-badge-text-color', 'cfg-badge-text-color-mob', null);
     const rawBadgeBg = getLiveDomVal('cfg-badge-bg-color', 'cfg-badge-bg-color-mob', null);
     const rawBadgeBorder = getLiveDomVal('cfg-badge-border-color', 'cfg-badge-border-color-mob', null);
+    const previewSoftTint = getBrandSoftTintRgba(defCardThemeColor, 0.14);
 
-    const badgeTextColor = isCustomMode
-      ? (primaryState.card_config?.badge_text_color || ((rawBadgeText && rawBadgeText.toLowerCase() !== '#000000') ? rawBadgeText : defBadge.text))
-      : (modelDefault.badge_text_color || defBadge.text);
+    const badgeTextColor = useThemeColorOn
+      ? defCardThemeColor
+      : (isCustomMode
+        ? (primaryState.card_config?.badge_text_color || ((rawBadgeText && rawBadgeText.toLowerCase() !== '#000000') ? rawBadgeText : defBadge.text))
+        : (modelDefault.badge_text_color || defBadge.text));
 
-    const badgeBgColor = isCustomMode
-      ? (primaryState.card_config?.badge_bg_color || ((rawBadgeBg && rawBadgeBg.toLowerCase() !== '#000000') ? rawBadgeBg : defBadge.bg))
-      : (modelDefault.badge_bg_color || defBadge.bg);
+    const badgeBgColor = (useThemeColorOn && badgeStyleMode !== 'border')
+      ? previewSoftTint
+      : (isCustomMode
+        ? (primaryState.card_config?.badge_bg_color || ((rawBadgeBg && rawBadgeBg.toLowerCase() !== '#000000') ? rawBadgeBg : defBadge.bg))
+        : (modelDefault.badge_bg_color || defBadge.bg));
 
-    const badgeBorderColor = isCustomMode
-      ? (primaryState.card_config?.badge_border_color || ((rawBadgeBorder && rawBadgeBorder.toLowerCase() !== '#000000') ? rawBadgeBorder : defBadge.border))
-      : (modelDefault.badge_border_color || defBadge.border);
+    const badgeBorderColor = (useThemeColorOn && badgeStyleMode === 'border')
+      ? defCardThemeColor
+      : (isCustomMode
+        ? (primaryState.card_config?.badge_border_color || ((rawBadgeBorder && rawBadgeBorder.toLowerCase() !== '#000000') ? rawBadgeBorder : defBadge.border))
+        : (modelDefault.badge_border_color || defBadge.border));
 
     let badgeStyle = '';
     if (badgeStyleMode === 'border') {
@@ -18039,22 +18685,28 @@ const ProductForm = (() => {
     const rawCdTxt = getLiveDomVal('cfg-countdown-text-color', 'cfg-countdown-text-color-mob', null);
     const rawCdIco = getLiveDomVal('cfg-countdown-icon-color', 'cfg-countdown-icon-color-mob', null);
     const rawCdBrd = getLiveDomVal('cfg-countdown-border-color', 'cfg-countdown-border-color-mob', null);
-    const countdownBgColor = isCustomMode
-      ? (primaryState.card_config?.countdown_bg_color || rawCdBg || primaryState.countdown_bg_color || modelDefault.countdown_bg_color)
-      : (modelDefault.countdown_bg_color || primaryState.countdown_bg_color);
-    const countdownTextColor = isCustomMode
-      ? (primaryState.card_config?.countdown_text_color || rawCdTxt || primaryState.countdown_text_color || modelDefault.countdown_text_color)
-      : (modelDefault.countdown_text_color || primaryState.countdown_text_color);
-    const countdownIconColor = isCustomMode
-      ? (primaryState.card_config?.countdown_icon_color || rawCdIco || primaryState.countdown_icon_color || modelDefault.countdown_icon_color)
-      : (modelDefault.countdown_icon_color || primaryState.countdown_icon_color);
-    const countdownBorderColor = isCustomMode
-      ? (primaryState.card_config?.countdown_border_color || rawCdBrd || primaryState.countdown_border_color || modelDefault.countdown_border_color)
-      : (modelDefault.countdown_border_color || primaryState.countdown_border_color);
     const rawCdStyle = getLiveDomVal('cfg-countdown-style', 'cfg-countdown-style-mob', primaryState.countdown_style || primaryState.card_config?.countdown_style);
     const countdownStyleMode = (variant === 'C')
       ? 'bg'
       : (isCustomMode ? (rawCdStyle === 'border' ? 'border' : 'bg') : (modelDefault.countdown_style === 'border' ? 'border' : 'bg'));
+    const countdownBgColor = (useThemeColorOn && countdownStyleMode !== 'border')
+      ? previewSoftTint
+      : (isCustomMode
+        ? (primaryState.card_config?.countdown_bg_color || rawCdBg || primaryState.countdown_bg_color || modelDefault.countdown_bg_color)
+        : (modelDefault.countdown_bg_color || primaryState.countdown_bg_color));
+    const countdownTextColor = useThemeColorOn
+      ? defCardThemeColor
+      : (isCustomMode
+        ? (primaryState.card_config?.countdown_text_color || rawCdTxt || primaryState.countdown_text_color || modelDefault.countdown_text_color)
+        : (modelDefault.countdown_text_color || primaryState.countdown_text_color));
+    const countdownIconColor = isCustomMode
+      ? (primaryState.card_config?.countdown_icon_color || rawCdIco || primaryState.countdown_icon_color || modelDefault.countdown_icon_color)
+      : (modelDefault.countdown_icon_color || primaryState.countdown_icon_color);
+    const countdownBorderColor = (useThemeColorOn && countdownStyleMode === 'border')
+      ? defCardThemeColor
+      : (isCustomMode
+        ? (primaryState.card_config?.countdown_border_color || rawCdBrd || primaryState.countdown_border_color || modelDefault.countdown_border_color)
+        : (modelDefault.countdown_border_color || primaryState.countdown_border_color));
     const countdownStyle = (countdownStyleMode === 'border')
       ? `background-color: transparent; color: ${countdownTextColor}; border: 1px solid ${countdownBorderColor}; border-radius: ${countdownRadius};`
       : `background-color: ${countdownBgColor}; color: ${countdownTextColor}; border: none; border-radius: ${countdownRadius};`;
@@ -18088,7 +18740,7 @@ const ProductForm = (() => {
     }
 
     const effHasDiscount = Boolean(simulateCountdown);
-    const effDiscPercent = (hasDiscount && discPercent > 0) ? discPercent : 50;
+    const effDiscPercent = (s1PromoInfo.isValid && discPercent > 0) ? discPercent : 50;
     const isCountdownActive = Boolean(simulateCountdown && enableCountdown);
 
     // Hitung harga normal, harga coret & harga final di live preview
@@ -18099,8 +18751,11 @@ const ProductForm = (() => {
       if (hasDiscount && discountedPrice < basePrice) {
         origStrikePrice = basePrice;
         effFinalPrice = discountedPrice;
+      } else if (s1PromoInfo.isValid && basePrice <= 0) {
+        const sampleRes = s1PromoInfo.calculateDiscount(100000);
+        origStrikePrice = sampleRes.hasDiscount ? 100000 : 150000;
+        effFinalPrice = sampleRes.hasDiscount ? sampleRes.discountedPrice : 75000;
       } else {
-        // Mode simulasi diskon 50%
         if (basePrice > 0) {
           origStrikePrice = basePrice * 2;
           effFinalPrice = basePrice;
@@ -18161,8 +18816,7 @@ const ProductForm = (() => {
       } else {
         return `
           <div class="relative w-full ${aspectRatioClass} bg-slate-100 overflow-hidden flex flex-col items-center justify-center text-slate-400 shrink-0" style="border-top-left-radius: inherit; border-top-right-radius: inherit;">
-            <i class="bi bi-box-seam text-4xl mb-1 text-slate-300"></i>
-            <span class="text-[10px] font-semibold text-slate-400">Foto Produk</span>
+            ${renderPreviewFallbackPhotoInner('Foto Produk')}
             ${(cfg.show_discount_badge && effHasDiscount) ? `
               <div class="absolute ${discBadgePosClass} text-[10px] font-black px-2 py-0.5 shadow-md uppercase tracking-wider flex items-center justify-center z-10 leading-none" style="${discBadgeStyle}">
                 <span>- % ${effDiscPercent}</span>
@@ -18220,27 +18874,33 @@ const ProductForm = (() => {
     const primaryThemeCol = getPrimaryThemeColor();
     const secondaryThemeCol = getSecondaryThemeColor();
 
-    let effFooterBgColor = hasUserFooter1
-      ? footerBgColor
-      : (primaryState.footer_bg_color || primaryThemeCol);
+    let effFooterBgColor = useThemeColorOn
+      ? defCardThemeColor
+      : (hasUserFooter1
+        ? footerBgColor
+        : (primaryState.footer_bg_color || primaryThemeCol));
     let effFooterTextColor = hasUserFooter1
       ? footerTextColor
       : (primaryState.footer_text_color || getContrastColor(effFooterBgColor));
 
-    let effFooter2BgColor = hasUserFooter2
-      ? footer2BgColor
-      : (primaryState.footer_2_bg_color || secondaryThemeCol);
+    let effFooter2BgColor = useThemeColorOn
+      ? previewSoftTint
+      : (hasUserFooter2
+        ? footer2BgColor
+        : (primaryState.footer_2_bg_color || secondaryThemeCol));
 
-    if (!hasUserFooter2) {
+    if (!useThemeColorOn && !hasUserFooter2) {
       const c1Rgb = parseColorToRgb(effFooterBgColor);
       const c2Rgb = parseColorToRgb(effFooter2BgColor);
       if (c1Rgb && c2Rgb && c1Rgb.r === c2Rgb.r && c1Rgb.g === c2Rgb.g && c1Rgb.b === c2Rgb.b) {
         effFooter2BgColor = getDistinctSecondaryDemoColor(effFooterBgColor);
       }
     }
-    let effFooter2TextColor = hasUserFooter2
-      ? footer2TextColor
-      : (primaryState.footer_2_text_color || getContrastColor(effFooter2BgColor));
+    let effFooter2TextColor = useThemeColorOn
+      ? defCardThemeColor
+      : (hasUserFooter2
+        ? footer2TextColor
+        : (primaryState.footer_2_text_color || getContrastColor(effFooter2BgColor)));
 
     const hasFooter1 = true;
     const hasFooter2 = true;
@@ -18362,12 +19022,12 @@ const ProductForm = (() => {
                 ${escapeHtml(name)}
               </h4>
 
-              <!-- Rating Bintang (+ Label Khusus hanya saat diskon off, 1 baris utuh) -->
+              <!-- Rating Bintang + Label Khusus (1 baris utuh) -->
               <div class="flex items-center flex-nowrap overflow-hidden gap-1.5 pt-0.5 min-w-0 w-full">
                 ${(cfg.show_rating && hasPreviewRating) ? `
                   <span class="text-amber-500 font-bold text-[10px] sm:text-[11px] flex items-center gap-0.5 shrink-0 whitespace-nowrap"><i class="bi bi-star-fill text-amber-400 text-[10px]"></i> ${previewRatingText}</span>
                 ` : ''}
-                ${(!isCountdownActive && cfg.show_badge) ? customBadges.map(b => `
+                ${cfg.show_badge ? customBadges.map(b => `
                   <span class="inline-flex items-center text-[9px] sm:text-[10px] font-semibold px-1.5 py-0.5 leading-none shrink-0 whitespace-nowrap" style="${badgeStyle}">
                     ${escapeHtml(b)}
                   </span>
@@ -18505,7 +19165,7 @@ const ProductForm = (() => {
 
     // SIMULASI MINI PDP DETAIL PRODUK (KHUSUS STEP 2 - MODE UJI COBA INTERAKTIF)
     if (currentStep === 2) {
-      const accentColor = (cfg && cfg.btn_color) ? cfg.btn_color : activeCardColors.btnColor;
+      const accentColor = activeCardColors.btnColor;
 
       // Daftar bahan / opsi variasi yang valid (bebas dari placeholder Produk Standar)
       const validMaterials = (materialsState || []).filter(m => m && m.name && m.name.trim() !== '' && m.name.trim().toLowerCase() !== 'produk standar');
@@ -18621,9 +19281,8 @@ const ProductForm = (() => {
       const baseMin = rawMinUnit;
       const baseMax = rawMaxUnit;
 
-      // Task 2.10A Tahap 2: Validasi independen harga aktual, promo, & toggle Simulasi Diskon untuk Step 2
       const isPriceValid = isActualProductPriceValid();
-      const step2PromoInfo = getActivePromoValidationInfo();
+      const step2PromoInfo = getEffectivePreviewPromoInfo();
       const step2HasDiscount = Boolean(isSimulateDiscountActive() && isPriceValid && step2PromoInfo.isValid);
 
       let effMinPrice = baseMin;
@@ -18648,16 +19307,7 @@ const ProductForm = (() => {
       let singlePriceVal = singlePriceInp ? singlePriceInp.value : primaryState.price;
       if (singlePriceVal === undefined || singlePriceVal === null || singlePriceVal === '') singlePriceVal = primaryState.price;
       const singlePriceNum = (singlePriceVal !== undefined && singlePriceVal !== null && singlePriceVal !== '') ? (parsePriceInteger(singlePriceVal) || 0) : 0;
-      // PISAHKAN: displayBasePrice murni harga produk utama (TIDAK menggunakan effFinalPrice simulasi Step 1)
       const displayBasePrice = primaryState.has_variants ? comboUnitBase : singlePriceNum;
-
-      let unitPriceAfterDiscount = displayBasePrice;
-      let step2StrikePrice = 0;
-      if (step2HasDiscount && displayBasePrice > 0) {
-        const discRes = step2PromoInfo.calculateDiscount(displayBasePrice);
-        unitPriceAfterDiscount = discRes.discountedPrice;
-        step2StrikePrice = discRes.strikePrice;
-      }
 
       // Quantity & Grosir
       let minOrderQty = Math.max(1, parseInt(primaryState.min_order) || 1);
@@ -18681,12 +19331,9 @@ const ProductForm = (() => {
       }
       const curQty = previewTestState.qty;
 
-      const wholesaleInfo = getPreviewWholesaleDiscount(curQty, unitPriceAfterDiscount);
-
-      let finalUnitPrice = unitPriceAfterDiscount;
-      if (wholesaleInfo && wholesaleInfo.hasDiscount) {
-        finalUnitPrice = Math.max(0, unitPriceAfterDiscount - wholesaleInfo.discountPerPcs);
-      }
+      const pricedStep2 = resolveUnitPricingWithPromoAndWholesale(displayBasePrice, curQty, step2PromoInfo, step2HasDiscount);
+      const step2StrikePrice = pricedStep2.step2StrikePrice;
+      let finalUnitPrice = pricedStep2.finalUnitPrice;
       if (primaryState.has_variants && !isAllVariationsSelected) {
         finalUnitPrice = effMinPrice;
       }
@@ -18890,12 +19537,7 @@ const ProductForm = (() => {
               <div class="relative w-full aspect-square bg-slate-100 overflow-hidden shrink-0 rounded-none">
                 ${displayMainImg ? `
                   <img src="${displayMainImg}" class="w-full h-full object-cover transition-all duration-300" alt="${escapeHtml(name)}" onerror="this.onerror=null; this.parentElement.innerHTML='<div class=\\'w-full h-full flex items-center justify-center text-slate-300\\'><i class=\\'bi bi-box-seam text-4xl\\'></i></div>';" />
-                ` : `
-                  <div class="w-full h-full flex flex-col items-center justify-center text-slate-400">
-                    <i class="bi bi-box-seam text-4xl mb-1 text-slate-300"></i>
-                    <span class="text-[10px] font-semibold text-slate-400">Foto Cover</span>
-                  </div>
-                `}
+                ` : renderPreviewFallbackPhotoInner('Foto Cover')}
                 <span class="mini-pdp-photo-counter absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded-full text-[9px] font-bold bg-slate-900/60 backdrop-blur-xs text-white">
                   1/${Math.max(1, (primaryState.images || []).length)}
                 </span>
@@ -20217,7 +20859,7 @@ const ProductForm = (() => {
           <span class="text-[9px] sm:text-[10px] font-semibold text-slate-400 group-hover:text-emerald-600 transition font-mono leading-none mt-0.5">
             (${images.length}/${maxPhotos})
           </span>
-          ${isStoreOn ? `<span class="text-[9px] sm:text-[10px] font-semibold text-emerald-600 leading-none mt-0.5 hidden xs:inline sm:inline">Skala ${ratioText}</span>` : '<span class="text-[9px] sm:text-[10px] text-slate-400 leading-none mt-0.5">Opsional</span>'}
+          ${isStoreOn ? `<span class="text-[9px] sm:text-[10px] font-semibold text-emerald-600 leading-none mt-0.5 hidden xs:inline sm:inline">Skala ${ratioText}</span>` : (isProductImageRequired() ? '<span class="text-[9px] sm:text-[10px] font-semibold text-red-500 leading-none mt-0.5">Wajib</span>' : '<span class="text-[9px] sm:text-[10px] text-slate-400 leading-none mt-0.5">Opsional</span>')}
         </div>
       `;
     }
@@ -20288,7 +20930,7 @@ const ProductForm = (() => {
     // Card 1 checks:
     if (!primaryState.pos_name || !primaryState.pos_name.trim()) missing.push('Nama POS Kasir');
     if (primaryState.is_active && (!primaryState.name || !primaryState.name.trim())) missing.push('Nama Produk');
-    if (primaryState.is_active && (!primaryState.images || primaryState.images.length === 0) && !primaryState.image_url) {
+    if (isProductImageRequired() && (!primaryState.images || primaryState.images.length === 0) && !primaryState.image_url) {
       missing.push('Foto Produk');
     }
     // Syarat aktivasi Step 2: Kategori harus dipilih DAN Subkategori harus sudah ditentukan
@@ -23879,9 +24521,8 @@ const ProductForm = (() => {
               <div class="flex items-center justify-between flex-wrap gap-2">
                 <div class="flex items-center gap-2">
                   <label class="block text-xs font-bold text-slate-800">
-                    Foto Produk <span class="text-red-500">*</span>
+                    Foto Produk ${isProductImageRequired() ? '<span class="text-red-500">*</span>' : '<span class="text-[11px] font-normal text-slate-400">(Opsional)</span>'}
                   </label>
-                  <span id="step2-gallery-ratio-badge" class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Rasio ${getActiveCardRatioInfo().ratioText}</span>
                 </div>
                 <span id="step2-photo-count" class="text-[11px] text-slate-500">Total: ${primaryState.images?.length || 0} Foto Diunggah</span>
               </div>
@@ -24577,15 +25218,15 @@ const ProductForm = (() => {
               </div>
             </div>
 
-            <!-- SUB-BAGIAN 2: PROMO HARIAN (BERSIH TANPA IKON TIDAK PENTING) -->
+            <!-- SUB-BAGIAN 2: DISKON SETIAP HARI -->
             <div class="space-y-3 border-t border-slate-100 pt-3.5">
               <div class="flex items-center justify-between gap-3 select-none">
                 <div class="space-y-0.5">
                   <label for="toggle-promo-daily" class="text-xs sm:text-sm font-bold text-slate-800 cursor-pointer flex items-center gap-1.5">
-                    <span>Promo Harian</span>
+                    <span>Diskon Setiap Hari</span>
                   </label>
                   <p class="text-[11px] text-slate-500">
-                    Aktifkan diskon dan harga coret harian pada produk ini.
+                    Aktifkan dan tampilkan harga promo setiap hari.
                   </p>
                 </div>
                 <label class="relative inline-flex items-center select-none cursor-pointer shrink-0">
@@ -24599,136 +25240,98 @@ const ProductForm = (() => {
                 </label>
               </div>
 
-              <!-- Kontainer Input Diskon Harian -->
+              <!-- Kontainer Input Diskon Setiap Hari -->
               <div id="promo-daily-inputs-box" class="${primaryState.has_daily_promo ? 'block' : 'hidden'} space-y-3 pt-1">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label for="input-promo-label" class="block text-xs font-bold text-slate-700 mb-1">
-                      Label Teks Promo:
-                    </label>
-                    <div class="relative w-full custom-select-group" id="wrapper-promo-label">
-                      <div class="relative flex items-center w-full">
-                        <input
-                          type="text"
-                          id="input-promo-label"
-                          value="${escapeHtml(primaryState.monthly_promo_label || '')}"
-                          placeholder="Input/Pilih"
-                          autocomplete="off"
-                          class="w-full h-9 pl-3 pr-8 rounded-md border border-slate-300 text-xs focus:border-[var(--color-primary)] outline-none font-semibold text-slate-800 bg-white transition"
-                        />
-                        <button
-                          type="button"
-                          id="btn-toggle-promo-label-suggestions"
-                          class="absolute inset-y-0 right-0 flex items-center pr-2.5 text-slate-400 hover:text-[var(--color-primary)] cursor-pointer border-0 bg-transparent"
-                          tabindex="-1"
-                          title="Pilih saran label promo"
-                        >
-                          <i class="bi bi-chevron-down text-xs transition-transform duration-200 pointer-events-none" id="promo-label-chevron"></i>
-                        </button>
+                <div class="space-y-2 max-w-md">
+                  <label class="block text-xs font-bold text-slate-700">Bentuk & Nilai Potongan Diskon <span class="text-red-500">*</span>:</label>
+                  <div class="flex items-center gap-2">
+                    <!-- Accordion Dropdown Bentuk Potongan Diskon -->
+                    <div class="relative w-44 shrink-0 custom-select-group" id="wrapper-promo-discount-type">
+                      <div
+                        id="custom-select-promo-discount-type"
+                        tabindex="0"
+                        role="button"
+                        aria-haspopup="listbox"
+                        aria-expanded="false"
+                        class="w-full h-9 pl-3 pr-8 rounded-md border border-slate-300 text-xs font-semibold focus:border-[var(--color-primary)] outline-none bg-white text-slate-800 transition cursor-pointer flex items-center justify-between select-none relative shadow-2xs"
+                      >
+                        <span id="selected-promo-discount-type-label" class="text-slate-800 font-semibold truncate">
+                          ${primaryState.discount_type === 'nominal' ? '[IDR] Potongan Rp' : '[%] Persen'}
+                        </span>
+                        <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2.5 text-slate-400">
+                          <i class="bi bi-chevron-down text-xs transition-transform duration-200" id="promo-discount-type-chevron"></i>
+                        </div>
                       </div>
 
-                      <!-- Dropdown Accordion Saran Label (10 Saran Baku & Profesional) -->
+                      <!-- Native Select Tersembunyi (Kompatibilitas Form & Script) -->
+                      <select id="select-promo-discount-type" class="hidden">
+                        <option value="percent" ${primaryState.discount_type === 'percent' ? 'selected' : ''}>[%] Persen</option>
+                        <option value="nominal" ${primaryState.discount_type === 'nominal' ? 'selected' : ''}>[IDR] Potongan Rp</option>
+                      </select>
+
+                      <!-- Popover Dropdown Pilihan Bentuk Potongan Diskon -->
                       <div
-                        id="promo-label-suggestions-popover"
-                        class="absolute left-0 top-full mt-1 w-full bg-white border border-slate-200 rounded-md shadow-lg max-h-56 overflow-y-auto p-1 z-50 hidden select-none"
+                        id="promo-discount-type-popover"
+                        class="absolute left-0 top-full mt-1 w-full bg-white border border-slate-200 rounded-md shadow-lg p-1 z-50 hidden select-none"
                         role="listbox"
                       >
-                        ${PROMO_LABEL_SUGGESTIONS.map(s => {
-                          const isSelected = (primaryState.monthly_promo_label || '').trim() === s;
-                          return `
-                            <div
-                              class="custom-promo-label-item px-2.5 py-1.5 text-xs text-slate-700 hover:bg-slate-100 hover:text-[var(--color-primary)] cursor-pointer rounded transition flex items-center justify-between ${isSelected ? 'font-semibold is-selected bg-[var(--color-primary-subtle)] text-[var(--color-primary)]' : ''}"
-                              data-label="${escapeHtml(s)}"
-                              role="option"
-                            >
-                              <span>${escapeHtml(s)}</span>
-                              ${isSelected ? '<i class="bi bi-check2 text-xs text-[var(--color-primary)] font-bold"></i>' : ''}
-                            </div>
-                          `;
-                        }).join('')}
+                        <div
+                          class="custom-promo-discount-type-item px-2.5 py-1.5 text-xs text-slate-700 hover:bg-slate-100 hover:text-[var(--color-primary)] cursor-pointer rounded transition flex items-center justify-between ${primaryState.discount_type !== 'nominal' ? 'font-semibold is-selected bg-[var(--color-primary-subtle)] text-[var(--color-primary)]' : ''}"
+                          data-value="percent"
+                          data-label="[%] Persen"
+                          role="option"
+                        >
+                          <span>[%] Persen</span>
+                          ${primaryState.discount_type !== 'nominal' ? '<i class="bi bi-check2 text-xs text-[var(--color-primary)] font-bold"></i>' : ''}
+                        </div>
+                        <div
+                          class="custom-promo-discount-type-item px-2.5 py-1.5 text-xs text-slate-700 hover:bg-slate-100 hover:text-[var(--color-primary)] cursor-pointer rounded transition flex items-center justify-between ${primaryState.discount_type === 'nominal' ? 'font-semibold is-selected bg-[var(--color-primary-subtle)] text-[var(--color-primary)]' : ''}"
+                          data-value="nominal"
+                          data-label="[IDR] Potongan Rp"
+                          role="option"
+                        >
+                          <span>[IDR] Potongan Rp</span>
+                          ${primaryState.discount_type === 'nominal' ? '<i class="bi bi-check2 text-xs text-[var(--color-primary)] font-bold"></i>' : ''}
+                        </div>
                       </div>
                     </div>
-                    <div id="error-promo-label" class="text-[11px] text-red-500 font-medium mt-1 hidden"></div>
+
+                    <!-- Input Nilai Potongan Diskon -->
+                    <div class="relative flex-1">
+                      <input
+                        type="${primaryState.discount_type === 'nominal' ? 'text' : 'number'}"
+                        inputmode="${primaryState.discount_type === 'nominal' ? 'numeric' : 'decimal'}"
+                        id="input-promo-discount-value"
+                        min="0"
+                        step="any"
+                        value="${(primaryState.discount_value !== undefined && primaryState.discount_value !== null && primaryState.discount_value !== '') ? (primaryState.discount_type === 'nominal' ? formatThousandID(primaryState.discount_value) : primaryState.discount_value) : ''}"
+                        placeholder="Input"
+                        class="w-full h-9 px-3.5 rounded-md border border-slate-300 text-xs font-bold text-slate-900 focus:border-[var(--color-primary)] outline-none"
+                      />
+                    </div>
                   </div>
-
-                  <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-1">Bentuk & Nilai Potongan Diskon <span class="text-red-500">*</span>:</label>
-                    <div class="flex items-center gap-2">
-                      <!-- Accordion Dropdown Bentuk Potongan Diskon -->
-                      <div class="relative w-44 shrink-0 custom-select-group" id="wrapper-promo-discount-type">
-                        <div
-                          id="custom-select-promo-discount-type"
-                          tabindex="0"
-                          role="button"
-                          aria-haspopup="listbox"
-                          aria-expanded="false"
-                          class="w-full h-9 pl-3 pr-8 rounded-md border border-slate-300 text-xs font-semibold focus:border-[var(--color-primary)] outline-none bg-white text-slate-800 transition cursor-pointer flex items-center justify-between select-none relative shadow-2xs"
-                        >
-                          <span id="selected-promo-discount-type-label" class="text-slate-800 font-semibold truncate">
-                            ${primaryState.discount_type === 'nominal' ? '[IDR] Potongan Rp' : '[%] Persen'}
-                          </span>
-                          <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2.5 text-slate-400">
-                            <i class="bi bi-chevron-down text-xs transition-transform duration-200" id="promo-discount-type-chevron"></i>
-                          </div>
-                        </div>
-
-                        <!-- Native Select Tersembunyi (Kompatibilitas Form & Script) -->
-                        <select id="select-promo-discount-type" class="hidden">
-                          <option value="percent" ${primaryState.discount_type === 'percent' ? 'selected' : ''}>[%] Persen</option>
-                          <option value="nominal" ${primaryState.discount_type === 'nominal' ? 'selected' : ''}>[IDR] Potongan Rp</option>
-                        </select>
-
-                        <!-- Popover Dropdown Pilihan Bentuk Potongan Diskon -->
-                        <div
-                          id="promo-discount-type-popover"
-                          class="absolute left-0 top-full mt-1 w-full bg-white border border-slate-200 rounded-md shadow-lg p-1 z-50 hidden select-none"
-                          role="listbox"
-                        >
-                          <div
-                            class="custom-promo-discount-type-item px-2.5 py-1.5 text-xs text-slate-700 hover:bg-slate-100 hover:text-[var(--color-primary)] cursor-pointer rounded transition flex items-center justify-between ${primaryState.discount_type !== 'nominal' ? 'font-semibold is-selected bg-[var(--color-primary-subtle)] text-[var(--color-primary)]' : ''}"
-                            data-value="percent"
-                            data-label="[%] Persen"
-                            role="option"
-                          >
-                            <span>[%] Persen</span>
-                            ${primaryState.discount_type !== 'nominal' ? '<i class="bi bi-check2 text-xs text-[var(--color-primary)] font-bold"></i>' : ''}
-                          </div>
-                          <div
-                            class="custom-promo-discount-type-item px-2.5 py-1.5 text-xs text-slate-700 hover:bg-slate-100 hover:text-[var(--color-primary)] cursor-pointer rounded transition flex items-center justify-between ${primaryState.discount_type === 'nominal' ? 'font-semibold is-selected bg-[var(--color-primary-subtle)] text-[var(--color-primary)]' : ''}"
-                            data-value="nominal"
-                            data-label="[IDR] Potongan Rp"
-                            role="option"
-                          >
-                            <span>[IDR] Potongan Rp</span>
-                            ${primaryState.discount_type === 'nominal' ? '<i class="bi bi-check2 text-xs text-[var(--color-primary)] font-bold"></i>' : ''}
-                          </div>
-                        </div>
-                      </div>
-
-                      <!-- Input Nilai Potongan Diskon -->
-                      <div class="relative flex-1">
-                        <input
-                          type="${primaryState.discount_type === 'nominal' ? 'text' : 'number'}"
-                          inputmode="${primaryState.discount_type === 'nominal' ? 'numeric' : 'decimal'}"
-                          id="input-promo-discount-value"
-                          min="0"
-                          step="any"
-                          value="${(primaryState.discount_value !== undefined && primaryState.discount_value !== null && primaryState.discount_value !== '') ? (primaryState.discount_type === 'nominal' ? formatThousandID(primaryState.discount_value) : primaryState.discount_value) : ''}"
-                          placeholder="Input"
-                          class="w-full h-9 px-3.5 rounded-md border border-slate-300 text-xs font-bold text-slate-900 focus:border-[var(--color-primary)] outline-none"
-                        />
-                      </div>
+                  <div id="error-promo-discount-value" class="text-[11px] text-red-500 font-medium mt-1 hidden"></div>
+                  <div id="discount-auto-convert-box" class="mt-2 text-slate-600 text-[11px] flex items-center justify-between hidden">
+                    <div class="flex items-center gap-1.5 font-medium">
+                      <i class="bi bi-arrow-repeat text-[var(--color-primary)]"></i>
+                      <span id="discount-auto-convert-text"></span>
                     </div>
-                    <div id="error-promo-discount-value" class="text-[11px] text-red-500 font-medium mt-1 hidden"></div>
-                    <div id="discount-auto-convert-box" class="mt-2 text-slate-600 text-[11px] flex items-center justify-between">
-                      <div class="flex items-center gap-1.5 font-medium">
-                        <i class="bi bi-arrow-repeat text-[var(--color-primary)]"></i>
-                        <span id="discount-auto-convert-text">${primaryState.discount_type === 'percent' ? `Potongan diskon ${parseFloat(primaryState.discount_value) || 0}% dari harga dasar` : `Potongan langsung Rp${(parseFloat(primaryState.discount_value) || 0).toLocaleString('id-ID')}/pcs`}</span>
-                      </div>
-                      <span id="discount-auto-convert-badge" class="px-2 py-0.5 rounded text-[var(--color-primary)] bg-[var(--color-primary-subtle)] font-bold text-[10px] shrink-0">
-                        ${(primaryState.discount_value !== '' && primaryState.discount_value > 0) ? (primaryState.discount_type === 'percent' ? primaryState.discount_value + '%' : 'Rp' + Number(primaryState.discount_value).toLocaleString('id-ID')) : '0%'}
-                      </span>
-                    </div>
+                    <span id="discount-auto-convert-badge" class="px-2 py-0.5 rounded text-[var(--color-primary)] bg-[var(--color-primary-subtle)] font-bold text-[10px] shrink-0"></span>
+                  </div>
+                </div>
+
+                <!-- Aturan dengan Harga Grosir (hanya tampil jika Harga Grosir aktif) -->
+                <div id="promo-daily-wholesale-rule-box" class="${hasActiveWholesaleForPromo() ? '' : 'hidden'} pt-2.5 border-t border-slate-100 space-y-2 max-w-md">
+                  <label class="block text-xs font-bold text-slate-700">Aturan dengan Harga Grosir</label>
+                  <div class="grid grid-cols-1 gap-2">
+                    <label class="promo-wholesale-rule-option p-2.5 rounded-md border flex items-center gap-2.5 cursor-pointer text-xs transition ${primaryState.daily_promo_wholesale_mode === 'stack' ? 'border-[var(--color-primary)] bg-[var(--color-primary-subtle)] text-[var(--color-primary)] font-semibold' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}">
+                      <input type="radio" name="daily_promo_wholesale_mode_radio" value="stack" ${primaryState.daily_promo_wholesale_mode === 'stack' ? 'checked' : ''} class="accent-[var(--color-primary)] cursor-pointer shrink-0" />
+                      <span>Gabungkan (Harga Grosir + Diskon Setiap Hari)</span>
+                    </label>
+                    <label class="promo-wholesale-rule-option p-2.5 rounded-md border flex items-center gap-2.5 cursor-pointer text-xs transition ${primaryState.daily_promo_wholesale_mode !== 'stack' ? 'border-[var(--color-primary)] bg-[var(--color-primary-subtle)] text-[var(--color-primary)] font-semibold' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}">
+                      <input type="radio" name="daily_promo_wholesale_mode_radio" value="single" ${primaryState.daily_promo_wholesale_mode !== 'stack' ? 'checked' : ''} class="accent-[var(--color-primary)] cursor-pointer shrink-0" />
+                      <span>Berlaku salah satu saja (tidak digabung)</span>
+                    </label>
                   </div>
                 </div>
               </div>
@@ -34084,8 +34687,8 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
           addS1Error('Pilih Jenis Model Kartu Produk terlebih dahulu.', elCardModel);
         }
 
-        // 3. Foto Produk (Minimal 1 Foto sebagai cover jika Etalase ON)
-        if (primaryState.is_active && (!primaryState.images || primaryState.images.length === 0) && !primaryState.image_url) {
+        // 3. Foto Produk (Mengikuti pengaturan default per saluran penjualan)
+        if (isProductImageRequired(normS1Channel) && (!primaryState.images || primaryState.images.length === 0) && !primaryState.image_url) {
           const elPhoto = document.getElementById('btn-slot-add-photo') || document.getElementById('gallery-slots-container') || document.getElementById('section-step1-input4-photo');
           addS1Error('Foto produk wajib diunggah minimal 1 foto sebagai cover.', elPhoto);
         }
@@ -34138,10 +34741,10 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
 
         // 6. Rating Produk (Hanya jika Etalase ON dan toggle Rating aktif - Task 2.10C-7C)
         const chkRatingEl = document.getElementById('cfg-show-rating');
-        const isRatingActive = chkRatingEl ? chkRatingEl.checked : (primaryState.card_config ? (primaryState.card_config.show_rating !== false) : true);
+        const isRatingActive = chkRatingEl ? chkRatingEl.checked : (primaryState.show_rating !== undefined ? Boolean(primaryState.show_rating) : (primaryState.card_config ? (primaryState.card_config.show_rating !== false) : true));
 
         const chkSalesEl = document.getElementById('cfg-show-sales');
-        let isSalesActive = chkSalesEl ? chkSalesEl.checked : (primaryState.card_config ? ((primaryState.card_config.show_sales !== false) && (primaryState.card_config.show_sales_count !== false)) : true);
+        let isSalesActive = chkSalesEl ? chkSalesEl.checked : (primaryState.show_sales !== undefined ? Boolean(primaryState.show_sales) : (primaryState.card_config ? ((primaryState.card_config.show_sales !== false) && (primaryState.card_config.show_sales_count !== false)) : true));
 
         // Khusus Kartu Minimalis (Model B): Hanya salah satu metrik yang dapat diaktifkan
         if (primaryState.card_variant === 'B' && isRatingActive && isSalesActive) {
@@ -34636,7 +35239,6 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
       const sec4Photo = document.getElementById('section-step1-input4-photo');
       const photoReqMark = document.getElementById('photo-required-mark');
       const photoOptBadge = document.getElementById('photo-optional-badge');
-      const galleryRatioBadge = document.getElementById('gallery-ratio-badge');
       const wrapperEtalaseName = document.getElementById('wrapper-step1-etalase-name');
       const fiHidden = document.getElementById('input-prod-images-hidden');
       const fiLegacy = document.getElementById('input-prod-image');
@@ -34645,15 +35247,12 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
         sec4Photo.classList.remove('hidden');
         sec4Photo.classList.add('space-y-3');
       }
-      if (photoReqMark) photoReqMark.classList.toggle('hidden', !isStoreOn);
+      const isImgReq = isProductImageRequired(curChannel);
+      if (photoReqMark) photoReqMark.classList.toggle('hidden', !isImgReq);
       if (photoOptBadge) {
-        photoOptBadge.textContent = normalizeProductTypeValue(primaryState.product_type) === 'physical' ? '(Opsional)' : '(Opsional, maks. 1 foto)';
-        photoOptBadge.classList.toggle('hidden', isStoreOn);
-        if (!isStoreOn) photoOptBadge.className = 'text-[11px] font-normal text-slate-400';
-      }
-      if (galleryRatioBadge) {
-        galleryRatioBadge.classList.toggle('hidden', !isStoreOn);
-        galleryRatioBadge.classList.toggle('inline-flex', isStoreOn);
+        photoOptBadge.textContent = (!isStoreOn && normalizeProductTypeValue(primaryState.product_type) !== 'physical') ? '(Opsional, maks. 1 foto)' : '(Opsional)';
+        photoOptBadge.classList.toggle('hidden', isImgReq);
+        if (!isImgReq) photoOptBadge.className = 'text-[11px] font-normal text-slate-400';
       }
       if (fiHidden) fiHidden.multiple = isStoreOn;
       if (fiLegacy) fiLegacy.multiple = isStoreOn;
@@ -34673,18 +35272,18 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
       } else {
         // Etalase ON: Tampilkan Model Kartu
         if (sec3) sec3.classList.remove('hidden');
-        if (fabMob) fabMob.classList.remove('hidden');
 
         // Cek Model Kartu
         if (!hasVariant) {
           if (cardModelPlaceholder) cardModelPlaceholder.classList.remove('hidden');
           if (cardModelUnlocked) cardModelUnlocked.classList.add('hidden');
+          if (fabMob) fabMob.classList.add('hidden');
           setSidebarState(false);
         } else {
           if (cardModelPlaceholder) cardModelPlaceholder.classList.add('hidden');
           if (cardModelUnlocked) cardModelUnlocked.classList.remove('hidden');
-          // Jika Jenis Produk, Etalase ON, dan Model Kartu sudah dipilih -> Otomatis Buka Sidebar Live Preview
-          setSidebarState(true);
+          if (fabMob) fabMob.classList.remove('hidden');
+          setSidebarState(isLivePreviewOpen && (typeof window === 'undefined' || window.innerWidth >= 1024));
         }
       }
       if (typeof refreshGalleryDOM === 'function') {
@@ -38026,6 +38625,7 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
           chkWholesale.onchange = (e) => {
             primaryState.has_wholesale = e.target.checked;
             refreshCombinationMatrixTable();
+            refreshPromoWholesaleRuleVisibility();
             updateProductCardLivePreview();
           };
         }
@@ -38917,6 +39517,7 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
 
           modal.classList.add('hidden');
           refreshCombinationMatrixTable();
+          refreshPromoWholesaleRuleVisibility();
           updateProductCardLivePreview();
         };
       }
@@ -39362,6 +39963,7 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
           if (noteNormal) {
             noteNormal.innerHTML = `Setiap pembelian <b>${minVal}</b> hingga <b>${noMax ? 'seterusnya (tanpa batas)' : (maxVal || minVal)}</b> maka mendapatkan potongan <b>Rp${discVal.toLocaleString('id-ID')}</b> per pcs.`;
           }
+          refreshPromoWholesaleRuleVisibility();
         }
 
         if (chkNoMax && inpMax) {
@@ -39453,6 +40055,7 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
           inp.oninput = handleTierPrice;
           inp.onblur = handleTierPrice;
         });
+        refreshPromoWholesaleRuleVisibility();
       }
 
       // Helper Binding Kelipatan Pesanan Interaktif (Produk Tunggal)
@@ -39536,6 +40139,7 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
         `;
           bindInlineWholesaleEvents();
         }
+        refreshPromoWholesaleRuleVisibility();
       };
 
       const deactivateWholesale = () => {
@@ -39552,6 +40156,7 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
           wholesaleActionContainer.classList.remove('hidden');
           wholesaleActionContainer.classList.add('flex');
         }
+        refreshPromoWholesaleRuleVisibility();
       };
 
       if (btnToggleWholesale) {
@@ -39902,10 +40507,10 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
         const autoBadge = document.getElementById('monthly-discount-auto-convert-badge');
 
         let basePrice = 0;
-        if (materialsState.length > 0 && materialsState[0].price > 0) {
-          basePrice = materialsState[0].price;
-        } else if (primaryState.price > 0) {
-          basePrice = primaryState.price;
+        if (materialsState.length > 0 && parsePriceInteger(materialsState[0].price) > 0) {
+          basePrice = parsePriceInteger(materialsState[0].price);
+        } else if (parsePriceInteger(primaryState.price) > 0) {
+          basePrice = parsePriceInteger(primaryState.price);
         }
 
         if (dVal <= 0 || basePrice <= 0) {
@@ -39996,6 +40601,7 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
             if (mErr) mErr.classList.add('hidden');
           }
           updateMonthlyDiscountAutoConvert();
+          updateProductCardLivePreview();
           saveDraftToStorage();
         };
         inputMonthlyPromoVal.oninput = handleMonthlyPromoInput;
@@ -40018,32 +40624,28 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
           if (!e.target.checked) {
             const dValInp = document.getElementById('input-promo-discount-value');
             const dErr = document.getElementById('error-promo-discount-value');
-            const lInp = document.getElementById('input-promo-label');
-            const lErr = document.getElementById('error-promo-label');
             if (dValInp) dValInp.classList.remove('border-red-500');
             if (dErr) dErr.classList.add('hidden');
-            if (lInp) lInp.classList.remove('border-red-500');
-            if (lErr) lErr.classList.add('hidden');
           }
+          refreshPromoWholesaleRuleVisibility();
           updateDiscountAutoConvert();
           updateProductCardLivePreview();
           saveDraftToStorage();
         };
       }
 
-      const promoLabelInp = document.getElementById('input-promo-label');
-      if (promoLabelInp) {
-        promoLabelInp.oninput = e => {
-          primaryState.monthly_promo_label = e.target.value !== undefined ? e.target.value : '';
-          if (e.target.value && e.target.value.trim()) {
-            promoLabelInp.classList.remove('border-red-500');
-            const lErr = document.getElementById('error-promo-label');
-            if (lErr) lErr.classList.add('hidden');
-          }
+      document.querySelectorAll('input[name="daily_promo_wholesale_mode_radio"]').forEach(rad => {
+        rad.onchange = (e) => {
+          primaryState.daily_promo_wholesale_mode = e.target.value === 'stack' ? 'stack' : 'single';
+          document.querySelectorAll('.promo-wholesale-rule-option').forEach(lbl => {
+            const inp = lbl.querySelector('input[type="radio"]');
+            const isActive = Boolean(inp && inp.checked);
+            lbl.className = `promo-wholesale-rule-option p-2.5 rounded-md border flex items-center gap-2.5 cursor-pointer text-xs transition ${isActive ? 'border-[var(--color-primary)] bg-[var(--color-primary-subtle)] text-[var(--color-primary)] font-semibold' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}`;
+          });
           updateProductCardLivePreview();
           saveDraftToStorage();
         };
-      }
+      });
 
       const selectPromoType = document.getElementById('select-promo-discount-type');
       const inputPromoVal = document.getElementById('input-promo-discount-value');
@@ -40080,7 +40682,7 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
 
       function bindPromoAccordionDropdowns() {
         const closeAllPromoPopovers = () => {
-          ['monthly-promo-type', 'promo-discount-type', 'promo-label-suggestions'].forEach(key => {
+          ['monthly-promo-type', 'promo-discount-type'].forEach(key => {
             const pop = document.getElementById(`${key}-popover`);
             const chev = document.getElementById(`${key}-chevron`);
             if (pop) pop.classList.add('hidden');
@@ -40132,6 +40734,7 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
 
               closeAllPromoPopovers();
               updateMonthlyDiscountAutoConvert();
+              updateProductCardLivePreview();
               saveDraftToStorage();
             };
           });
@@ -40204,64 +40807,12 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
           });
         }
 
-        // 3. Saran Label Teks Promo
-        const btnToggleLabel = document.getElementById('btn-toggle-promo-label-suggestions');
-        const popoverLabel = document.getElementById('promo-label-suggestions-popover');
-        const chevronLabel = document.getElementById('promo-label-chevron');
-        const inputLabel = document.getElementById('input-promo-label');
-
-        if (popoverLabel) {
-          const toggleLabelPopover = (e) => {
-            e.stopPropagation();
-            const isOpen = !popoverLabel.classList.contains('hidden');
-            closeAllPromoPopovers();
-            if (!isOpen) {
-              popoverLabel.classList.remove('hidden');
-              if (chevronLabel) chevronLabel.style.transform = 'rotate(180deg)';
-            }
-          };
-
-          if (btnToggleLabel) {
-            btnToggleLabel.onclick = toggleLabelPopover;
-          }
-
-          popoverLabel.querySelectorAll('.custom-promo-label-item').forEach(item => {
-            item.onclick = (e) => {
-              e.stopPropagation();
-              const text = item.getAttribute('data-label') || item.textContent.trim();
-              primaryState.monthly_promo_label = text;
-              if (inputLabel) {
-                inputLabel.value = text;
-                inputLabel.classList.remove('border-red-500');
-              }
-              const errEl = document.getElementById('error-promo-label');
-              if (errEl) errEl.classList.add('hidden');
-
-              popoverLabel.querySelectorAll('.custom-promo-label-item').forEach(it => {
-                const isThis = it.getAttribute('data-label') === text;
-                it.className = `custom-promo-label-item px-2.5 py-1.5 text-xs text-slate-700 hover:bg-slate-100 hover:text-[var(--color-primary)] cursor-pointer rounded transition flex items-center justify-between ${isThis ? 'font-semibold is-selected bg-[var(--color-primary-subtle)] text-[var(--color-primary)]' : ''}`;
-                const checkIcon = it.querySelector('.bi-check2');
-                if (isThis && !checkIcon) {
-                  it.insertAdjacentHTML('beforeend', '<i class="bi bi-check2 text-xs text-[var(--color-primary)] font-bold"></i>');
-                } else if (!isThis && checkIcon) {
-                  checkIcon.remove();
-                }
-              });
-
-              closeAllPromoPopovers();
-              updateProductCardLivePreview();
-              saveDraftToStorage();
-            };
-          });
-        }
-
         // Klik di luar menutup seluruh popover promo
         if (!window._promoDropdownClickOutsideBound) {
           window._promoDropdownClickOutsideBound = true;
           document.addEventListener('click', (e) => {
             if (!e.target.closest('#wrapper-monthly-promo-type') &&
-                !e.target.closest('#wrapper-promo-discount-type') &&
-                !e.target.closest('#wrapper-promo-label')) {
+                !e.target.closest('#wrapper-promo-discount-type')) {
               closeAllPromoPopovers();
             }
           });
@@ -40280,10 +40831,10 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
         const box = document.getElementById('discount-auto-convert-box');
 
         let basePrice = 0;
-        if (materialsState.length > 0 && materialsState[0].price > 0) {
-          basePrice = materialsState[0].price;
-        } else if (primaryState.price > 0) {
-          basePrice = primaryState.price;
+        if (materialsState.length > 0 && parsePriceInteger(materialsState[0].price) > 0) {
+          basePrice = parsePriceInteger(materialsState[0].price);
+        } else if (parsePriceInteger(primaryState.price) > 0) {
+          basePrice = parsePriceInteger(primaryState.price);
         }
 
         if (dVal <= 0 || basePrice <= 0) {
@@ -40328,6 +40879,7 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
 
       // Inisialisasi awal kalkulasi konversi diskon
       updateDiscountAutoConvert();
+      refreshPromoWholesaleRuleVisibility();
 
       // Card 5: AI Description & S&K (Terhubung ke Google Gemini API + Fallback Template Bawaan)
       bindAIDescriptionEvents();
@@ -40355,10 +40907,12 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
       const btn = document.getElementById('btn-subnav-toggle-preview');
       const btnExpand = document.getElementById('btn-expand-preview-sidebar');
       const subnavFixed = document.getElementById('step2-subnav-fixed');
+      const isPosOnly = primaryState.sales_channel === 'pos_only';
+      const effectiveOpen = isPosOnly ? false : Boolean(isOpen);
 
-      syncDockPreviewToggleButtonState(isOpen);
+      syncDockPreviewToggleButtonState(effectiveOpen);
 
-      if (isOpen) {
+      if (effectiveOpen) {
         if (subnavFixed) subnavFixed.classList.add('preview-open');
         // Saat panel pratinjau AKTIF / TERBUKA: Sembunyikan semua tombol pemicu pratinjau
         if (btn) {
@@ -40372,8 +40926,8 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
         }
       } else {
         if (subnavFixed) subnavFixed.classList.remove('preview-open');
-        // Saat panel pratinjau DITUTUP: Munculkan kembali tombol pemicu sesuai step aktif
-        if (primaryState.is_active) {
+        // Saat panel pratinjau DITUTUP: Munculkan kembali tombol pemicu sesuai step aktif (hanya jika Etalase aktif & model kartu sudah dipilih)
+        if (primaryState.is_active && !isPosOnly && Boolean(primaryState.card_variant)) {
           if (btn && currentStep === 2) {
             btn.classList.remove('hidden');
             btn.style.display = '';
@@ -40414,7 +40968,7 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
     };
 
     setSidebarState = function (isOpen) {
-      if (!primaryState.is_active && isOpen) return;
+      if ((!primaryState.is_active || primaryState.sales_channel === 'pos_only' || !primaryState.card_variant) && isOpen) return;
       isLivePreviewOpen = isOpen;
       const btnExpand = document.getElementById('btn-expand-preview-sidebar');
       if (isOpen) {
@@ -40440,7 +40994,7 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
           sidebar.classList.add('translate-x-full');
         }
         if (btnExpand) {
-          if (primaryState.is_active && currentStep === 1) {
+          if (primaryState.is_active && primaryState.sales_channel !== 'pos_only' && Boolean(primaryState.card_variant) && currentStep === 1) {
             btnExpand.classList.remove('hidden');
             btnExpand.classList.add('lg:flex');
             btnExpand.style.display = '';
@@ -40459,17 +41013,19 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
     }
 
     function updateStorefrontVisibility(isActive) {
-      const hasChannel = Boolean(normalizeSalesChannelValue(primaryState.sales_channel, isActive));
+      const resolvedChannel = normalizeSalesChannelValue(primaryState.sales_channel, isActive);
+      const hasChannel = Boolean(resolvedChannel);
+      const isPosOnly = resolvedChannel === 'pos_only';
       if (!hasChannel) {
         primaryState.is_active = null;
       } else {
-        primaryState.is_active = Boolean(isActive);
+        primaryState.is_active = !isPosOnly && Boolean(isActive);
       }
       const fabMob = document.getElementById('btn-fab-live-preview');
       const sectionPoint3 = document.getElementById('section-card-model-point3');
       const gallerySlots = document.getElementById('gallery-slots-container');
 
-      if (primaryState.is_active === true) {
+      if (primaryState.is_active === true && !isPosOnly) {
         // Auto-fill Nama Etalase Toko jika masih kosong dari Nama POS Kasir
         const etalaseEl = document.getElementById('input-prod-name');
         const posEl = document.getElementById('input-prod-pos-name');
@@ -40492,19 +41048,21 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
             gallerySlots.classList.add('hidden');
             gallerySlots.classList.remove('grid');
           }
+          if (fabMob) fabMob.classList.add('hidden');
+          setSidebarState(false);
         } else {
           if (gallerySlots) {
             gallerySlots.classList.remove('hidden');
             gallerySlots.classList.add('grid');
           }
+          if (fabMob) fabMob.classList.remove('hidden');
+          if (isLivePreviewOpen) {
+            setSidebarState(true);
+          } else {
+            setSidebarState(false);
+          }
         }
-
-        if (fabMob) fabMob.classList.remove('hidden');
-        if (isLivePreviewOpen) {
-          setSidebarState(true);
-        } else {
-          setSidebarState(false);
-        }
+        syncDockPreviewToggleButtonState(isLivePreviewOpen);
         updateSubnavPreviewButtonState(isLivePreviewOpen);
       } else {
         // OFF: Sembunyikan Poin 3, tampilkan 1 slot foto opsional dengan rasio 1:1
@@ -40520,11 +41078,13 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
         if (btnExpandSidebar) {
           btnExpandSidebar.classList.add('hidden');
           btnExpandSidebar.classList.remove('lg:flex');
+          btnExpandSidebar.style.display = 'none';
         }
         if (fabMob) {
           fabMob.classList.add('hidden');
         }
         closeMobilePreview();
+        syncDockPreviewToggleButtonState(false);
         updateSubnavPreviewButtonState(false);
       }
       updateStep1SequentialGatingDOM();
@@ -40745,7 +41305,7 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
         vp.classList.remove('overflow-hidden');
         vp.classList.remove('mobile-preview-active');
       }
-      if (btnFabLivePreview && primaryState.is_active) {
+      if (btnFabLivePreview && primaryState.is_active && Boolean(primaryState.card_variant)) {
         btnFabLivePreview.classList.remove('hidden');
       }
       const btnSubnav = document.getElementById('btn-subnav-toggle-preview');
@@ -41185,7 +41745,6 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
     // Radio Model Kartu
     document.querySelectorAll('input[name="card_variant_radio"]').forEach(rad => {
       rad.addEventListener('change', (e) => {
-        primaryState.card_variant = e.target.value;
         applyCardVariant(e.target.value, true);
         document.querySelectorAll('input[name="card_variant_radio"]').forEach(r => {
           const lbl = r.closest('label');
@@ -41638,6 +42197,7 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
 
     function applyCardVariant(variantCode, isManual = false) {
       activeApplyCardVariantFn = applyCardVariant;
+      const prevVariant = primaryState.card_variant;
       primaryState.card_variant = variantCode;
       if (isManual) {
         primaryState.card_variant_manual_override = true;
@@ -41743,6 +42303,7 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
         const salesEl = document.getElementById('cfg-show-sales');
         if (ratingEl?.checked && salesEl?.checked) {
           salesEl.checked = false;
+          primaryState.show_sales = false;
         }
       }
 
@@ -41777,6 +42338,19 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
         gallerySlots.classList.add('grid');
       }
       updateStep1SequentialGatingDOM();
+
+      if (primaryState.is_active && primaryState.sales_channel !== 'pos_only' && variantCode && (isManual || !prevVariant)) {
+        if (typeof window === 'undefined' || window.innerWidth >= 1024) {
+          setSidebarState(true);
+        } else {
+          const fabEl = document.getElementById('btn-fab-live-preview');
+          if (fabEl) fabEl.classList.remove('hidden');
+        }
+      } else if (primaryState.sales_channel === 'pos_only') {
+        setSidebarState(false);
+        const fabEl = document.getElementById('btn-fab-live-preview');
+        if (fabEl) fabEl.classList.add('hidden');
+      }
 
       updateProductCardLivePreview();
     }
@@ -41825,8 +42399,31 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
       });
     });
 
+    // Toggle Gunakan Warna Tema Toko (Desktop & Mobile Sync)
+    const useThemeDesk = document.getElementById('cfg-use-theme-color');
+    const useThemeMob = document.getElementById('cfg-use-theme-color-mob');
+    const handleUseThemeToggleChange = (checked) => {
+      if (useThemeDesk) useThemeDesk.checked = checked;
+      if (useThemeMob) useThemeMob.checked = checked;
+      syncThemeColorLocksDOM();
+      if (checked && primaryState.card_variant === 'C') {
+        const brandHex = sanitizeHexColor(getPrimaryThemeColor(), '#33b589');
+        const softTint = getBrandSoftTintRgba(brandHex, 0.14);
+        primaryState.footer_bg_color = brandHex;
+        primaryState.footer_2_text_color = brandHex;
+        primaryState.footer_2_bg_color = softTint;
+      }
+      markCardDesignAsCustom();
+    };
+    if (useThemeDesk) {
+      useThemeDesk.addEventListener('change', (e) => handleUseThemeToggleChange(Boolean(e.target.checked)));
+    }
+    if (useThemeMob) {
+      useThemeMob.addEventListener('change', (e) => handleUseThemeToggleChange(Boolean(e.target.checked)));
+    }
+
     // Card Config Listeners (Desktop & Mobile Sync)
-    const cfgInputs = ['bg', 'border', 'title', 'price', 'btn'].flatMap(prefix => [`cfg-${prefix}-color`, `cfg-${prefix}-text`]);
+    const cfgInputs = ['bg', 'border', 'title', 'price'].flatMap(prefix => [`cfg-${prefix}-color`, `cfg-${prefix}-text`]);
     cfgInputs.forEach(id => {
       const el = document.getElementById(id);
       const elMob = document.getElementById(`${id}-mob`);
@@ -42393,9 +42990,11 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
     const ratingToggle = document.getElementById('cfg-show-rating');
     if (ratingToggle) {
       ratingToggle.addEventListener('change', (e) => {
+        primaryState.show_rating = Boolean(e.target.checked);
         if (primaryState.card_variant === 'B' && e.target.checked) {
           const salesEl = document.getElementById('cfg-show-sales');
           if (salesEl) salesEl.checked = false;
+          primaryState.show_sales = false;
         }
         syncFeatureSubpanels();
         updateProductCardLivePreview();
@@ -42405,9 +43004,11 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
     const salesToggle = document.getElementById('cfg-show-sales');
     if (salesToggle) {
       salesToggle.addEventListener('change', (e) => {
+        primaryState.show_sales = Boolean(e.target.checked);
         if (primaryState.card_variant === 'B' && e.target.checked) {
           const ratingEl = document.getElementById('cfg-show-rating');
           if (ratingEl) ratingEl.checked = false;
+          primaryState.show_rating = false;
         }
         syncFeatureSubpanels();
         updateProductCardLivePreview();
@@ -43534,15 +44135,6 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
       bindGalleryButtons();
       if (window.lucide) window.lucide.createIcons();
     }
-    const { ratioText } = getActiveCardRatioInfo();
-    const ratioBadge = document.getElementById('gallery-ratio-badge');
-    if (ratioBadge) {
-      ratioBadge.textContent = `Rasio ${ratioText}`;
-    }
-    const s2RatioBadge = document.getElementById('step2-gallery-ratio-badge');
-    if (s2RatioBadge) {
-      s2RatioBadge.textContent = `Rasio ${ratioText}`;
-    }
     refreshStep2GalleryDOM();
   }
 
@@ -43996,6 +44588,14 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
     const variantRad = document.querySelector('input[name="card_variant_radio"]:checked');
     if (variantRad) primaryState.card_variant = variantRad.value;
     primaryState.card_variant_override = true;
+
+    const rToggleSync = document.getElementById('cfg-show-rating');
+    if (rToggleSync) primaryState.show_rating = Boolean(rToggleSync.checked);
+    const sToggleSync = document.getElementById('cfg-show-sales');
+    if (sToggleSync) primaryState.show_sales = Boolean(sToggleSync.checked);
+    if (primaryState.card_variant === 'B' && primaryState.show_rating && primaryState.show_sales) {
+      primaryState.show_sales = false;
+    }
 
     const aspectRad = document.querySelector('input[name="photo_aspect_ratio"]:checked');
     if (aspectRad) primaryState.image_aspect_ratio = aspectRad.value;
@@ -44467,10 +45067,6 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
       primaryState.has_daily_promo = togglePromoDaily.checked;
       primaryState.has_monthly_discount = togglePromoDaily.checked;
     }
-    const inputPromoLabel = document.getElementById('input-promo-label') || document.getElementById('input-monthly-promo-label');
-    if (inputPromoLabel) {
-      primaryState.monthly_promo_label = inputPromoLabel.value !== undefined ? inputPromoLabel.value : '';
-    }
     const selectPromoType = document.getElementById('select-promo-discount-type') || document.getElementById('select-monthly-discount-type');
     if (selectPromoType) {
       primaryState.discount_type = selectPromoType.value || 'percent';
@@ -44480,6 +45076,12 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
       const rawDiscVal = inputPromoVal.value;
       const dParsed = (primaryState.discount_type === 'nominal') ? parsePriceInteger(rawDiscVal) : parseFloat(rawDiscVal);
       primaryState.discount_value = (rawDiscVal !== undefined && rawDiscVal !== null && rawDiscVal !== '') ? (!isNaN(dParsed) ? dParsed : 0) : '';
+    }
+    const wholesaleRuleChecked = document.querySelector('input[name="daily_promo_wholesale_mode_radio"]:checked');
+    if (wholesaleRuleChecked) {
+      primaryState.daily_promo_wholesale_mode = wholesaleRuleChecked.value === 'stack' ? 'stack' : 'single';
+    } else if (primaryState.daily_promo_wholesale_mode !== 'stack') {
+      primaryState.daily_promo_wholesale_mode = 'single';
     }
     primaryState.promo_display_mode = 'daily';
     primaryState.promo_start_date = null;
@@ -44884,7 +45486,7 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
     if (primaryState.is_active && !primaryState.card_variant) {
       addError('Pilih Jenis Model Kartu Produk terlebih dahulu.', document.getElementById('section-step1-input3-cardmodel') || document.querySelector('input[name="card_variant_radio"]')?.closest('label'));
     }
-    if (primaryState.is_active && (!primaryState.images || primaryState.images.length === 0)) {
+    if (isProductImageRequired(normChannelSubmit) && (!primaryState.images || primaryState.images.length === 0)) {
       if (!primaryState.image_url) {
         addError('Foto produk wajib diunggah minimal 1 gambar sebagai cover.', document.getElementById('btn-slot-add-photo') || document.getElementById('gallery-slots-container') || document.getElementById('section-step1-input4-photo') || document.getElementById('input-prod-image'));
       }
@@ -44930,10 +45532,10 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
 
     // Rating & Sales Validation (Task 2.10C-7C)
     const chkRatingElSubmit = document.getElementById('cfg-show-rating');
-    const isRatingActiveSubmit = chkRatingElSubmit ? chkRatingElSubmit.checked : (primaryState.card_config ? (primaryState.card_config.show_rating !== false) : true);
+    const isRatingActiveSubmit = chkRatingElSubmit ? chkRatingElSubmit.checked : (primaryState.show_rating !== undefined ? Boolean(primaryState.show_rating) : (primaryState.card_config ? (primaryState.card_config.show_rating !== false) : true));
 
     const chkSalesElSubmit = document.getElementById('cfg-show-sales');
-    let isSalesActiveSubmit = chkSalesElSubmit ? chkSalesElSubmit.checked : (primaryState.card_config ? ((primaryState.card_config.show_sales !== false) && (primaryState.card_config.show_sales_count !== false)) : true);
+    let isSalesActiveSubmit = chkSalesElSubmit ? chkSalesElSubmit.checked : (primaryState.show_sales !== undefined ? Boolean(primaryState.show_sales) : (primaryState.card_config ? ((primaryState.card_config.show_sales !== false) && (primaryState.card_config.show_sales_count !== false)) : true));
 
     if (primaryState.card_variant === 'B' && isRatingActiveSubmit && isSalesActiveSubmit) {
       isSalesActiveSubmit = false;
@@ -45611,19 +46213,6 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
     }
 
     if (primaryState.is_active && (primaryState.has_daily_promo || primaryState.has_monthly_discount)) {
-      // Validasi Label Teks Promo
-      const promoLbl = (primaryState.monthly_promo_label || '').trim();
-      const promoLblInp = document.getElementById('input-promo-label');
-      const promoLblErr = document.getElementById('error-promo-label');
-      if (!promoLbl) {
-        addError('Label teks promo wajib diisi.', promoLblInp);
-        if (promoLblInp) promoLblInp.classList.add('border-red-500');
-        if (promoLblErr) {
-          promoLblErr.textContent = 'Label teks promo wajib diisi.';
-          promoLblErr.classList.remove('hidden');
-        }
-      }
-
       // Validasi Potongan Diskon
       const dVal = primaryState.discount_value;
       const dNum = parseFloat(dVal);
@@ -45637,10 +46226,10 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
           dErrEl.classList.remove('hidden');
         }
       } else if (primaryState.discount_type === 'percent' && dNum > 100) {
-        addError('Persentase diskon harian maksimal 100%.', dValInp);
+        addError('Persentase diskon maksimal 100%.', dValInp);
         if (dValInp) dValInp.classList.add('border-red-500');
         if (dErrEl) {
-          dErrEl.textContent = 'Persentase diskon harian maksimal 100%.';
+          dErrEl.textContent = 'Persentase diskon maksimal 100%.';
           dErrEl.classList.remove('hidden');
         }
       }
@@ -45943,7 +46532,7 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
     return errors;
   }
 
-  function handleFormSubmit(isDraft = false, skipConfirm = false) {
+  function handleFormSubmit(isDraft = false, skipConfirm = false, cardDesignResolution = null) {
     const errorBanner = document.getElementById('form-error-banner');
     const errorList = document.getElementById('form-error-list');
     const btnSubmit = document.getElementById('btn-submit-product');
@@ -46013,6 +46602,12 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
       }
 
       if (window.lucide) window.lucide.createIcons();
+      return;
+    }
+
+    if (!draftMode && cardDesignResolution === null && hasUnsavedCardDesignChanges()) {
+      if (errorBanner) errorBanner.classList.add('hidden');
+      showUnsavedCardDesignConfirmModal(skipConfirm);
       return;
     }
 
@@ -46130,10 +46725,15 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
           : (primaryState.card_footer_text || ''))
     ).trim();
     const footer1IconVal = (primaryState.footer_badge_icon || primaryState.custom_footer_1?.icon || 'truck').trim();
-    const footer1BgVal = (isMobFooterSubmit
-      ? (document.getElementById('cfg-footer-bg-color-mob')?.value || document.getElementById('cfg-footer-bg-color-side')?.value)
-      : (document.getElementById('cfg-footer-bg-color-side')?.value || document.getElementById('cfg-footer-bg-color-mob')?.value)
-    ) || document.getElementById('cfg-footer-bg-color')?.value || primaryState.custom_footer_1?.bg_color || primaryState.footer_bg_color || getPrimaryThemeColor();
+    const isThemeSyncedC = primaryState.card_variant === 'C' && Boolean(primaryState.card_config?.use_theme_color || isThemeColorModeEnabled());
+    const brandHexC = sanitizeHexColor(getPrimaryThemeColor(), '#33b589');
+    const softTintC = getBrandSoftTintRgba(brandHexC, 0.14);
+    const footer1BgVal = isThemeSyncedC
+      ? brandHexC
+      : ((isMobFooterSubmit
+        ? (document.getElementById('cfg-footer-bg-color-mob')?.value || document.getElementById('cfg-footer-bg-color-side')?.value)
+        : (document.getElementById('cfg-footer-bg-color-side')?.value || document.getElementById('cfg-footer-bg-color-mob')?.value)
+      ) || document.getElementById('cfg-footer-bg-color')?.value || primaryState.custom_footer_1?.bg_color || primaryState.footer_bg_color || getPrimaryThemeColor());
     const footer1TextColVal = (isMobFooterSubmit
       ? (document.getElementById('cfg-footer-text-color-mob')?.value || document.getElementById('cfg-footer-text-color-side')?.value)
       : (document.getElementById('cfg-footer-text-color-side')?.value || document.getElementById('cfg-footer-text-color-mob')?.value)
@@ -46153,14 +46753,18 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
           : (primaryState.card_footer_2_text || ''))
     ).trim();
     const footer2IconVal = (primaryState.footer_2_badge_icon || primaryState.custom_footer_2?.icon || 'minus').trim();
-    const footer2BgVal = (isMobFooterSubmit
-      ? (document.getElementById('cfg-footer-2-bg-color-mob')?.value || document.getElementById('cfg-footer-2-bg-color-side')?.value)
-      : (document.getElementById('cfg-footer-2-bg-color-side')?.value || document.getElementById('cfg-footer-2-bg-color-mob')?.value)
-    ) || document.getElementById('cfg-footer-2-bg-color')?.value || primaryState.custom_footer_2?.bg_color || primaryState.footer_2_bg_color || getSecondaryThemeColor();
-    const footer2TextColVal = (isMobFooterSubmit
-      ? (document.getElementById('cfg-footer-2-text-color-mob')?.value || document.getElementById('cfg-footer-2-text-color-side')?.value)
-      : (document.getElementById('cfg-footer-2-text-color-side')?.value || document.getElementById('cfg-footer-2-text-color-mob')?.value)
-    ) || document.getElementById('cfg-footer-2-text-color')?.value || primaryState.custom_footer_2?.text_color || primaryState.footer_2_text_color || '#ffffff';
+    const footer2BgVal = isThemeSyncedC
+      ? softTintC
+      : ((isMobFooterSubmit
+        ? (document.getElementById('cfg-footer-2-bg-color-mob')?.value || document.getElementById('cfg-footer-2-bg-color-side')?.value)
+        : (document.getElementById('cfg-footer-2-bg-color-side')?.value || document.getElementById('cfg-footer-2-bg-color-mob')?.value)
+      ) || document.getElementById('cfg-footer-2-bg-color')?.value || primaryState.custom_footer_2?.bg_color || primaryState.footer_2_bg_color || getSecondaryThemeColor());
+    const footer2TextColVal = isThemeSyncedC
+      ? brandHexC
+      : ((isMobFooterSubmit
+        ? (document.getElementById('cfg-footer-2-text-color-mob')?.value || document.getElementById('cfg-footer-2-text-color-side')?.value)
+        : (document.getElementById('cfg-footer-2-text-color-side')?.value || document.getElementById('cfg-footer-2-text-color-mob')?.value)
+      ) || document.getElementById('cfg-footer-2-text-color')?.value || primaryState.custom_footer_2?.text_color || primaryState.footer_2_text_color || '#ffffff');
 
     primaryState.custom_footer_1 = {
       text: footer1Val,
@@ -46201,6 +46805,10 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
       }
     }
 
+    primaryState.pending_default_card_preset = (draftMode && pendingDefaultCardPreset)
+      ? JSON.parse(JSON.stringify(pendingDefaultCardPreset))
+      : null;
+
     setTimeout(() => {
       try {
         if (formMode === 'create') {
@@ -46209,6 +46817,10 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
             DB.saveCardModelPreset(pendingDefaultCardPreset.variant, pendingDefaultCardPreset.config);
             pendingDefaultCardPreset = null;
           }
+          if (!draftMode) {
+            pendingDefaultCardPreset = null;
+          }
+          isCardDesignDirty = false;
           clearDraftStorage();
           App.showToast(isDraft ? 'Draf produk berhasil disimpan!' : 'Produk baru berhasil disimpan ke katalog!', 'success');
         } else {
@@ -46217,6 +46829,10 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
             DB.saveCardModelPreset(pendingDefaultCardPreset.variant, pendingDefaultCardPreset.config);
             pendingDefaultCardPreset = null;
           }
+          if (!draftMode) {
+            pendingDefaultCardPreset = null;
+          }
+          isCardDesignDirty = false;
           App.showToast(isDraft ? 'Perubahan draf berhasil disimpan!' : 'Perubahan produk berhasil diperbarui!', 'success');
         }
         if (typeof App !== 'undefined' && typeof App.navigate === 'function') {
@@ -46965,6 +47581,7 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
     if (typeof document === 'undefined' || !document.body || typeof DB === 'undefined' || typeof DB.getProductIdFormat !== 'function') return;
     const fmt = DB.getProductIdFormat();
     if (fmt && fmt.locked === true) return;
+    if (typeof DB.hasTransactions !== 'function' || !DB.hasTransactions()) return;
 
     const existing = document.getElementById('modal-pf-product-id-format');
     if (existing && typeof existing.remove === 'function') existing.remove();
@@ -46972,7 +47589,7 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
     const modal = document.createElement('div');
     modal.id = 'modal-pf-product-id-format';
     modal.className = 'fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-[110] flex items-center justify-center p-4';
-    const previewInit = DB.formatProductId(fmt?.prefix || '', fmt?.digits || 4, 1);
+    const previewInit = DB.formatProductId(fmt?.prefix || '', fmt?.digits || 4, 1, Boolean(fmt?.include_date));
 
     modal.innerHTML = `
       <div class="bg-white rounded-lg border border-slate-200 shadow-xl max-w-md w-full overflow-hidden">
@@ -46986,7 +47603,7 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
           </div>
           <div class="space-y-1.5">
             <label for="pf-input-pid-prefix" class="block text-xs font-semibold text-slate-700">Huruf Awalan / Prefix (Opsional)</label>
-            <input type="text" id="pf-input-pid-prefix" maxlength="12" value="${escapeHtml(fmt?.prefix || '')}" placeholder="Contoh: SC-" class="w-full h-9 px-3 rounded-md border border-slate-300 text-sm font-mono text-slate-900 focus:border-[var(--color-primary)] outline-none bg-white" />
+            <input type="text" id="pf-input-pid-prefix" maxlength="12" value="${escapeHtml(fmt?.prefix || '')}" placeholder="Contoh: PRD-" class="w-full h-9 px-3 rounded-md border border-slate-300 text-sm font-mono text-slate-900 focus:border-[var(--color-primary)] outline-none bg-white" />
           </div>
           <div class="space-y-1.5">
             <label for="pf-select-pid-digits" class="block text-xs font-semibold text-slate-700">Jumlah Digit Angka</label>
@@ -46997,6 +47614,10 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
               <option value="6" ${fmt?.digits === 6 ? 'selected' : ''}>6 Digit (000001)</option>
             </select>
           </div>
+          <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer select-none">
+            <input type="checkbox" id="pf-chk-pid-include-date" ${fmt?.include_date ? 'checked' : ''} class="w-4 h-4 rounded accent-[var(--color-primary)] cursor-pointer" />
+            <span>Sertakan Tanggal (DDMMYY)</span>
+          </label>
           <div class="p-3 rounded-md bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
             <span class="text-xs text-slate-600">Contoh Pratinjau ID</span>
             <span id="pf-pid-format-preview" class="font-mono text-sm font-bold" style="color: var(--color-primary);">${escapeHtml(previewInit)}</span>
@@ -47017,17 +47638,19 @@ ${minOrderNote}- Pembeli wajib menjaga kerahasiaan kode yang diterima; toko tida
 
     const inpPrefix = document.getElementById('pf-input-pid-prefix');
     const selDigits = document.getElementById('pf-select-pid-digits');
+    const chkDate = document.getElementById('pf-chk-pid-include-date');
     const prevEl = document.getElementById('pf-pid-format-preview');
     const updatePrev = () => {
-      if (prevEl) prevEl.textContent = DB.formatProductId(inpPrefix ? inpPrefix.value : '', selDigits ? selDigits.value : 4, 1);
+      if (prevEl) prevEl.textContent = DB.formatProductId(inpPrefix ? inpPrefix.value : '', selDigits ? selDigits.value : 4, 1, Boolean(chkDate && chkDate.checked));
     };
     if (inpPrefix) inpPrefix.addEventListener('input', updatePrev);
     if (selDigits) selDigits.addEventListener('change', updatePrev);
+    if (chkDate) chkDate.addEventListener('change', updatePrev);
 
     const btnSave = document.getElementById('pf-btn-save-pid-format');
     if (btnSave) {
       btnSave.addEventListener('click', () => {
-        const res = DB.lockAndApplyProductIdFormat(inpPrefix ? inpPrefix.value : '', selDigits ? selDigits.value : 4);
+        const res = DB.lockAndApplyProductIdFormat(inpPrefix ? inpPrefix.value : '', selDigits ? selDigits.value : 4, Boolean(chkDate && chkDate.checked));
         if (res && res.ok) {
           if (typeof modal.remove === 'function') modal.remove();
           if (typeof App !== 'undefined' && typeof App.showToast === 'function') {

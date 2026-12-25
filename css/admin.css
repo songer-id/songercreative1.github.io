@@ -5070,3 +5070,33 @@ body.is-editor-typing #btn-fab-live-preview {
     display: none !important;
   }
 }
+
+/* Semantic Status Green for Product List 'Aktif' Badge */
+.pl-status-active-trigger {
+  background-color: #ecfdf5 !important;
+  color: #059669 !important;
+  border-color: #a7f3d0 !important;
+}
+
+.pl-status-active-trigger:hover {
+  background-color: #d1fae5 !important;
+}
+
+.pl-status-active-trigger:focus {
+  border-color: #059669 !important;
+  box-shadow: 0 0 0 2px rgba(5, 150, 105, 0.16) !important;
+}
+
+.pl-status-active-trigger .pl-status-chevron {
+  color: #059669 !important;
+}
+
+.pl-status-active-dot {
+  background-color: #059669 !important;
+}
+
+.pl-status-active-option {
+  background-color: #ecfdf5 !important;
+  color: #059669 !important;
+  font-weight: 600 !important;
+}

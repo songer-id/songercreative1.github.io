@@ -3281,6 +3281,19 @@ const BuyerStore = (() => {
   // - Baris Fitur/Label: Rating bintang (★ 4.9) + Label Countdown (jika promo aktif) atau Label Khusus (jika diskon off)
   // - Baris Harga: Harga Coret di Atas, Harga Final + Ikon Tiket Cek di Bawah Sejajar Horizontal dengan Label Terjual
   // - Footer Tambahan: Tidak ada (clean bottom)
+  function getBuyerBrandSoftTintRgba(hexColor, alpha = 0.14) {
+    const clean = (typeof hexColor === 'string' ? hexColor.trim() : '').replace('#', '');
+    let hex = clean;
+    if (hex.length === 3) hex = hex.split('').map(c => c + c).join('');
+    if (!/^[0-9a-fA-F]{6}$/.test(hex)) {
+      return `rgba(51, 181, 137, ${alpha})`;
+    }
+    const r = parseInt(hex.substring(0, 2), 16);
+    const g = parseInt(hex.substring(2, 4), 16);
+    const b = parseInt(hex.substring(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+
   function resolveBuyerCardConfig(variantCode, prod, rawConfig = {}) {
     const settings = (typeof DB !== 'undefined' && DB.getSettings) ? DB.getSettings() : {};
     const brand = settings.primary_color || '#33b589';
@@ -3291,9 +3304,53 @@ const BuyerStore = (() => {
     const config = (isProdCustom && prod.card_config)
       ? { ...defCfg, ...rawConfig, ...prod.card_config }
       : { ...defCfg, ...rawConfig };
-    const resolveCountdownField = (field) => isProdCustom
-      ? (prod[field] || config[field] || defCfg[field])
-      : (config[field] || defCfg[field] || prod[field]);
+    const globalFrame = (typeof DB !== 'undefined' && DB.getGlobalCardFrame)
+      ? DB.getGlobalCardFrame()
+      : (settings.global_card_frame || null);
+    if (globalFrame && typeof globalFrame === 'object') {
+      if (globalFrame.border_width !== undefined) config.border_width = globalFrame.border_width;
+      if (globalFrame.border_color) config.border_color = globalFrame.border_color;
+      if (globalFrame.border_radius !== undefined) config.border_radius = globalFrame.border_radius;
+    }
+    const useThemeColor = Boolean(config.use_theme_color);
+    if (useThemeColor) {
+      const softTint = getBuyerBrandSoftTintRgba(brand, 0.14);
+      const cdStyleMode = (variantCode === 'C')
+        ? 'bg'
+        : ((isProdCustom ? (prod.countdown_style || config.countdown_style) : (config.countdown_style || defCfg.countdown_style)) === 'border' ? 'border' : 'bg');
+      const badgeStyleMode = (config.badge_style === 'border') ? 'border' : 'bg';
+      config.price_color = brand;
+      config.discount_badge_bg_color = brand;
+      config.discount_badge_border_color = brand;
+      config.countdown_style = cdStyleMode;
+      config.countdown_text_color = brand;
+      config.countdown_icon_color = brand;
+      if (cdStyleMode === 'border') {
+        config.countdown_border_color = brand;
+      } else {
+        config.countdown_bg_color = softTint;
+      }
+      if (variantCode === 'A') {
+        config.ticket_has_bg = true;
+      }
+      config.badge_text_color = brand;
+      if (badgeStyleMode === 'border') {
+        config.badge_border_color = brand;
+      } else {
+        config.badge_bg_color = softTint;
+      }
+      if (variantCode === 'C') {
+        config.footer_bg_color = brand;
+        config.footer_2_text_color = brand;
+        config.footer_2_bg_color = softTint;
+      }
+    }
+    const resolveCountdownField = (field) => {
+      if (useThemeColor && config[field] !== undefined) return config[field];
+      return isProdCustom
+        ? (prod[field] || config[field] || defCfg[field])
+        : (config[field] || defCfg[field] || prod[field]);
+    };
     return { config, defCfg, isProdCustom, resolveCountdownField };
   }
 
@@ -3301,8 +3358,11 @@ const BuyerStore = (() => {
     if (!colorStr || typeof colorStr !== 'string') return false;
     const str = colorStr.trim();
     if (!str || str.toLowerCase() === 'transparent') return false;
-    if (/rgba\([^)]*,\s*0(?:\.0+)?\s*\)/i.test(str)) return false;
-    return /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(str) || /^rgba?\(\d+,\s*\d+,\s*\d+/i.test(str);
+    const rgbaMatch = str.match(/rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*([\d.]+)\s*\)/i);
+    if (rgbaMatch) {
+      return parseFloat(rgbaMatch[1]) >= 0.9;
+    }
+    return /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(str) || /^rgb\(\d+,\s*\d+,\s*\d+/i.test(str);
   }
 
   function getCardContrastColor(colorStr) {
@@ -3426,7 +3486,9 @@ const BuyerStore = (() => {
     const countdownStyle = (countdownStyleMode === 'border')
       ? `background-color: transparent; color: ${countdownTextColor}; border: 1px solid ${countdownBorder}; border-radius: ${countdownRadius};`
       : `background-color: ${countdownBg}; color: ${countdownTextColor}; border: none; border-radius: ${countdownRadius};`;
-    const ticketHasBg = Boolean(isProdCustom ? (prod.ticket_has_bg ?? config.ticket_has_bg) : (config.ticket_has_bg ?? defCfg.ticket_has_bg));
+    const ticketHasBg = config.use_theme_color
+      ? Boolean(config.ticket_has_bg)
+      : Boolean(isProdCustom ? (prod.ticket_has_bg ?? config.ticket_has_bg) : (config.ticket_has_bg ?? defCfg.ticket_has_bg));
     const cdTicket = resolveModelACountdownTicketAppearance(countdownStyleMode, ticketHasBg, countdownTextColor, countdownBg, bgColor);
 
     const hasActiveDiscount = Boolean(effDiscount && effDiscount.has_discount);
@@ -3752,7 +3814,9 @@ const BuyerStore = (() => {
       : (prod.card_footer_text !== undefined ? prod.card_footer_text : (prod.footer_badge_text ?? config.footer_text ?? ''));
     const footer1Text = String(rawFooter1Source ?? '').trim();
     const footer1Icon = resolveEffectiveFooterIcon(footer1Text, f1Obj.icon !== undefined ? f1Obj.icon : (prod.footer_badge_icon !== undefined ? prod.footer_badge_icon : config.footer_icon), 'truck');
-    const footer1Bg = f1Obj.bg_color || prod.footer_bg_color || config.footer_bg_color || '#059669';
+    const footer1Bg = config.use_theme_color
+      ? (config.footer_bg_color || '#059669')
+      : (f1Obj.bg_color || prod.footer_bg_color || config.footer_bg_color || '#059669');
     const footer1TextColor = f1Obj.text_color || prod.footer_text_color || config.footer_text_color || '#ffffff';
 
     // Konfigurasi Footer 2 (Strip Bawah / Wadah Countdown) - Utamakan custom_footer_2 per-produk
@@ -3763,8 +3827,12 @@ const BuyerStore = (() => {
     const footer2Text = String(rawFooter2Source ?? '').trim();
     const footer2Icon = resolveEffectiveFooterIcon(footer2Text, f2Obj.icon !== undefined ? f2Obj.icon : (prod.footer_2_badge_icon !== undefined ? prod.footer_2_badge_icon : config.footer_2_icon), 'minus');
     const defaultSecondary = (typeof DB !== 'undefined' && DB.getSettings) ? (DB.getSettings()?.secondary_color || '#f59e0b') : '#f59e0b';
-    const footer2Bg = f2Obj.bg_color || prod.footer_2_bg_color || config.footer_2_bg_color || defaultSecondary;
-    const footer2TextColor = f2Obj.text_color || prod.footer_2_text_color || config.footer_2_text_color || '#ffffff';
+    const footer2Bg = config.use_theme_color
+      ? (config.footer_2_bg_color || defaultSecondary)
+      : (f2Obj.bg_color || prod.footer_2_bg_color || config.footer_2_bg_color || defaultSecondary);
+    const footer2TextColor = config.use_theme_color
+      ? (config.footer_2_text_color || '#ffffff')
+      : (f2Obj.text_color || prod.footer_2_text_color || config.footer_2_text_color || '#ffffff');
 
     const hasFooter1 = Boolean(footer1Text);
     const hasFooter2 = countdownInfo.is_active || Boolean(footer2Text);

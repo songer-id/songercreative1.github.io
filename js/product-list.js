@@ -21,6 +21,11 @@ const ProductList = (() => {
   let restockProductId = null;
   let metricModalState = null;
   let programModalState = null;
+  let activeListTab = 'list'; // 'list' | 'settings'
+  let pendingPidLockBanner = false;
+  let activeSettingsAccordion = 'img_req'; // 'img_req' | 'default_img' | 'pos_catalog' | 'pid_format' | ''
+  let initialSettingsSnapshot = null;
+  let draftSettingsState = null;
   let expandedProductIds = new Set();
   let hasBoundGlobalDropdownListeners = false;
 
@@ -74,8 +79,8 @@ const ProductList = (() => {
     };
   }
 
-  const STATUS_TRIGGER_BASE_CLASS = 'bg-white text-slate-900 border-[var(--color-primary)] hover:bg-slate-50';
-  const STATUS_TRIGGER_LAYOUT_CLASS = 'pl-status-trigger h-8 px-2.5 rounded-md border text-xs font-semibold flex items-center justify-between gap-1.5 transition cursor-pointer select-none w-[130px] shrink-0 focus:border-[var(--color-primary)] focus:ring-2 focus:ring-[var(--color-primary-subtle)] outline-none';
+  const STATUS_TRIGGER_BASE_CLASS = 'bg-white text-slate-900 border-[var(--color-primary)] hover:bg-slate-50 focus:border-[var(--color-primary)] focus:ring-2 focus:ring-[var(--color-primary-subtle)]';
+  const STATUS_TRIGGER_LAYOUT_CLASS = 'pl-status-trigger h-8 px-2.5 rounded-md border text-xs font-semibold flex items-center justify-between gap-1.5 transition cursor-pointer select-none w-[130px] shrink-0 outline-none';
 
   const STATUS_OPTIONS_META = [
     {
@@ -86,9 +91,9 @@ const ProductList = (() => {
       statusValue: 'published',
       isActiveValue: true,
       posVisibleValue: true,
-      dotClass: 'bg-[var(--color-primary)]',
-      triggerClass: STATUS_TRIGGER_BASE_CLASS,
-      optionActiveClass: 'bg-[var(--color-primary-subtle)] text-[var(--color-primary)] font-semibold'
+      dotClass: 'pl-status-active-dot',
+      triggerClass: 'pl-status-active-trigger',
+      optionActiveClass: 'pl-status-active-option'
     },
     {
       key: 'pos_only',
@@ -343,18 +348,54 @@ const ProductList = (() => {
     };
   }
 
+  function getDefaultImageConfig() {
+    const sets = (window.DB && typeof DB.getSettings === 'function') ? (DB.getSettings() || {}) : {};
+    const mode = ['product_icon', 'image_text', 'manual_upload'].includes(sets.product_default_image_mode)
+      ? sets.product_default_image_mode
+      : 'product_icon';
+    const url = typeof sets.product_default_image_url === 'string' ? sets.product_default_image_url.trim() : '';
+    return { mode, url };
+  }
+
+  function renderDefaultThumbInner(sizeClass = 'w-14 h-14') {
+    const def = getDefaultImageConfig();
+    if (def.mode === 'manual_upload' && def.url) {
+      return `<img src="${escapeHtml(def.url)}" alt="Default produk" class="w-full h-full object-cover" />`;
+    }
+    if (def.mode === 'image_text') {
+      const compact = String(sizeClass).includes('w-12');
+      return `
+        <div class="w-full h-full flex flex-col items-center justify-center text-slate-400 p-0.5 text-center leading-none">
+          <i data-lucide="image" class="${compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} mb-0.5 shrink-0"></i>
+          <span class="text-[7px] font-medium leading-[1.05] line-clamp-2">Gambar Belum di upload</span>
+        </div>
+      `;
+    }
+    return `<i data-lucide="package" class="w-5 h-5"></i>`;
+  }
+
+  function applyDefaultThumbFallback(imgEl) {
+    const p = imgEl ? imgEl.parentElement : null;
+    if (!p) return;
+    p.className = `${p.getAttribute('data-size-class') || 'w-14 h-14'} rounded-md border border-slate-200 flex items-center justify-center shrink-0 bg-slate-100 text-slate-400 overflow-hidden`;
+    p.innerHTML = renderDefaultThumbInner(p.getAttribute('data-size-class') || 'w-14 h-14');
+    if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
+  }
+
   function renderProductThumbHtml(prod, name, sizeClass = 'w-14 h-14') {
-    const imgSrc = String(prod?.image_url || (Array.isArray(prod?.images) && prod.images.find(Boolean)) || '').trim();
+    const imgsArr = Array.isArray(prod?.images) ? prod.images.filter(s => Boolean(String(s || '').trim())) : [];
+    const rawImgUrl = String(prod?.image_url || '').trim();
+    const imgSrc = imgsArr[0] || (rawImgUrl && rawImgUrl !== 'assets/images/logo-songer-creative.png' ? rawImgUrl : '');
     if (imgSrc) {
       return `
-        <div class="${sizeClass} rounded-md border border-slate-200 overflow-hidden shrink-0 bg-slate-100">
-          <img src="${escapeHtml(imgSrc)}" alt="${name}" class="w-full h-full object-cover" onerror="this.onerror=null; const p=this.parentElement; if(p){ p.className='${sizeClass} rounded-md border border-slate-200 flex items-center justify-center shrink-0 bg-slate-100 text-slate-400'; p.innerHTML='<i data-lucide=\\'package\\' class=\\'w-5 h-5\\'></i>'; if(window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons(); }" />
+        <div class="${sizeClass} rounded-md border border-slate-200 overflow-hidden shrink-0 bg-slate-100" data-size-class="${escapeHtml(sizeClass)}">
+          <img src="${escapeHtml(imgSrc)}" alt="${name}" class="w-full h-full object-cover" onerror="this.onerror=null; if(window.ProductList && window.ProductList.applyDefaultThumbFallback) window.ProductList.applyDefaultThumbFallback(this);" />
         </div>
       `;
     }
     return `
-      <div class="${sizeClass} rounded-md border border-slate-200 flex items-center justify-center shrink-0 bg-slate-100 text-slate-400">
-        <i data-lucide="package" class="w-5 h-5"></i>
+      <div class="${sizeClass} rounded-md border border-slate-200 flex items-center justify-center shrink-0 bg-slate-100 text-slate-400 overflow-hidden">
+        ${renderDefaultThumbInner(sizeClass)}
       </div>
     `;
   }
@@ -376,9 +417,12 @@ const ProductList = (() => {
       return { isComplete: false, missing: ['data_produk'] };
     }
     const missing = [];
+    const sets = (window.DB && typeof DB.getSettings === 'function') ? (DB.getSettings() || {}) : {};
+    const isImgReqBoth = sets.product_image_req_both !== 'optional';
+    const rawImgUrl = String(prod.image_url || '').trim();
     const hasCoverImage = (Array.isArray(prod.images) && prod.images.some(img => Boolean(String(img || '').trim()))) ||
-      Boolean(prod.image_url && String(prod.image_url).trim() !== '');
-    if (!hasCoverImage) missing.push('images');
+      Boolean(rawImgUrl && rawImgUrl !== 'assets/images/logo-songer-creative.png');
+    if (isImgReqBoth && !hasCoverImage) missing.push('images');
 
     const cardVar = String(prod.card_variant || '').trim().toUpperCase();
     if (!['A', 'B', 'C'].includes(cardVar)) missing.push('card_variant');
@@ -424,7 +468,7 @@ const ProductList = (() => {
             <span class="pl-status-dot w-2 h-2 rounded-full shrink-0 ${statusMeta.dotClass}"></span>
             <span class="pl-status-label truncate">${escapeHtml(closedLabel)}</span>
           </span>
-          <i class="bi bi-chevron-down pl-status-chevron text-[11px] text-[var(--color-primary)] shrink-0 transition-transform duration-150"></i>
+          <i class="bi bi-chevron-down pl-status-chevron text-[11px] ${statusMeta.key === 'both' ? '' : 'text-[var(--color-primary)] '}shrink-0 transition-transform duration-150"></i>
         </button>
         <div
           role="listbox"
@@ -1098,9 +1142,906 @@ const ProductList = (() => {
     `;
   }
 
+  function openSettingsForPidLock() {
+    activeListTab = 'settings';
+    pendingPidLockBanner = true;
+    activeSettingsAccordion = 'pid_format';
+    initialSettingsSnapshot = null;
+    draftSettingsState = null;
+    renderList();
+    setTimeout(() => {
+      const pidCard = document.getElementById('card-pl-setting-pid');
+      if (pidCard && typeof pidCard.scrollIntoView === 'function') {
+        pidCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 60);
+  }
+
+  function buildSettingsSnapshotFromDB() {
+    const sets = (window.DB && typeof DB.getSettings === 'function') ? (DB.getSettings() || {}) : {};
+    const posSettings = (window.DB && typeof DB.getPosSettings === 'function')
+      ? DB.getPosSettings()
+      : { catalog_mode: 'synced', grouping_mode: 'by_pos_name', simple_click_mode: 'toggle' };
+    const pidFmt = (window.DB && typeof DB.getProductIdFormat === 'function')
+      ? DB.getProductIdFormat()
+      : { locked: false, prefix: '', include_date: false, digits: 4, next_number: 1 };
+
+    return {
+      reqBoth: sets.product_image_req_both === 'optional' ? 'optional' : 'required',
+      reqPosOnly: sets.product_image_req_pos_only === 'required' ? 'required' : 'optional',
+      defMode: ['product_icon', 'image_text', 'manual_upload'].includes(sets.product_default_image_mode)
+        ? sets.product_default_image_mode
+        : 'product_icon',
+      defUrl: typeof sets.product_default_image_url === 'string' ? sets.product_default_image_url : '',
+      catalog_mode: posSettings.catalog_mode === 'separated' ? 'separated' : 'synced',
+      grouping_mode: posSettings.grouping_mode === 'separate' ? 'separate' : 'by_pos_name',
+      simple_click_mode: posSettings.simple_click_mode === 'increment' ? 'increment' : 'toggle',
+      pid_prefix: String(pidFmt.prefix || '').trim(),
+      pid_digits: Math.min(6, Math.max(3, parseInt(pidFmt.digits, 10) || 4)),
+      pid_date_format: ['none', 'DDMMYY', 'MMYY', 'YYMMDD'].includes(pidFmt.date_format)
+        ? pidFmt.date_format
+        : (pidFmt.include_date ? 'DDMMYY' : 'none')
+    };
+  }
+
+  function hasUnsavedSettingsChanges() {
+    if (!initialSettingsSnapshot || !draftSettingsState) return false;
+    const baseChanged = (
+      draftSettingsState.reqBoth !== initialSettingsSnapshot.reqBoth ||
+      draftSettingsState.reqPosOnly !== initialSettingsSnapshot.reqPosOnly ||
+      draftSettingsState.defMode !== initialSettingsSnapshot.defMode ||
+      draftSettingsState.defUrl !== initialSettingsSnapshot.defUrl ||
+      draftSettingsState.catalog_mode !== initialSettingsSnapshot.catalog_mode ||
+      draftSettingsState.grouping_mode !== initialSettingsSnapshot.grouping_mode ||
+      draftSettingsState.simple_click_mode !== initialSettingsSnapshot.simple_click_mode
+    );
+    if (baseChanged) return true;
+    const ordersCount = (window.DB && typeof DB.getRealTransactionsCount === 'function') ? DB.getRealTransactionsCount() : 0;
+    const pidFmt = (window.DB && typeof DB.getProductIdFormat === 'function') ? DB.getProductIdFormat() : { locked: false };
+    if (ordersCount === 0 && !pidFmt.locked) {
+      return (
+        String(draftSettingsState.pid_prefix || '').trim() !== String(initialSettingsSnapshot.pid_prefix || '').trim() ||
+        Number(draftSettingsState.pid_digits || 4) !== Number(initialSettingsSnapshot.pid_digits || 4) ||
+        String(draftSettingsState.pid_date_format || 'none') !== String(initialSettingsSnapshot.pid_date_format || 'none')
+      );
+    }
+    return false;
+  }
+
+  function renderProductListSettingsHtml() {
+    if (!initialSettingsSnapshot) {
+      initialSettingsSnapshot = buildSettingsSnapshotFromDB();
+    }
+    if (!draftSettingsState) {
+      draftSettingsState = { ...initialSettingsSnapshot };
+    }
+
+    const reqBoth = draftSettingsState.reqBoth;
+    const reqPosOnly = draftSettingsState.reqPosOnly;
+    const defMode = draftSettingsState.defMode;
+    const defUrl = draftSettingsState.defUrl;
+    const posSettings = {
+      catalog_mode: draftSettingsState.catalog_mode,
+      grouping_mode: draftSettingsState.grouping_mode,
+      simple_click_mode: draftSettingsState.simple_click_mode
+    };
+
+    const ordersCount = (window.DB && typeof DB.getRealTransactionsCount === 'function') ? DB.getRealTransactionsCount() : 0;
+    const pidFmt = (window.DB && typeof DB.getProductIdFormat === 'function')
+      ? DB.getProductIdFormat()
+      : { locked: false, prefix: '', date_format: 'none', include_date: false, digits: 4, next_number: 1 };
+    const effectivePidPrefix = (ordersCount === 0 && !pidFmt.locked) ? draftSettingsState.pid_prefix : (pidFmt.prefix || '');
+    const effectivePidDigits = (ordersCount === 0 && !pidFmt.locked) ? draftSettingsState.pid_digits : (pidFmt.digits || 4);
+    const pidSavedDateFormat = ['none', 'DDMMYY', 'MMYY', 'YYMMDD'].includes(pidFmt.date_format)
+      ? pidFmt.date_format
+      : (pidFmt.include_date ? 'DDMMYY' : 'none');
+    const effectivePidDateFormat = (ordersCount === 0 && !pidFmt.locked)
+      ? (draftSettingsState.pid_date_format || 'none')
+      : pidSavedDateFormat;
+    const pidPreview = (window.DB && typeof DB.formatProductId === 'function')
+      ? DB.formatProductId(effectivePidPrefix, effectivePidDigits, pidFmt.locked ? (pidFmt.next_number || 1) : 1, effectivePidDateFormat)
+      : '0001';
+
+    const pidDigitOptions = [
+      { value: '3', label: '3 Digit (001)' },
+      { value: '4', label: '4 Digit (0001)' },
+      { value: '5', label: '5 Digit (00001)' },
+      { value: '6', label: '6 Digit (000001)' }
+    ];
+    const pidDateOptions = [
+      { value: 'none', label: 'Tanpa Tanggal' },
+      { value: 'DDMMYY', label: 'DDMMYY' },
+      { value: 'MMYY', label: 'MMYY' },
+      { value: 'YYMMDD', label: 'YYMMDD' }
+    ];
+
+    const renderPidCustomDropdown = (idAttr, fieldKey, options, selectedVal) => {
+      const curOpt = options.find(opt => String(opt.value) === String(selectedVal)) || options[0];
+      return `
+        <div id="${escapeHtml(idAttr)}" class="relative pl-custom-select pl-pid-custom-select w-full" data-pid-field="${escapeHtml(fieldKey)}" data-value="${escapeHtml(curOpt.value)}">
+          <button
+            type="button"
+            aria-haspopup="listbox"
+            aria-expanded="false"
+            title="${escapeHtml(curOpt.label)}"
+            class="pl-select-trigger w-full h-9 px-3 rounded-md border border-slate-300 bg-white text-xs sm:text-sm font-normal text-slate-800 flex items-center justify-between gap-2 focus:border-[var(--color-primary)] focus:ring-2 focus:ring-[var(--color-primary-subtle)] outline-none transition cursor-pointer select-none"
+          >
+            <span class="pl-pid-select-label block min-w-0 overflow-hidden text-ellipsis whitespace-nowrap truncate text-left">${escapeHtml(curOpt.label)}</span>
+            <i class="bi bi-chevron-down pl-select-chevron text-xs text-slate-400 shrink-0 transition-transform duration-150"></i>
+          </button>
+          <div
+            role="listbox"
+            class="pl-select-popover hidden absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-md shadow-lg p-1 z-50 max-h-60 overflow-y-auto"
+          >
+            ${options.map(opt => {
+              const isSelected = String(opt.value) === String(curOpt.value);
+              return `
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected="${isSelected ? 'true' : 'false'}"
+                  data-value="${escapeHtml(opt.value)}"
+                  class="pl-select-option w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded text-xs text-left transition cursor-pointer ${isSelected ? 'bg-[var(--color-primary-subtle)] text-[var(--color-primary)] font-semibold' : 'text-slate-700 hover:bg-slate-100/70 font-normal'}"
+                >
+                  <span class="truncate">${escapeHtml(opt.label)}</span>
+                  ${isSelected ? '<i class="bi bi-check2 text-sm font-bold shrink-0"></i>' : ''}
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    };
+
+    const renderReqSegmented = (nameAttr, selectedVal) => {
+      const opts = [
+        { val: 'required', label: 'Wajib (*)' },
+        { val: 'optional', label: 'Opsional' }
+      ];
+      return `
+        <div class="inline-flex p-0.5 rounded-md bg-slate-100 border border-slate-200 w-full">
+          ${opts.map(opt => {
+            const active = opt.val === selectedVal;
+            return `
+              <label class="pl-img-req-pill flex-1 text-center py-1.5 px-2.5 rounded text-xs cursor-pointer transition select-none ${active ? 'bg-white text-[var(--color-primary)] font-bold shadow-2xs' : 'text-slate-600 hover:text-slate-900 font-medium'}">
+                <input type="radio" name="${nameAttr}" value="${opt.val}" ${active ? 'checked' : ''} class="sr-only" />
+                <span>${escapeHtml(opt.label)}</span>
+              </label>
+            `;
+          }).join('')}
+        </div>
+      `;
+    };
+
+    const renderSimplePosGroup = (fieldKey, title, opts, selectedVal) => `
+      <div class="space-y-1.5">
+        <div class="text-xs font-bold text-slate-800">${escapeHtml(title)}</div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          ${opts.map(opt => {
+            const active = opt.value === selectedVal;
+            return `
+              <button
+                type="button"
+                class="pos-cfg-radio-card text-left p-2.5 rounded-md border transition cursor-pointer flex items-start gap-2 ${active ? 'border-[var(--color-primary)] bg-[var(--color-primary-subtle)]' : 'border-slate-300 bg-white hover:bg-slate-50'}"
+                data-pos-field="${fieldKey}"
+                data-pos-value="${opt.value}"
+                aria-pressed="${active ? 'true' : 'false'}"
+              >
+                <span class="pos-cfg-radio-dot mt-0.5 w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${active ? 'border-[var(--color-primary)]' : 'border-slate-300'}">
+                  <span class="w-2 h-2 rounded-full ${active ? 'bg-[var(--color-primary)]' : 'bg-transparent'}"></span>
+                </span>
+                <span class="min-w-0">
+                  <span class="block text-xs font-semibold ${active ? 'text-[var(--color-primary)]' : 'text-slate-900'}">${escapeHtml(opt.title)}</span>
+                  <span class="block text-[11px] text-slate-500 leading-snug mt-0.5">${escapeHtml(opt.desc)}</span>
+                </span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `;
+
+    const catalogModeOpts = [
+      { value: 'synced', title: 'Gunakan Katalog Toko', desc: 'Produk tampil otomatis di toko online dan kasir.' },
+      { value: 'separated', title: 'Pisahkan Katalog', desc: 'Atur ketersediaan produk secara terpisah.' }
+    ];
+    const groupingModeOpts = [
+      { value: 'by_pos_name', title: 'Gabungkan Produk', desc: 'Produk dengan nama kasir sama dijadikan satu kartu.' },
+      { value: 'separate', title: 'Tampilkan Terpisah', desc: 'Setiap produk tampil sebagai kartu tersendiri.' }
+    ];
+    const clickModeOpts = [
+      { value: 'toggle', title: 'Pilih / Batal Pilih', desc: 'Klik kartu untuk memilih atau membatalkan.' },
+      { value: 'increment', title: 'Tambah Jumlah Otomatis', desc: 'Setiap klik langsung menambah jumlah pesanan.' }
+    ];
+
+    const renderDefImgRadioCard = (modeVal, title, desc, previewInnerHtml) => {
+      const active = defMode === modeVal;
+      return `
+        <label class="pl-def-img-card p-3 rounded-md border cursor-pointer flex items-center gap-2.5 text-xs transition ${active ? 'border-[var(--color-primary)] bg-[var(--color-primary-subtle)]' : 'border-slate-300 bg-white hover:bg-slate-50'}">
+          <input type="radio" name="pl_default_image_mode" value="${modeVal}" ${active ? 'checked' : ''} class="sr-only" />
+          ${previewInnerHtml}
+          <div class="flex-1 min-w-0">
+            <div class="pl-def-img-title font-semibold ${active ? 'text-[var(--color-primary)]' : 'text-slate-900'}">${escapeHtml(title)}</div>
+            <div class="text-[11px] text-slate-500 leading-snug mt-0.5">${escapeHtml(desc)}</div>
+          </div>
+          <span class="pl-def-img-radio-dot w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${active ? 'border-[var(--color-primary)]' : 'border-slate-300'}">
+            <span class="w-2 h-2 rounded-full ${active ? 'bg-[var(--color-primary)]' : 'bg-transparent'}"></span>
+          </span>
+        </label>
+      `;
+    };
+
+    const renderAccordionCard = ({ idAttr = '', accKey, title, subtitle, badgeHtml = '', extraBorderClass = 'border-slate-200', bodyHtml }) => {
+      const isOpen = activeSettingsAccordion === accKey;
+      return `
+        <section ${idAttr ? `id="${idAttr}"` : ''} class="pl-acc-card bg-white rounded-lg border ${extraBorderClass}" data-acc-key="${accKey}">
+          <button type="button" class="pl-acc-header w-full p-4 flex items-center justify-between gap-3 text-left bg-white hover:bg-slate-50 transition cursor-pointer ${isOpen ? 'rounded-t-lg' : 'rounded-lg'}" data-acc-key="${accKey}" aria-expanded="${isOpen ? 'true' : 'false'}">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-2 flex-wrap">
+                <h3 class="text-sm font-bold text-slate-900">${escapeHtml(title)}</h3>
+                ${badgeHtml}
+              </div>
+              <p class="text-xs text-slate-500 mt-0.5">${escapeHtml(subtitle)}</p>
+            </div>
+            <span class="pl-acc-chevron w-7 h-7 rounded-md border border-slate-200 bg-slate-50 flex items-center justify-center shrink-0 text-slate-500 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+            </span>
+          </button>
+          <div class="pl-acc-body ${isOpen ? '' : 'hidden '}px-4 pb-4 pt-3 border-t border-slate-100 rounded-b-lg space-y-3" data-acc-key="${accKey}">
+            ${bodyHtml}
+          </div>
+        </section>
+      `;
+    };
+
+    const isDirty = hasUnsavedSettingsChanges();
+
+    return `
+      <div class="w-full max-w-3xl mx-auto space-y-3 pb-2">
+        <!-- Header Ringkas Pengaturan Daftar Produk -->
+        <div class="bg-white rounded-lg border border-slate-200 p-4 flex items-center gap-3">
+          <button type="button" id="btn-pl-settings-back" class="px-2.5 h-8 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1 cursor-pointer shrink-0 transition">
+            <span>&larr; Kembali</span>
+          </button>
+          <h2 class="text-sm sm:text-base font-bold text-slate-900 truncate">Pengaturan Daftar Produk</h2>
+        </div>
+
+        <!-- 1. Aturan Default Input Gambar Produk -->
+        ${renderAccordionCard({
+          accKey: 'img_req',
+          title: 'Aturan Default Input Gambar Produk',
+          subtitle: 'Tentukan sifat wajib atau opsional foto produk per saluran penjualan.',
+          bodyHtml: `
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div class="space-y-1.5">
+                <div class="text-xs font-bold text-slate-800">Toko Online &amp; POS</div>
+                ${renderReqSegmented('pl_img_req_both', reqBoth)}
+              </div>
+              <div class="space-y-1.5">
+                <div class="text-xs font-bold text-slate-800">Khusus POS</div>
+                ${renderReqSegmented('pl_img_req_pos_only', reqPosOnly)}
+              </div>
+            </div>
+          `
+        })}
+
+        <!-- 2. Default Gambar Produk -->
+        ${renderAccordionCard({
+          accKey: 'default_img',
+          title: 'Default Gambar Produk',
+          subtitle: 'Tampilan pengganti pada Daftar Produk dan Pratinjau bila produk belum memiliki foto.',
+          bodyHtml: `
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              ${renderDefImgRadioCard(
+                'product_icon',
+                'Ikon Produk',
+                'Ikon standar produk.',
+                `<div class="w-11 h-11 rounded border border-slate-200 bg-slate-50 flex items-center justify-center shrink-0 text-slate-400">
+                  <i data-lucide="package" class="w-5 h-5"></i>
+                </div>`
+              )}
+              ${renderDefImgRadioCard(
+                'image_text',
+                'Ikon Gambar & Teks',
+                'Ikon foto dengan keterangan',
+                `<div class="w-11 h-11 rounded border border-slate-200 bg-slate-50 flex flex-col items-center justify-center gap-0.5 p-0.5 shrink-0 text-slate-400 overflow-hidden">
+                  <i data-lucide="image" class="w-3.5 h-3.5 shrink-0"></i>
+                  <span class="text-[6.5px] leading-[1.05] text-center font-medium text-slate-500">Belum ada foto</span>
+                </div>`
+              )}
+              ${renderDefImgRadioCard(
+                'manual_upload',
+                'Upload Manual',
+                'Unggah gambar bawaan toko.',
+                `<div id="pl-def-card-manual-preview" class="w-11 h-11 rounded border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0 text-slate-400">
+                  ${defUrl ? `<img src="${escapeHtml(defUrl)}" alt="Default Produk" class="w-full h-full object-cover" />` : `<i data-lucide="upload" class="w-4 h-4"></i>`}
+                </div>`
+              )}
+            </div>
+
+            <div id="pl-default-image-upload-box" class="${defMode === 'manual_upload' ? 'flex' : 'hidden'} flex-col sm:flex-row sm:items-center gap-3 p-3 rounded-md border border-slate-200 bg-slate-50">
+              <div id="pl-default-image-preview" class="w-11 h-11 rounded border border-slate-300 bg-white flex items-center justify-center overflow-hidden shrink-0 text-slate-400">
+                ${defUrl ? `<img src="${escapeHtml(defUrl)}" alt="Default Produk" class="w-full h-full object-cover" />` : `<i data-lucide="image" class="w-5 h-5"></i>`}
+              </div>
+              <div class="flex-1 min-w-0 space-y-1.5">
+                <input type="file" id="input-pl-default-image-file" accept="image/jpeg,image/png,image/webp" class="w-full text-xs text-slate-600 file:mr-2.5 file:py-1.5 file:px-3 file:rounded-md file:border file:border-slate-300 file:text-xs file:font-semibold file:bg-white file:text-slate-700 hover:file:bg-slate-50 cursor-pointer" />
+                <div class="flex items-center justify-end">
+                  <button type="button" id="btn-clear-pl-default-image" class="${defUrl ? '' : 'hidden '}text-[11px] font-semibold text-red-600 hover:underline cursor-pointer shrink-0">Hapus Gambar</button>
+                </div>
+              </div>
+            </div>
+          `
+        })}
+
+        <!-- 3. Katalog & Tampilan Kasir -->
+        ${renderAccordionCard({
+          idAttr: 'card-pos-catalog-settings',
+          accKey: 'pos_catalog',
+          title: 'Katalog & Tampilan Kasir',
+          subtitle: 'Atur penyelarasan katalog, pengelompokan produk, dan perilaku klik di kasir.',
+          bodyHtml: `
+            <div class="space-y-3">
+              ${renderSimplePosGroup('catalog_mode', '1. Katalog Online & Kasir', catalogModeOpts, posSettings.catalog_mode)}
+              ${renderSimplePosGroup('grouping_mode', '2. Pengelompokan Produk di Kasir', groupingModeOpts, posSettings.grouping_mode)}
+              ${renderSimplePosGroup('simple_click_mode', '3. Perilaku Klik Produk', clickModeOpts, posSettings.simple_click_mode)}
+            </div>
+          `
+        })}
+
+        <!-- 4. Format ID Produk -->
+        ${renderAccordionCard({
+          idAttr: 'card-pl-setting-pid',
+          accKey: 'pid_format',
+          title: 'Format ID Produk',
+          subtitle: 'Standar penomoran ID produk toko (dikunci permanen saat transaksi berjalan).',
+          badgeHtml: pidFmt.locked ? `<span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 border border-slate-200 text-slate-700">Terkunci</span>` : '',
+          extraBorderClass: (pendingPidLockBanner && !pidFmt.locked) ? 'border-[var(--color-primary)]' : 'border-slate-200',
+          bodyHtml: pidFmt.locked ? `
+            <div class="p-3 rounded-md bg-slate-50 border border-slate-200 grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+              <div>
+                <div class="text-[11px] text-slate-500">Prefix</div>
+                <div class="font-mono font-semibold text-slate-900 mt-0.5">${pidFmt.prefix ? escapeHtml(pidFmt.prefix) : '(Tanpa Prefix)'}</div>
+              </div>
+              <div>
+                <div class="text-[11px] text-slate-500">Format Tanggal</div>
+                <div class="font-mono font-semibold text-slate-900 mt-0.5">${pidSavedDateFormat !== 'none' ? escapeHtml(pidSavedDateFormat) : 'Tanpa Tanggal'}</div>
+              </div>
+              <div>
+                <div class="text-[11px] text-slate-500">Jumlah Digit</div>
+                <div class="font-mono font-semibold text-slate-900 mt-0.5">${pidFmt.digits} digit</div>
+              </div>
+              <div>
+                <div class="text-[11px] text-slate-500">ID Berikutnya</div>
+                <div class="font-mono font-bold mt-0.5" style="color: var(--color-primary);">${escapeHtml(pidPreview)}</div>
+              </div>
+            </div>
+            ${ordersCount === 0 ? `
+              <div class="flex flex-wrap items-center justify-between gap-2.5 pt-1">
+                <span class="text-[11px] text-slate-500">Toko belum memiliki transaksi nyata. Format ID masih dapat dibuka untuk revisi.</span>
+                <button type="button" id="pl-btn-unlock-pid-format" class="px-3 h-8 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 hover:border-[var(--color-primary)] hover:text-[var(--color-primary)] transition cursor-pointer shrink-0">
+                  Buka Kunci untuk Revisi
+                </button>
+              </div>
+            ` : `
+              <div class="text-[11px] text-slate-500 pt-0.5">
+                Terkunci permanen karena sudah terdapat <span class="font-semibold text-slate-700">${ordersCount} transaksi</span> pada database.
+              </div>
+            `}
+          ` : `
+            ${pendingPidLockBanner && ordersCount > 0 ? `
+              <div class="p-3 rounded-md border border-[var(--color-primary)] bg-[var(--color-primary-subtle)] text-xs text-slate-800 flex items-start gap-2">
+                <i class="bi bi-info-circle-fill shrink-0 mt-0.5" style="color: var(--color-primary);"></i>
+                <span>Toko sudah memiliki transaksi. Konfirmasi dan kunci <strong>Format ID Produk</strong> di bawah ini sebelum menambah produk baru.</span>
+              </div>
+            ` : ordersCount > 0 ? `
+              <div class="p-2.5 rounded-md bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2">
+                <i class="bi bi-exclamation-triangle-fill text-amber-600 shrink-0 mt-0.5"></i>
+                <span>Transaksi sudah berjalan. Format ID produk hanya dapat dikunci 1 kali dan tidak dapat diubah lagi setelah disimpan.</span>
+              </div>
+            ` : `
+              <div class="p-2.5 rounded-md bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-start gap-2">
+                <i class="bi bi-info-circle text-slate-500 shrink-0 mt-0.5"></i>
+                <span>Belum ada transaksi (${ordersCount} transaksi). Format ID produk masih dapat disesuaikan dan diuji coba sebelum dikunci.</span>
+              </div>
+            `}
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+              <div class="sm:col-span-4 space-y-1">
+                <label for="pl-input-pid-prefix" class="block text-xs font-semibold text-slate-700">Prefix (Opsional)</label>
+                <input type="text" id="pl-input-pid-prefix" maxlength="12" value="${escapeHtml(effectivePidPrefix)}" placeholder="Cth: PRD-" class="w-full h-9 px-3 rounded-md border border-slate-300 text-sm font-mono text-slate-900 focus:border-[var(--color-primary)] outline-none bg-white" />
+              </div>
+              <div class="sm:col-span-4 space-y-1">
+                <label class="block text-xs font-semibold text-slate-700">Jumlah Digit</label>
+                ${renderPidCustomDropdown('pl-custom-select-pid-digits', 'pid_digits', pidDigitOptions, effectivePidDigits)}
+              </div>
+              <div class="sm:col-span-4 space-y-1">
+                <label class="block text-xs font-semibold text-slate-700">Format Tanggal</label>
+                ${renderPidCustomDropdown('pl-custom-select-pid-date', 'pid_date_format', pidDateOptions, effectivePidDateFormat)}
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2.5 pt-1">
+              <div class="h-9 px-3 rounded-md bg-slate-50 border border-slate-200 inline-flex items-center gap-2">
+                <span class="text-[11px] text-slate-500 shrink-0">Pratinjau ID:</span>
+                <span id="pl-pid-format-preview" class="font-mono text-xs font-bold truncate" style="color: var(--color-primary);">${escapeHtml(pidPreview)}</span>
+              </div>
+              ${ordersCount > 0 ? `
+                <button type="button" id="pl-btn-save-pid-format" class="btn-primary-brand px-4 h-9 rounded-md text-xs font-bold text-white shadow-none transition cursor-pointer shrink-0">
+                  Konfirmasi &amp; Kunci Format
+                </button>
+              ` : ''}
+            </div>
+          `
+        })}
+
+        <!-- Footer Sticky Tombol Simpan Perubahan -->
+        <div id="pl-settings-footer-bar" class="sticky bottom-2 z-10 bg-white rounded-lg border border-slate-200 p-3.5 flex items-center justify-between gap-3">
+          <span id="pl-settings-dirty-hint" class="text-xs font-medium ${isDirty ? 'text-[var(--color-primary)]' : 'text-slate-400'}">
+            ${isDirty ? 'Ada perubahan yang belum disimpan.' : 'Belum ada perubahan.'}
+          </span>
+          <button
+            type="button"
+            id="btn-save-pl-settings"
+            ${isDirty ? '' : 'disabled'}
+            class="h-9 px-4 rounded-md text-xs font-bold transition inline-flex items-center gap-1.5 shrink-0 ${isDirty ? 'btn-primary-brand text-white border border-transparent cursor-pointer' : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'}"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/></svg>
+            <span>Simpan Perubahan</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Modal Konfirmasi Keluar Tanpa Simpan -->
+      <div id="modal-pl-unsaved-confirm" class="hidden fixed inset-0 z-50 bg-slate-900/40 items-center justify-center p-4">
+        <div class="w-full max-w-sm bg-white rounded-lg border border-slate-200 p-4 space-y-3">
+          <div class="space-y-1">
+            <h3 class="text-sm font-bold text-slate-900">Perubahan Belum Disimpan</h3>
+            <p class="text-xs text-slate-600 leading-relaxed">Anda memiliki perubahan pengaturan yang belum disimpan. Yakin ingin keluar dan membatalkan perubahan?</p>
+          </div>
+          <div class="flex items-center justify-end gap-2 pt-1">
+            <button type="button" id="btn-pl-unsaved-stay" class="px-3.5 h-9 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer transition">
+              Tetap di Halaman
+            </button>
+            <button type="button" id="btn-pl-unsaved-discard" class="px-3.5 h-9 rounded-md bg-red-600 hover:bg-red-700 text-xs font-bold text-white cursor-pointer transition">
+              Keluar Tanpa Simpan
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function bindProductListSettingsEvents(appObj) {
+    const ordersCount = (window.DB && typeof DB.getRealTransactionsCount === 'function') ? DB.getRealTransactionsCount() : 0;
+    const btnSaveSettings = document.getElementById('btn-save-pl-settings');
+    const dirtyHintEl = document.getElementById('pl-settings-dirty-hint');
+
+    const syncSaveButtonState = () => {
+      const dirty = hasUnsavedSettingsChanges();
+      if (btnSaveSettings) {
+        btnSaveSettings.disabled = !dirty;
+        btnSaveSettings.className = `h-9 px-4 rounded-md text-xs font-bold transition inline-flex items-center gap-1.5 shrink-0 ${dirty ? 'btn-primary-brand text-white border border-transparent cursor-pointer' : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'}`;
+      }
+      if (dirtyHintEl) {
+        dirtyHintEl.textContent = dirty ? 'Ada perubahan yang belum disimpan.' : 'Belum ada perubahan.';
+        dirtyHintEl.className = `text-xs font-medium ${dirty ? 'text-[var(--color-primary)]' : 'text-slate-400'}`;
+      }
+    };
+
+    // Accordion toggle
+    document.querySelectorAll('.pl-acc-header').forEach(hdr => {
+      hdr.addEventListener('click', () => {
+        const key = hdr.getAttribute('data-acc-key') || '';
+        const nextOpenKey = activeSettingsAccordion === key ? '' : key;
+        activeSettingsAccordion = nextOpenKey;
+        closeAllFilterDropdowns();
+        document.querySelectorAll('.pl-acc-card').forEach(card => {
+          const cardKey = card.getAttribute('data-acc-key') || '';
+          const open = cardKey === nextOpenKey;
+          const btn = card.querySelector('.pl-acc-header');
+          const chev = card.querySelector('.pl-acc-chevron');
+          const body = card.querySelector('.pl-acc-body');
+          if (btn) {
+            btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+            btn.classList.toggle('rounded-t-lg', open);
+            btn.classList.toggle('rounded-lg', !open);
+          }
+          if (chev) chev.classList.toggle('rotate-180', open);
+          if (body) body.classList.toggle('hidden', !open);
+        });
+      });
+    });
+
+    // Tombol Kembali + Modal Konfirmasi
+    const unsavedModal = document.getElementById('modal-pl-unsaved-confirm');
+    const closeUnsavedModal = () => {
+      if (unsavedModal) {
+        unsavedModal.classList.add('hidden');
+        unsavedModal.classList.remove('flex');
+      }
+    };
+    const exitSettingsToList = () => {
+      activeListTab = 'list';
+      pendingPidLockBanner = false;
+      initialSettingsSnapshot = null;
+      draftSettingsState = null;
+      renderList();
+    };
+
+    const btnBack = document.getElementById('btn-pl-settings-back');
+    if (btnBack) {
+      btnBack.addEventListener('click', () => {
+        if (!hasUnsavedSettingsChanges()) {
+          exitSettingsToList();
+          return;
+        }
+        if (unsavedModal) {
+          unsavedModal.classList.remove('hidden');
+          unsavedModal.classList.add('flex');
+        }
+      });
+    }
+
+    const btnUnsavedStay = document.getElementById('btn-pl-unsaved-stay');
+    const btnUnsavedDiscard = document.getElementById('btn-pl-unsaved-discard');
+    if (btnUnsavedStay) btnUnsavedStay.addEventListener('click', closeUnsavedModal);
+    if (btnUnsavedDiscard) {
+      btnUnsavedDiscard.addEventListener('click', () => {
+        closeUnsavedModal();
+        exitSettingsToList();
+      });
+    }
+    if (unsavedModal) {
+      unsavedModal.addEventListener('click', e => {
+        if (e.target === unsavedModal) closeUnsavedModal();
+      });
+    }
+
+    // 1. Aturan Default Input Gambar Produk
+    const syncImgReqPillsUI = () => {
+      draftSettingsState.reqBoth = document.querySelector('input[name="pl_img_req_both"]:checked')?.value === 'optional' ? 'optional' : 'required';
+      draftSettingsState.reqPosOnly = document.querySelector('input[name="pl_img_req_pos_only"]:checked')?.value === 'required' ? 'required' : 'optional';
+      document.querySelectorAll('.pl-img-req-pill').forEach(lbl => {
+        const inp = lbl.querySelector('input[type="radio"]');
+        const isSel = Boolean(inp && inp.checked);
+        lbl.className = `pl-img-req-pill flex-1 text-center py-1.5 px-2.5 rounded text-xs cursor-pointer transition select-none ${isSel ? 'bg-white text-[var(--color-primary)] font-bold shadow-2xs' : 'text-slate-600 hover:text-slate-900 font-medium'}`;
+      });
+      syncSaveButtonState();
+    };
+    document.querySelectorAll('input[name="pl_img_req_both"], input[name="pl_img_req_pos_only"]').forEach(rad => {
+      rad.addEventListener('change', syncImgReqPillsUI);
+    });
+
+    // 2. Default Gambar Produk
+    const uploadBox = document.getElementById('pl-default-image-upload-box');
+    const mainPreviewBox = document.getElementById('pl-default-image-preview');
+    const cardManualPreview = document.getElementById('pl-def-card-manual-preview');
+    const btnClearDefImg = document.getElementById('btn-clear-pl-default-image');
+
+    const syncDefaultImagePreviews = () => {
+      const url = draftSettingsState.defUrl;
+      const thumbHtml = url
+        ? `<img src="${escapeHtml(url)}" alt="Default Produk" class="w-full h-full object-cover" />`
+        : null;
+      if (mainPreviewBox) {
+        mainPreviewBox.innerHTML = thumbHtml || '<i data-lucide="image" class="w-5 h-5"></i>';
+      }
+      if (cardManualPreview) {
+        cardManualPreview.innerHTML = thumbHtml || '<i data-lucide="upload" class="w-4 h-4"></i>';
+      }
+      if (btnClearDefImg) {
+        btnClearDefImg.classList.toggle('hidden', !url);
+      }
+      if (!thumbHtml && window.lucide) window.lucide.createIcons();
+      syncSaveButtonState();
+    };
+
+    const syncDefaultImgModeCardsUI = () => {
+      const mode = draftSettingsState.defMode;
+      document.querySelectorAll('.pl-def-img-card').forEach(lbl => {
+        const inp = lbl.querySelector('input[type="radio"]');
+        const isSel = Boolean(inp && inp.checked);
+        lbl.className = `pl-def-img-card p-3 rounded-md border cursor-pointer flex items-center gap-2.5 text-xs transition ${isSel ? 'border-[var(--color-primary)] bg-[var(--color-primary-subtle)]' : 'border-slate-300 bg-white hover:bg-slate-50'}`;
+        const titleEl = lbl.querySelector('.pl-def-img-title');
+        if (titleEl) {
+          titleEl.className = `pl-def-img-title font-semibold ${isSel ? 'text-[var(--color-primary)]' : 'text-slate-900'}`;
+        }
+        const dotOuter = lbl.querySelector('.pl-def-img-radio-dot');
+        const dotInner = dotOuter ? dotOuter.querySelector('span') : null;
+        if (dotOuter) {
+          dotOuter.className = `pl-def-img-radio-dot w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${isSel ? 'border-[var(--color-primary)]' : 'border-slate-300'}`;
+        }
+        if (dotInner) {
+          dotInner.className = `w-2 h-2 rounded-full ${isSel ? 'bg-[var(--color-primary)]' : 'bg-transparent'}`;
+        }
+      });
+      if (uploadBox) {
+        uploadBox.classList.toggle('hidden', mode !== 'manual_upload');
+        uploadBox.classList.toggle('flex', mode === 'manual_upload');
+      }
+      syncSaveButtonState();
+    };
+
+    document.querySelectorAll('input[name="pl_default_image_mode"]').forEach(rad => {
+      rad.addEventListener('change', () => {
+        draftSettingsState.defMode = rad.value;
+        syncDefaultImgModeCardsUI();
+      });
+    });
+
+    const inpDefaultImgFile = document.getElementById('input-pl-default-image-file');
+    if (inpDefaultImgFile) {
+      inpDefaultImgFile.addEventListener('change', async e => {
+        const file = e.target && e.target.files ? e.target.files[0] : null;
+        if (!file) return;
+        const compressFn = (typeof window !== 'undefined' && typeof window.autoCompressImage === 'function')
+          ? window.autoCompressImage
+          : ((window.DB && typeof DB.autoCompressImage === 'function') ? DB.autoCompressImage : null);
+        if (!compressFn) {
+          if (appObj && typeof appObj.showToast === 'function') {
+            appObj.showToast('Fungsi kompresi gambar tidak tersedia.', 'error');
+          }
+          return;
+        }
+        try {
+          draftSettingsState.defUrl = await compressFn(file, 1200, 1200, 0.8);
+          draftSettingsState.defMode = 'manual_upload';
+          const manualRad = document.querySelector('input[name="pl_default_image_mode"][value="manual_upload"]');
+          if (manualRad) manualRad.checked = true;
+          syncDefaultImgModeCardsUI();
+          syncDefaultImagePreviews();
+        } catch (err) {
+          if (appObj && typeof appObj.showToast === 'function') {
+            appObj.showToast((err && err.message) || 'Gagal memproses gambar default.', 'error');
+          }
+        }
+      });
+    }
+
+    if (btnClearDefImg) {
+      btnClearDefImg.addEventListener('click', () => {
+        draftSettingsState.defUrl = '';
+        if (inpDefaultImgFile) inpDefaultImgFile.value = '';
+        syncDefaultImagePreviews();
+      });
+    }
+
+    // 3. Katalog & Tampilan Kasir
+    document.querySelectorAll('#card-pos-catalog-settings .pos-cfg-radio-card').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const field = btn.getAttribute('data-pos-field');
+        const val = btn.getAttribute('data-pos-value');
+        if (!field || !val) return;
+        draftSettingsState[field] = val;
+        document.querySelectorAll(`#card-pos-catalog-settings .pos-cfg-radio-card[data-pos-field="${field}"]`).forEach(card => {
+          const isSel = card.getAttribute('data-pos-value') === val;
+          card.setAttribute('aria-pressed', isSel ? 'true' : 'false');
+          card.className = `pos-cfg-radio-card text-left p-2.5 rounded-md border transition cursor-pointer flex items-start gap-2 ${isSel ? 'border-[var(--color-primary)] bg-[var(--color-primary-subtle)]' : 'border-slate-300 bg-white hover:bg-slate-50'}`;
+          const dotOuter = card.querySelector('.pos-cfg-radio-dot');
+          const dotInner = dotOuter ? dotOuter.querySelector('span') : null;
+          const titleSpan = card.querySelector('span.block.text-xs');
+          if (dotOuter) {
+            dotOuter.className = `pos-cfg-radio-dot mt-0.5 w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${isSel ? 'border-[var(--color-primary)]' : 'border-slate-300'}`;
+          }
+          if (dotInner) {
+            dotInner.className = `w-2 h-2 rounded-full ${isSel ? 'bg-[var(--color-primary)]' : 'bg-transparent'}`;
+          }
+          if (titleSpan) {
+            titleSpan.className = `block text-xs font-semibold ${isSel ? 'text-[var(--color-primary)]' : 'text-slate-900'}`;
+          }
+        });
+        syncSaveButtonState();
+      });
+    });
+
+    // 4. Format ID Produk (Draft saat belum ada transaksi, Buka Kunci saat orders === 0, Kunci saat transaksi berjalan)
+    bindGlobalFilterDropdownListeners();
+    const inpPrefix = document.getElementById('pl-input-pid-prefix');
+    const digitsWrap = document.getElementById('pl-custom-select-pid-digits');
+    const dateWrap = document.getElementById('pl-custom-select-pid-date');
+    const prevEl = document.getElementById('pl-pid-format-preview');
+
+    const getSelectedPidDigits = () => {
+      const raw = digitsWrap ? digitsWrap.getAttribute('data-value') : '';
+      return Math.min(6, Math.max(3, parseInt(raw, 10) || 4));
+    };
+    const getSelectedPidDateFormat = () => {
+      const raw = dateWrap ? dateWrap.getAttribute('data-value') : 'none';
+      return ['none', 'DDMMYY', 'MMYY', 'YYMMDD'].includes(raw) ? raw : 'none';
+    };
+
+    const refreshPidPreview = () => {
+      const curDigits = getSelectedPidDigits();
+      const curDateFormat = getSelectedPidDateFormat();
+      if (ordersCount === 0) {
+        draftSettingsState.pid_prefix = inpPrefix ? String(inpPrefix.value || '').trim() : '';
+        draftSettingsState.pid_digits = curDigits;
+        draftSettingsState.pid_date_format = curDateFormat;
+      }
+      if (prevEl && window.DB && typeof DB.formatProductId === 'function') {
+        prevEl.textContent = DB.formatProductId(
+          inpPrefix ? inpPrefix.value : '',
+          curDigits,
+          1,
+          curDateFormat
+        );
+      }
+      syncSaveButtonState();
+    };
+    if (inpPrefix) inpPrefix.addEventListener('input', refreshPidPreview);
+
+    document.querySelectorAll('.pl-pid-custom-select .pl-select-trigger').forEach(trigger => {
+      trigger.addEventListener('click', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        const wrapper = trigger.closest('.pl-pid-custom-select');
+        if (!wrapper) return;
+        const popover = wrapper.querySelector('.pl-select-popover');
+        const chevron = trigger.querySelector('.pl-select-chevron');
+        const wasOpen = popover && !popover.classList.contains('hidden');
+        closeAllFilterDropdowns();
+        if (popover && !wasOpen) {
+          popover.classList.remove('hidden');
+          trigger.setAttribute('aria-expanded', 'true');
+          if (chevron) chevron.classList.add('rotate-180');
+        }
+      });
+    });
+
+    document.querySelectorAll('.pl-pid-custom-select .pl-select-option').forEach(optBtn => {
+      optBtn.addEventListener('click', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        const wrapper = optBtn.closest('.pl-pid-custom-select');
+        if (!wrapper) return;
+        const nextVal = optBtn.getAttribute('data-value') || '';
+        const textSpan = optBtn.querySelector('span');
+        const nextLabel = textSpan ? textSpan.textContent : nextVal;
+        wrapper.setAttribute('data-value', nextVal);
+
+        const trigger = wrapper.querySelector('.pl-select-trigger');
+        const labelEl = wrapper.querySelector('.pl-pid-select-label');
+        if (trigger) trigger.title = nextLabel;
+        if (labelEl) labelEl.textContent = nextLabel;
+
+        wrapper.querySelectorAll('.pl-select-option').forEach(btn => {
+          const isSel = (btn.getAttribute('data-value') || '') === nextVal;
+          btn.setAttribute('aria-selected', isSel ? 'true' : 'false');
+          btn.className = `pl-select-option w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded text-xs text-left transition cursor-pointer ${isSel ? 'bg-[var(--color-primary-subtle)] text-[var(--color-primary)] font-semibold' : 'text-slate-700 hover:bg-slate-100/70 font-normal'}`;
+          const oldCheck = btn.querySelector('.bi-check2');
+          if (oldCheck) oldCheck.remove();
+          if (isSel) {
+            const checkEl = document.createElement('i');
+            checkEl.className = 'bi bi-check2 text-sm font-bold shrink-0';
+            btn.appendChild(checkEl);
+          }
+        });
+
+        closeAllFilterDropdowns();
+        refreshPidPreview();
+      });
+    });
+
+    const btnUnlockPid = document.getElementById('pl-btn-unlock-pid-format');
+    if (btnUnlockPid) {
+      btnUnlockPid.addEventListener('click', () => {
+        if (!window.DB || typeof DB.unlockProductIdFormat !== 'function') return;
+        const res = DB.unlockProductIdFormat();
+        if (!res || !res.ok) {
+          if (appObj && typeof appObj.showToast === 'function') {
+            appObj.showToast((res && res.error) || 'Format ID gagal dibuka.', 'error');
+          }
+          return;
+        }
+        const unlockedFmt = res.format || {};
+        initialSettingsSnapshot.pid_prefix = String(unlockedFmt.prefix || '').trim();
+        initialSettingsSnapshot.pid_digits = parseInt(unlockedFmt.digits, 10) || 4;
+        initialSettingsSnapshot.pid_date_format = ['none', 'DDMMYY', 'MMYY', 'YYMMDD'].includes(unlockedFmt.date_format)
+          ? unlockedFmt.date_format
+          : (unlockedFmt.include_date ? 'DDMMYY' : 'none');
+        draftSettingsState.pid_prefix = initialSettingsSnapshot.pid_prefix;
+        draftSettingsState.pid_digits = initialSettingsSnapshot.pid_digits;
+        draftSettingsState.pid_date_format = initialSettingsSnapshot.pid_date_format;
+        activeSettingsAccordion = 'pid_format';
+        if (appObj && typeof appObj.showToast === 'function') {
+          appObj.showToast('Format ID produk dibuka kembali untuk revisi.', 'info');
+        }
+        renderList();
+      });
+    }
+
+    const btnSavePid = document.getElementById('pl-btn-save-pid-format');
+    if (btnSavePid) {
+      btnSavePid.addEventListener('click', () => {
+        if (ordersCount <= 0) return;
+        const prefixVal = inpPrefix ? inpPrefix.value : '';
+        const digitsVal = getSelectedPidDigits();
+        const dateFormatVal = getSelectedPidDateFormat();
+        const res = DB.lockAndApplyProductIdFormat(prefixVal, digitsVal, dateFormatVal);
+        if (!res || !res.ok) {
+          if (appObj && typeof appObj.showToast === 'function') {
+            appObj.showToast((res && res.error) || 'Format ID gagal dikunci.', 'error');
+          }
+          return;
+        }
+        const nextFmt = res.format || {};
+        initialSettingsSnapshot.pid_prefix = String(nextFmt.prefix || '').trim();
+        initialSettingsSnapshot.pid_digits = parseInt(nextFmt.digits, 10) || 4;
+        initialSettingsSnapshot.pid_date_format = ['none', 'DDMMYY', 'MMYY', 'YYMMDD'].includes(nextFmt.date_format)
+          ? nextFmt.date_format
+          : (nextFmt.include_date ? 'DDMMYY' : 'none');
+        draftSettingsState.pid_prefix = initialSettingsSnapshot.pid_prefix;
+        draftSettingsState.pid_digits = initialSettingsSnapshot.pid_digits;
+        draftSettingsState.pid_date_format = initialSettingsSnapshot.pid_date_format;
+        pendingPidLockBanner = false;
+        activeSettingsAccordion = 'pid_format';
+        if (appObj && typeof appObj.showToast === 'function') {
+          appObj.showToast('Format ID produk berhasil dikunci.', 'success');
+        }
+        renderList();
+      });
+    }
+
+    if (btnSaveSettings) {
+      btnSaveSettings.addEventListener('click', () => {
+        if (!hasUnsavedSettingsChanges()) return;
+        if (window.DB && typeof DB.updateSettings === 'function') {
+          DB.updateSettings({
+            product_image_req_both: draftSettingsState.reqBoth,
+            product_image_req_pos_only: draftSettingsState.reqPosOnly,
+            product_default_image_mode: draftSettingsState.defMode,
+            product_default_image_url: draftSettingsState.defUrl
+          });
+        }
+        if (window.DB && typeof DB.savePosSettings === 'function') {
+          const savedPos = DB.savePosSettings({
+            catalog_mode: draftSettingsState.catalog_mode,
+            grouping_mode: draftSettingsState.grouping_mode,
+            simple_click_mode: draftSettingsState.simple_click_mode
+          });
+          draftSettingsState.catalog_mode = savedPos.catalog_mode;
+          draftSettingsState.grouping_mode = savedPos.grouping_mode;
+          draftSettingsState.simple_click_mode = savedPos.simple_click_mode;
+        }
+        const pidFmtNow = (window.DB && typeof DB.getProductIdFormat === 'function') ? DB.getProductIdFormat() : { locked: false };
+        if (ordersCount === 0 && !pidFmtNow.locked && window.DB && typeof DB.saveProductIdFormatDraft === 'function') {
+          const pidChanged = (
+            String(draftSettingsState.pid_prefix || '').trim() !== String(initialSettingsSnapshot.pid_prefix || '').trim() ||
+            Number(draftSettingsState.pid_digits || 4) !== Number(initialSettingsSnapshot.pid_digits || 4) ||
+            String(draftSettingsState.pid_date_format || 'none') !== String(initialSettingsSnapshot.pid_date_format || 'none')
+          );
+          if (pidChanged) {
+            DB.saveProductIdFormatDraft(
+              draftSettingsState.pid_prefix,
+              draftSettingsState.pid_digits,
+              draftSettingsState.pid_date_format
+            );
+          }
+        }
+        initialSettingsSnapshot = { ...draftSettingsState };
+        syncSaveButtonState();
+        if (appObj && typeof appObj.showToast === 'function') {
+          appObj.showToast('Perubahan pengaturan berhasil disimpan.', 'success');
+        }
+      });
+    }
+
+    syncSaveButtonState();
+  }
+
   function renderList() {
     const container = document.getElementById('list-container');
     if (!container) return;
+    const appObj = getAppController();
+
+    if (activeListTab === 'settings') {
+      container.innerHTML = `
+        <div class="w-full max-w-none px-2 sm:px-0 py-2 sm:py-0 pb-6 sm:pb-12">
+          ${renderProductListSettingsHtml()}
+        </div>
+      `;
+      if (window.lucide) window.lucide.createIcons();
+      bindProductListSettingsEvents(appObj);
+      return;
+    }
 
     // Pertahankan fokus dan posisi kursor saat mengetik pencarian
     const activeEl = document.activeElement;
@@ -1263,8 +2204,8 @@ const ProductList = (() => {
                   type="button"
                   id="btn-product-id-format"
                   class="w-9 h-9 sm:w-10 sm:h-10 rounded-md border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 hover:border-[var(--color-primary)] hover:text-[var(--color-primary)] shadow-none transition inline-flex items-center justify-center shrink-0 cursor-pointer"
-                  title="Format ID Produk (hanya dapat diatur 1 kali)"
-                  aria-label="Format ID Produk"
+                  title="Pengaturan Daftar Produk"
+                  aria-label="Pengaturan Daftar Produk"
                 >
                   <i data-lucide="settings" class="w-4 h-4"></i>
                 </button>
@@ -1503,6 +2444,10 @@ const ProductList = (() => {
     const btnAddMain = document.getElementById('btn-add-product-main');
     if (btnAddMain) {
       btnAddMain.addEventListener('click', () => {
+        if (window.DB && typeof DB.requiresProductIdLockBeforeCreate === 'function' && DB.requiresProductIdLockBeforeCreate()) {
+          openSettingsForPidLock();
+          return;
+        }
         if (appObj && typeof appObj.navigate === 'function') {
           appObj.navigate('create');
         }
@@ -1512,6 +2457,10 @@ const ProductList = (() => {
     const btnEmptyAdd = document.getElementById('btn-empty-add-product');
     if (btnEmptyAdd) {
       btnEmptyAdd.addEventListener('click', () => {
+        if (window.DB && typeof DB.requiresProductIdLockBeforeCreate === 'function' && DB.requiresProductIdLockBeforeCreate()) {
+          openSettingsForPidLock();
+          return;
+        }
         if (appObj && typeof appObj.navigate === 'function') {
           appObj.navigate('create');
         }
@@ -1623,6 +2572,11 @@ const ProductList = (() => {
         const labelEl = wrapper.querySelector('.pl-status-label');
         if (labelEl) {
           labelEl.textContent = closedLabel;
+        }
+        const chevEl = wrapper.querySelector('.pl-status-chevron');
+        if (chevEl) {
+          const isOpen = chevEl.classList.contains('rotate-180');
+          chevEl.className = `bi bi-chevron-down pl-status-chevron text-[11px] ${meta.key === 'both' ? '' : 'text-[var(--color-primary)] '}shrink-0 transition-transform duration-150${isOpen ? ' rotate-180' : ''}`;
         }
         wrapper.querySelectorAll('.pl-status-option').forEach(optBtn => {
           const optKey = optBtn.getAttribute('data-value');
@@ -2832,7 +3786,7 @@ const ProductList = (() => {
       const fmt = DB.getProductIdFormat();
 
       if (fmt.locked) {
-        const exampleId = DB.formatProductId(fmt.prefix, fmt.digits, fmt.next_number || 1);
+        const exampleId = DB.formatProductId(fmt.prefix, fmt.digits, fmt.next_number || 1, Boolean(fmt.include_date));
         pidBody.innerHTML = `
           <div class="p-3.5 rounded-md bg-slate-50 border border-slate-200 space-y-2">
             <div class="flex items-center justify-between gap-2">
@@ -2842,6 +3796,10 @@ const ProductList = (() => {
             <div class="flex items-center justify-between gap-2 text-xs">
               <span class="text-slate-600">Huruf Awalan (Prefix)</span>
               <span class="font-mono font-semibold text-slate-900">${fmt.prefix ? escapeHtml(fmt.prefix) : '(Tanpa Prefix)'}</span>
+            </div>
+            <div class="flex items-center justify-between gap-2 text-xs">
+              <span class="text-slate-600">Sertakan Tanggal (DDMMYY)</span>
+              <span class="font-semibold text-slate-900">${fmt.include_date ? 'Aktif' : 'Tidak Aktif'}</span>
             </div>
             <div class="flex items-center justify-between gap-2 text-xs">
               <span class="text-slate-600">Jumlah Digit Angka</span>
@@ -2864,7 +3822,7 @@ const ProductList = (() => {
         const btnClose = document.getElementById('btn-close-pid-format-btn');
         if (btnClose) btnClose.addEventListener('click', closePidFormatModal);
       } else {
-        const initPreview = DB.formatProductId(fmt.prefix || '', fmt.digits || 4, 1);
+        const initPreview = DB.formatProductId(fmt.prefix || '', fmt.digits || 4, 1, Boolean(fmt.include_date));
         pidBody.innerHTML = `
           <div class="p-3 rounded-md bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed flex items-start gap-2">
             <i class="bi bi-exclamation-triangle-fill text-amber-600 shrink-0 mt-0.5"></i>
@@ -2874,7 +3832,7 @@ const ProductList = (() => {
           </div>
           <div class="space-y-1.5">
             <label for="input-pid-prefix" class="block text-xs font-semibold text-slate-700">Huruf Awalan / Prefix (Opsional)</label>
-            <input type="text" id="input-pid-prefix" maxlength="12" value="${escapeHtml(fmt.prefix || '')}" placeholder="Contoh: SC-" class="w-full h-9 px-3 rounded-md border border-slate-300 text-sm font-mono text-slate-900 focus:border-[var(--color-primary)] outline-none bg-white" />
+            <input type="text" id="input-pid-prefix" maxlength="12" value="${escapeHtml(fmt.prefix || '')}" placeholder="Contoh: PRD-" class="w-full h-9 px-3 rounded-md border border-slate-300 text-sm font-mono text-slate-900 focus:border-[var(--color-primary)] outline-none bg-white" />
           </div>
           <div class="space-y-1.5">
             <label for="select-pid-digits" class="block text-xs font-semibold text-slate-700">Jumlah Digit Angka</label>
@@ -2885,6 +3843,10 @@ const ProductList = (() => {
               <option value="6" ${fmt.digits === 6 ? 'selected' : ''}>6 Digit (000001)</option>
             </select>
           </div>
+          <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer select-none">
+            <input type="checkbox" id="chk-pid-include-date" ${fmt.include_date ? 'checked' : ''} class="w-4 h-4 rounded accent-[var(--color-primary)] cursor-pointer" />
+            <span>Sertakan Tanggal (DDMMYY)</span>
+          </label>
           <div class="p-3 rounded-md bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
             <span class="text-xs text-slate-600">Contoh Pratinjau ID</span>
             <span id="pid-format-preview" class="font-mono text-sm font-bold" style="color: var(--color-primary);">${escapeHtml(initPreview)}</span>
@@ -2901,13 +3863,15 @@ const ProductList = (() => {
 
         const inpPrefix = document.getElementById('input-pid-prefix');
         const selDigits = document.getElementById('select-pid-digits');
+        const chkDate = document.getElementById('chk-pid-include-date');
         const prevEl = document.getElementById('pid-format-preview');
         const refreshPreview = () => {
           if (!prevEl) return;
-          prevEl.textContent = DB.formatProductId(inpPrefix ? inpPrefix.value : '', selDigits ? selDigits.value : 4, 1);
+          prevEl.textContent = DB.formatProductId(inpPrefix ? inpPrefix.value : '', selDigits ? selDigits.value : 4, 1, Boolean(chkDate && chkDate.checked));
         };
         if (inpPrefix) inpPrefix.addEventListener('input', refreshPreview);
         if (selDigits) selDigits.addEventListener('change', refreshPreview);
+        if (chkDate) chkDate.addEventListener('change', refreshPreview);
 
         const btnCancel = document.getElementById('btn-cancel-pid-format');
         if (btnCancel) btnCancel.addEventListener('click', closePidFormatModal);
@@ -2915,7 +3879,7 @@ const ProductList = (() => {
         const btnSave = document.getElementById('btn-save-pid-format');
         if (btnSave) {
           btnSave.addEventListener('click', () => {
-            const res = DB.lockAndApplyProductIdFormat(inpPrefix ? inpPrefix.value : '', selDigits ? selDigits.value : 4);
+            const res = DB.lockAndApplyProductIdFormat(inpPrefix ? inpPrefix.value : '', selDigits ? selDigits.value : 4, Boolean(chkDate && chkDate.checked));
             if (!res || !res.ok) {
               if (appObj && typeof appObj.showToast === 'function') {
                 appObj.showToast((res && res.error) || 'Format ID gagal dikunci.', 'error');
@@ -2935,7 +3899,14 @@ const ProductList = (() => {
     }
 
     if (btnOpenPidFormat) {
-      btnOpenPidFormat.addEventListener('click', openProductIdFormatModal);
+      btnOpenPidFormat.addEventListener('click', () => {
+        activeListTab = 'settings';
+        pendingPidLockBanner = false;
+        activeSettingsAccordion = 'img_req';
+        initialSettingsSnapshot = null;
+        draftSettingsState = null;
+        renderList();
+      });
     }
     if (btnClosePidX) btnClosePidX.addEventListener('click', closePidFormatModal);
     if (modalPidFormat) {
@@ -2947,11 +3918,18 @@ const ProductList = (() => {
 
   return {
     init() {
+      activeListTab = 'list';
+      pendingPidLockBanner = false;
+      activeSettingsAccordion = 'img_req';
+      initialSettingsSnapshot = null;
+      draftSettingsState = null;
       renderList();
     },
     render() {
       renderList();
     },
+    openSettingsForPidLock,
+    applyDefaultThumbFallback,
     checkStorefrontActivationRequirements
   };
 })();

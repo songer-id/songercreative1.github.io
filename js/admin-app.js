@@ -838,6 +838,18 @@ const AdminApp = (() => {
       const prodsCount = (window.DB && typeof DB.getProducts === 'function') ? DB.getProducts().length : (window.DEMO_PRODUCTS_MASTER ? window.DEMO_PRODUCTS_MASTER.length : 0);
       console.log('ProductList rendered successfully, count:', prodsCount);
     } else if (viewName === 'create-product' || viewName === 'create') {
+      if (typeof DB !== 'undefined' && typeof DB.requiresProductIdLockBeforeCreate === 'function' && DB.requiresProductIdLockBeforeCreate()) {
+        const viewSec = document.getElementById('view-product-list');
+        if (viewSec) viewSec.classList.remove('hidden');
+        if (views.products) views.products.classList.remove('hidden');
+        updateSidebarNavActive('products');
+        if (window.ProductList && typeof ProductList.openSettingsForPidLock === 'function') {
+          ProductList.openSettingsForPidLock();
+        } else if (window.ProductList && typeof ProductList.render === 'function') {
+          ProductList.render();
+        }
+        return;
+      }
       if (views['create-product']) views['create-product'].classList.remove('hidden');
       if (typeof window.ProductForm !== 'undefined' || typeof ProductForm !== 'undefined') {
         const pf = window.ProductForm || ProductForm;
@@ -2461,79 +2473,6 @@ const AdminApp = (() => {
     const container = document.getElementById('settings-view-container');
     if (!container) return;
 
-    let draftPosSettings = (typeof DB.getPosSettings === 'function')
-      ? DB.getPosSettings()
-      : { catalog_mode: 'synced', grouping_mode: 'by_pos_name', simple_click_mode: 'toggle' };
-
-    const catalogModeOpts = [
-      {
-        value: 'synced',
-        title: 'Gunakan Katalog Toko',
-        desc: 'Seluruh produk yang ditambahkan otomatis tampil di toko online dan kasir.'
-      },
-      {
-        value: 'separated',
-        title: 'Pisahkan Katalog Online & Kasir',
-        desc: 'Atur ketersediaan produk secara terpisah untuk toko online dan kasir.'
-      }
-    ];
-
-    const groupingModeOpts = [
-      {
-        value: 'by_pos_name',
-        title: 'Gabungkan Produk Bernama Sama',
-        desc: 'Produk dengan nama kasir yang sama akan ditampilkan sebagai satu kartu dengan pilihan varian gabungan.'
-      },
-      {
-        value: 'separate',
-        title: 'Tampilkan Terpisah',
-        desc: 'Setiap produk selalu ditampilkan sebagai satu kartu tersendiri.'
-      }
-    ];
-
-    const clickModeOpts = [
-      {
-        value: 'toggle',
-        title: 'Pilih / Batal Pilih',
-        desc: 'Klik sekali untuk memasukkan ke keranjang, klik ulang untuk membatalkan.'
-      },
-      {
-        value: 'increment',
-        title: 'Tambah Jumlah Otomatis',
-        desc: 'Setiap klik akan langsung menambah jumlah pesanan.'
-      }
-    ];
-
-    function renderPosRadioGroup(fieldKey, label, opts, selectedVal) {
-      return `
-        <div class="space-y-2">
-          <div class="text-xs font-bold text-slate-800">${escapeHtml(label)}</div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            ${opts.map(opt => {
-              const active = opt.value === selectedVal;
-              return `
-                <button
-                  type="button"
-                  class="pos-cfg-radio-card text-left p-3 rounded-md border transition cursor-pointer flex items-start gap-2.5 ${active ? 'border-[var(--color-primary)] bg-[var(--color-primary-subtle)]' : 'border-slate-200 bg-white hover:bg-slate-50'}"
-                  data-pos-field="${fieldKey}"
-                  data-pos-value="${opt.value}"
-                  aria-pressed="${active ? 'true' : 'false'}"
-                >
-                  <span class="pos-cfg-radio-dot mt-0.5 w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${active ? 'border-[var(--color-primary)]' : 'border-slate-300'}">
-                    <span class="w-2 h-2 rounded-full ${active ? 'bg-[var(--color-primary)]' : 'bg-transparent'}"></span>
-                  </span>
-                  <span class="min-w-0">
-                    <span class="block text-xs font-semibold ${active ? 'text-[var(--color-primary)]' : 'text-slate-900'}">${escapeHtml(opt.title)}</span>
-                    <span class="block text-[11px] text-slate-500 leading-snug mt-0.5">${escapeHtml(opt.desc)}</span>
-                  </span>
-                </button>
-              `;
-            }).join('')}
-          </div>
-        </div>
-      `;
-    }
-
     const storageInfo = (typeof DB !== 'undefined' && typeof DB.getStorageUsageInfo === 'function')
       ? DB.getStorageUsageInfo()
       : { usedMB: 0, quotaMB: 5, percent: 0 };
@@ -2545,35 +2484,14 @@ const AdminApp = (() => {
         <!-- Header Utama Menu Pengaturan -->
         <div class="bg-white rounded-lg border-0 shadow-none p-4 md:p-5">
           <h2 class="text-base sm:text-lg font-bold text-slate-900 tracking-tight">Pengaturan</h2>
-          <p class="text-xs text-slate-500 mt-0.5">Kelola perilaku katalog produk dan operasional Kasir.</p>
+          <p class="text-xs text-slate-500 mt-0.5">Cadangkan, pulihkan, atau reset data toko. Pengaturan katalog dan pengelompokan produk tersedia di menu Daftar Produk &rarr; Pengaturan.</p>
         </div>
-
-        <!-- KARTU KATALOG & KASIR -->
-        <section id="card-pos-catalog-settings" class="bg-white rounded-lg border-0 shadow-none p-4 md:p-5 space-y-4">
-          <div class="border-b border-slate-100 pb-3">
-            <h3 class="text-sm sm:text-base font-bold text-slate-900">Katalog &amp; Kasir</h3>
-            <p class="text-xs text-slate-500 mt-0.5">Sesuaikan cara produk ditampilkan dan dipilih pada aplikasi Kasir.</p>
-          </div>
-
-          <div class="space-y-4">
-            ${renderPosRadioGroup('catalog_mode', '1. Sumber Katalog Kasir', catalogModeOpts, draftPosSettings.catalog_mode)}
-            ${renderPosRadioGroup('grouping_mode', '2. Pengelompokan Produk di Kasir', groupingModeOpts, draftPosSettings.grouping_mode)}
-            ${renderPosRadioGroup('simple_click_mode', '3. Perilaku Klik Produk Sederhana', clickModeOpts, draftPosSettings.simple_click_mode)}
-          </div>
-
-          <div class="pt-3 border-t border-slate-100 flex items-center justify-end">
-            <button type="button" id="btn-save-pos-settings" class="btn-primary-brand h-9 sm:h-10 px-4 rounded-md text-xs font-bold text-white shadow-none cursor-pointer transition inline-flex items-center gap-1.5">
-              <i class="bi bi-check2-circle text-xs"></i>
-              <span>Simpan Pengaturan</span>
-            </button>
-          </div>
-        </section>
 
         <!-- KARTU PEMELIHARAAN DATA -->
         <section class="bg-white rounded-lg border-0 shadow-none p-4 md:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
           <div class="space-y-1">
             <h3 class="text-xs sm:text-sm font-bold text-slate-900">Pemeliharaan Data</h3>
-            <p class="text-[11px] text-slate-500">Cadangkan seluruh data toko ke berkas JSON, pulihkan cadangan, atau reset data awal.</p>
+            <p class="text-[11px] text-slate-500">Cadangkan seluruh data toko ke berkas JSON atau pulihkan cadangan data.</p>
             <p id="settings-storage-usage" class="text-[11px] ${isStorageHigh ? 'text-amber-600 font-semibold' : 'text-slate-500'}">
               Pemakaian Penyimpanan Lokal: <span class="font-mono font-semibold text-slate-700">~${storageInfo.usedMB.toFixed(2)} MB / ${storageInfo.quotaMB} MB</span> (${storageInfo.percent}%)
             </p>
@@ -2595,7 +2513,7 @@ const AdminApp = (() => {
               <span>Import Restore (.json)</span>
             </button>
             <input type="file" id="input-import-backup" accept=".json,application/json" class="hidden" />
-            <button type="button" id="btn-reset-demo-data" class="px-4 h-9 rounded-md bg-white border border-red-300 text-red-600 hover:bg-red-50 text-xs font-semibold transition cursor-pointer">
+            <button type="button" id="btn-reset-demo-data" class="px-3.5 h-9 rounded-md bg-white border border-red-200 text-red-600 hover:bg-red-50 text-xs font-semibold transition cursor-pointer">
               Reset Data
             </button>
           </div>
@@ -2603,44 +2521,6 @@ const AdminApp = (() => {
 
       </div>
     `;
-
-    // Bind Radio Cards Katalog & Kasir
-    container.querySelectorAll('.pos-cfg-radio-card').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const field = btn.getAttribute('data-pos-field');
-        const val = btn.getAttribute('data-pos-value');
-        if (!field || !val) return;
-        draftPosSettings[field] = val;
-
-        container.querySelectorAll(`.pos-cfg-radio-card[data-pos-field="${field}"]`).forEach(card => {
-          const isSel = card.getAttribute('data-pos-value') === val;
-          card.setAttribute('aria-pressed', isSel ? 'true' : 'false');
-          card.className = `pos-cfg-radio-card text-left p-3 rounded-md border transition cursor-pointer flex items-start gap-2.5 ${isSel ? 'border-[var(--color-primary)] bg-[var(--color-primary-subtle)]' : 'border-slate-200 bg-white hover:bg-slate-50'}`;
-          const dotOuter = card.querySelector('.pos-cfg-radio-dot');
-          const dotInner = dotOuter ? dotOuter.querySelector('span') : null;
-          const titleSpan = card.querySelector('span.block.text-xs');
-          if (dotOuter) {
-            dotOuter.className = `pos-cfg-radio-dot mt-0.5 w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${isSel ? 'border-[var(--color-primary)]' : 'border-slate-300'}`;
-          }
-          if (dotInner) {
-            dotInner.className = `w-2 h-2 rounded-full ${isSel ? 'bg-[var(--color-primary)]' : 'bg-transparent'}`;
-          }
-          if (titleSpan) {
-            titleSpan.className = `block text-xs font-semibold ${isSel ? 'text-[var(--color-primary)]' : 'text-slate-900'}`;
-          }
-        });
-      });
-    });
-
-    const btnSavePosSettings = document.getElementById('btn-save-pos-settings');
-    if (btnSavePosSettings) {
-      btnSavePosSettings.addEventListener('click', () => {
-        if (typeof DB !== 'undefined' && typeof DB.savePosSettings === 'function') {
-          draftPosSettings = DB.savePosSettings(draftPosSettings);
-        }
-        showToast('Pengaturan Katalog & Kasir berhasil disimpan.', 'success');
-      });
-    }
 
     // Auto-Backup ke 1 File JSON (File System Access API)
     const renderAutoBackupStatusArea = () => {
@@ -2796,7 +2676,6 @@ const AdminApp = (() => {
       });
     }
 
-    // Reset Data
     const btnReset = document.getElementById('btn-reset-demo-data');
     if (btnReset) {
       btnReset.addEventListener('click', () => {

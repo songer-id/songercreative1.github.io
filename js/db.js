@@ -471,6 +471,11 @@ const DB = (() => {
       show_category_badge: true
     },
     card_variants_config: { ...DEFAULT_CARD_VARIANTS_CONFIG },
+    global_card_frame: {
+      border_width: '0px',
+      border_color: '#e2e8f0',
+      border_radius: '0px'
+    },
     // Sistem Multi-Layout Footer & Media Sosial Toko
     footer_layout: 'minimalist', // 'minimalist' | 'multi_column' | 'centered'
     footer_bg_color: '#ffffff',
@@ -535,9 +540,17 @@ const DB = (() => {
     product_id_format: {
       locked: false,
       prefix: '',
+      date_format: 'none',
+      include_date: false,
       digits: 4,
       next_number: 1
     },
+
+    // Pengaturan Daftar Produk & Gambar Default
+    product_image_req_both: 'required',
+    product_image_req_pos_only: 'optional',
+    product_default_image_mode: 'product_icon',
+    product_default_image_url: '',
 
     // Integrasi Layanan AI & Eksternal
     gemini_api_key: ''
@@ -1319,6 +1332,21 @@ const DB = (() => {
     return base;
   }
 
+  function normalizeGlobalCardFrame(rawFrame) {
+    const src = (rawFrame && typeof rawFrame === 'object') ? rawFrame : {};
+    const rawBw = parseInt(src.border_width, 10);
+    const bw = isNaN(rawBw) ? 0 : Math.max(0, Math.min(3, rawBw));
+    const rawBr = parseInt(src.border_radius, 10);
+    const br = isNaN(rawBr) ? 0 : Math.max(0, Math.min(24, rawBr));
+    const rawColor = typeof src.border_color === 'string' ? src.border_color.trim() : '';
+    const borderColor = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(rawColor) ? rawColor : '#e2e8f0';
+    return {
+      border_width: `${bw}px`,
+      border_color: borderColor,
+      border_radius: `${br}px`
+    };
+  }
+
   function normalizeSettingsCardVariants(s) {
     if (!s || typeof s !== 'object') return s;
     const brand = s.primary_color || DEFAULT_SETTINGS.primary_color || '#33b589';
@@ -1438,12 +1466,24 @@ const DB = (() => {
         s.hero_desc_color = s.hero_subtitle_color || '#475569';
       }
       const rawPidFmt = (s.product_id_format && typeof s.product_id_format === 'object') ? s.product_id_format : {};
+      const normPidDateFmt = ['none', 'DDMMYY', 'MMYY', 'YYMMDD'].includes(rawPidFmt.date_format)
+        ? rawPidFmt.date_format
+        : (Boolean(rawPidFmt.include_date) ? 'DDMMYY' : 'none');
       s.product_id_format = {
         locked: Boolean(rawPidFmt.locked),
         prefix: typeof rawPidFmt.prefix === 'string' ? rawPidFmt.prefix : '',
+        date_format: normPidDateFmt,
+        include_date: normPidDateFmt !== 'none',
         digits: Math.min(6, Math.max(3, parseInt(rawPidFmt.digits, 10) || 4)),
         next_number: Math.max(1, parseInt(rawPidFmt.next_number, 10) || 1)
       };
+      s.product_image_req_both = s.product_image_req_both === 'optional' ? 'optional' : 'required';
+      s.product_image_req_pos_only = s.product_image_req_pos_only === 'required' ? 'required' : 'optional';
+      s.product_default_image_mode = ['product_icon', 'image_text', 'manual_upload'].includes(s.product_default_image_mode)
+        ? s.product_default_image_mode
+        : 'product_icon';
+      s.product_default_image_url = typeof s.product_default_image_url === 'string' ? s.product_default_image_url : '';
+      s.global_card_frame = normalizeGlobalCardFrame(s.global_card_frame);
       if (!s.hero_image_radius) {
         s.hero_image_radius = '12px';
       }
@@ -1529,6 +1569,20 @@ const DB = (() => {
       this.syncAutoBackupFile();
       return updated;
     },
+    getGlobalCardFrame() {
+      const sets = this.getSettings();
+      return normalizeGlobalCardFrame(sets.global_card_frame);
+    },
+    saveGlobalCardFrame(frame = {}) {
+      const sets = this.getSettings();
+      sets.global_card_frame = normalizeGlobalCardFrame({
+        ...(sets.global_card_frame || {}),
+        ...(frame && typeof frame === 'object' ? frame : {})
+      });
+      this.saveSettings(sets);
+      this.syncAutoBackupFile();
+      return sets.global_card_frame;
+    },
     saveCardModelPreset(variantCode, config) {
       if (!variantCode || !config) return;
       const key = resolveVariantKey(variantCode);
@@ -1539,7 +1593,16 @@ const DB = (() => {
       // Pisahkan konten produk dan metrik manual dari preset visual tema
       const cleanConfig = { ...config };
       Object.keys(cleanConfig).forEach(k => {
-        if (k.startsWith('admin_') || k.includes('metric') || k === 'footer_text' || k === 'footer_2_text' || k.startsWith('card_footer_')) {
+        if (
+          k.startsWith('admin_') ||
+          k.includes('metric') ||
+          k === 'footer_text' ||
+          k === 'footer_2_text' ||
+          k.startsWith('card_footer_') ||
+          k === 'show_rating' ||
+          k === 'show_sales' ||
+          k === 'show_sales_count'
+        ) {
           delete cleanConfig[k];
         }
       });
@@ -1549,6 +1612,7 @@ const DB = (() => {
         : (cleanConfig.countdown_style === 'border' ? 'border' : 'bg');
       cleanConfig.ticket_has_bg = (key === 'variant_a') ? Boolean(cleanConfig.ticket_has_bg) : false;
       cleanConfig.badge_style = (cleanConfig.badge_style === 'border') ? 'border' : 'bg';
+      cleanConfig.use_theme_color = Boolean(cleanConfig.use_theme_color);
 
       const baseDefault = getDefaultCardVariantConfig(key, sets.primary_color);
       sets.card_variants_config[key] = {
@@ -1557,7 +1621,6 @@ const DB = (() => {
         ...cleanConfig
       };
       sets.card_variants_custom[key] = true;
-      sets.default_card_variant = String(variantCode).trim().toUpperCase();
       this.saveSettings(sets);
       this.syncAutoBackupFile();
       return sets.card_variants_config[key];
@@ -1621,6 +1684,12 @@ const DB = (() => {
           local_district_fee: newSettings.default_local_shipping.local_district_fee ?? ''
         };
       }
+      updated.product_image_req_both = updated.product_image_req_both === 'optional' ? 'optional' : 'required';
+      updated.product_image_req_pos_only = updated.product_image_req_pos_only === 'required' ? 'required' : 'optional';
+      updated.product_default_image_mode = ['product_icon', 'image_text', 'manual_upload'].includes(updated.product_default_image_mode)
+        ? updated.product_default_image_mode
+        : 'product_icon';
+      updated.product_default_image_url = typeof updated.product_default_image_url === 'string' ? updated.product_default_image_url : '';
       normalizeSettingsCardVariants(updated);
       setTable(STORAGE_KEYS.SETTINGS, updated);
       return updated;
@@ -1630,11 +1699,36 @@ const DB = (() => {
       return DEFAULT_SETTINGS;
     },
 
-    formatProductId(prefix = '', digits = 4, num = 1) {
+    normalizeProductIdDateFormat(dateFormatOrIncludeDate = 'none') {
+      if (['none', 'DDMMYY', 'MMYY', 'YYMMDD'].includes(dateFormatOrIncludeDate)) {
+        return dateFormatOrIncludeDate;
+      }
+      return dateFormatOrIncludeDate === true ? 'DDMMYY' : 'none';
+    },
+
+    formatProductId(prefix = '', digits = 4, num = 1, dateFormatOrIncludeDate = 'none', dateInput = null) {
       const cleanPrefix = String(prefix || '').trim();
       const safeDigits = Math.min(6, Math.max(3, parseInt(digits, 10) || 4));
       const safeNum = Math.max(1, parseInt(num, 10) || 1);
-      return `${cleanPrefix}${String(safeNum).padStart(safeDigits, '0')}`;
+      const seqStr = String(safeNum).padStart(safeDigits, '0');
+      const dateMode = this.normalizeProductIdDateFormat(dateFormatOrIncludeDate);
+      if (dateMode !== 'none') {
+        const dObj = dateInput ? new Date(dateInput) : new Date();
+        const validDate = !isNaN(dObj.getTime()) ? dObj : new Date();
+        const dd = String(validDate.getDate()).padStart(2, '0');
+        const mm = String(validDate.getMonth() + 1).padStart(2, '0');
+        const yy = String(validDate.getFullYear()).slice(-2);
+        let dateCode = `${dd}${mm}${yy}`;
+        if (dateMode === 'MMYY') {
+          dateCode = `${mm}${yy}`;
+        } else if (dateMode === 'YYMMDD') {
+          dateCode = `${yy}${mm}${dd}`;
+        }
+        if (!cleanPrefix) return `${dateCode}-${seqStr}`;
+        const joinedPrefix = /[-_]$/.test(cleanPrefix) ? `${cleanPrefix}${dateCode}-` : `${cleanPrefix}-${dateCode}-`;
+        return `${joinedPrefix}${seqStr}`;
+      }
+      return `${cleanPrefix}${seqStr}`;
     },
 
     getProductIdFormat() {
@@ -1642,21 +1736,49 @@ const DB = (() => {
       const raw = (sets && sets.product_id_format && typeof sets.product_id_format === 'object')
         ? sets.product_id_format
         : {};
+      const dateFormat = this.normalizeProductIdDateFormat(
+        raw.date_format !== undefined ? raw.date_format : Boolean(raw.include_date)
+      );
       return {
         locked: Boolean(raw.locked),
         prefix: typeof raw.prefix === 'string' ? raw.prefix : '',
+        date_format: dateFormat,
+        include_date: dateFormat !== 'none',
         digits: Math.min(6, Math.max(3, parseInt(raw.digits, 10) || 4)),
         next_number: Math.max(1, parseInt(raw.next_number, 10) || 1)
       };
     },
 
-    lockAndApplyProductIdFormat(prefix = '', digits = 4) {
+    getRealTransactionsCount() {
+      const demoIds = new Set([
+        'ord-202610-001', 'ord-202610-002', 'ord-202610-003', 'ord-202610-004', 'ord-202610-005',
+        'ord-202609-001', 'ord-202609-002', 'ord-202608-001', 'ord-202607-001', 'ord-202606-001',
+        'ord-202605-001'
+      ]);
+      const orders = this.getOrders();
+      if (!Array.isArray(orders) || orders.length === 0) return 0;
+      return orders.filter(o => o && o.is_demo !== true && !demoIds.has(String(o.id || ''))).length;
+    },
+
+    hasTransactions() {
+      return this.getRealTransactionsCount() > 0;
+    },
+
+    requiresProductIdLockBeforeCreate() {
       const current = this.getProductIdFormat();
-      if (current.locked === true) {
+      if (current.locked === true) return false;
+      return this.hasTransactions();
+    },
+
+    saveProductIdFormatDraft(prefix = '', digits = 4, dateFormatOrIncludeDate = 'none') {
+      const current = this.getProductIdFormat();
+      if (current.locked === true || this.hasTransactions()) {
         return { ok: false, error: 'Format ID produk sudah terkunci dan tidak dapat diubah lagi.' };
       }
       const cleanPrefix = String(prefix || '').trim().slice(0, 12);
       const safeDigits = Math.min(6, Math.max(3, parseInt(digits, 10) || 4));
+      const safeDateFormat = this.normalizeProductIdDateFormat(dateFormatOrIncludeDate);
+      const safeIncludeDate = safeDateFormat !== 'none';
 
       const products = getTable(STORAGE_KEYS.PRODUCTS) || [];
       const materials = getTable(STORAGE_KEYS.MATERIALS) || [];
@@ -1674,7 +1796,88 @@ const DB = (() => {
 
       ordered.forEach((entry, seqIdx) => {
         if (entry.p && entry.p.id) {
-          idMap.set(entry.p.id, this.formatProductId(cleanPrefix, safeDigits, seqIdx + 1));
+          idMap.set(entry.p.id, this.formatProductId(cleanPrefix, safeDigits, seqIdx + 1, safeDateFormat, entry.p?.created_at || null));
+        }
+      });
+
+      const nextProducts = products.map(p => (p && idMap.has(p.id)) ? { ...p, id: idMap.get(p.id) } : p);
+      const nextMaterials = materials.map(m => (m && idMap.has(m.product_id)) ? { ...m, product_id: idMap.get(m.product_id) } : m);
+      const nextFinishings = finishings.map(f => (f && idMap.has(f.product_id)) ? { ...f, product_id: idMap.get(f.product_id) } : f);
+      const nextReviews = reviews.map(r => (r && idMap.has(r.product_id)) ? { ...r, product_id: idMap.get(r.product_id) } : r);
+
+      const nextFormat = {
+        locked: false,
+        prefix: cleanPrefix,
+        date_format: safeDateFormat,
+        include_date: safeIncludeDate,
+        digits: safeDigits,
+        next_number: ordered.length + 1
+      };
+
+      const rollbackSnap = snapshotStorageKeys([
+        STORAGE_KEYS.PRODUCTS,
+        STORAGE_KEYS.MATERIALS,
+        STORAGE_KEYS.FINISHINGS,
+        STORAGE_KEYS.REVIEWS,
+        STORAGE_KEYS.SETTINGS
+      ]);
+
+      try {
+        setTable(STORAGE_KEYS.PRODUCTS, nextProducts, { throwOnError: true });
+        setTable(STORAGE_KEYS.MATERIALS, nextMaterials, { throwOnError: true });
+        setTable(STORAGE_KEYS.FINISHINGS, nextFinishings, { throwOnError: true });
+        setTable(STORAGE_KEYS.REVIEWS, nextReviews, { throwOnError: true });
+        const currentSets = getTable(STORAGE_KEYS.SETTINGS) || { ...DEFAULT_SETTINGS };
+        setTable(STORAGE_KEYS.SETTINGS, { ...currentSets, product_id_format: nextFormat }, { throwOnError: true });
+      } catch (err) {
+        restoreStorageSnapshot(rollbackSnap);
+        throw err;
+      }
+
+      this.syncAutoBackupFile();
+      return { ok: true, format: nextFormat, updatedCount: ordered.length };
+    },
+
+    unlockProductIdFormat() {
+      if (this.hasTransactions()) {
+        return { ok: false, error: 'Format ID produk tidak dapat dibuka karena toko sudah memiliki transaksi.' };
+      }
+      const current = this.getProductIdFormat();
+      if (!current.locked) return { ok: true, format: current };
+      const nextFormat = { ...current, locked: false };
+      const currentSets = getTable(STORAGE_KEYS.SETTINGS) || { ...DEFAULT_SETTINGS };
+      setTable(STORAGE_KEYS.SETTINGS, { ...currentSets, product_id_format: nextFormat });
+      this.syncAutoBackupFile();
+      return { ok: true, format: nextFormat };
+    },
+
+    lockAndApplyProductIdFormat(prefix = '', digits = 4, dateFormatOrIncludeDate = 'none') {
+      const current = this.getProductIdFormat();
+      if (current.locked === true) {
+        return { ok: false, error: 'Format ID produk sudah terkunci dan tidak dapat diubah lagi.' };
+      }
+      const cleanPrefix = String(prefix || '').trim().slice(0, 12);
+      const safeDigits = Math.min(6, Math.max(3, parseInt(digits, 10) || 4));
+      const safeDateFormat = this.normalizeProductIdDateFormat(dateFormatOrIncludeDate);
+      const safeIncludeDate = safeDateFormat !== 'none';
+
+      const products = getTable(STORAGE_KEYS.PRODUCTS) || [];
+      const materials = getTable(STORAGE_KEYS.MATERIALS) || [];
+      const finishings = getTable(STORAGE_KEYS.FINISHINGS) || [];
+      const reviews = getTable(STORAGE_KEYS.REVIEWS) || [];
+
+      const idMap = new Map();
+      const ordered = products
+        .map((p, idx) => ({ p, idx }))
+        .sort((a, b) => {
+          const ta = Date.parse(a.p?.created_at || '') || 0;
+          const tb = Date.parse(b.p?.created_at || '') || 0;
+          return ta !== tb ? ta - tb : a.idx - b.idx;
+        });
+
+      ordered.forEach((entry, seqIdx) => {
+        if (entry.p && entry.p.id) {
+          idMap.set(entry.p.id, this.formatProductId(cleanPrefix, safeDigits, seqIdx + 1, safeDateFormat, entry.p?.created_at || null));
         }
       });
 
@@ -1686,6 +1889,8 @@ const DB = (() => {
       const nextFormat = {
         locked: true,
         prefix: cleanPrefix,
+        date_format: safeDateFormat,
+        include_date: safeIncludeDate,
         digits: safeDigits,
         next_number: ordered.length + 1
       };
@@ -2355,6 +2560,7 @@ const DB = (() => {
             discount_type: prod.discount_type || null,
             discount_value: prod.discount_value || 0,
             monthly_promo_label: prod.monthly_promo_label ? String(prod.monthly_promo_label).trim() : '',
+            daily_promo_wholesale_mode: prod.daily_promo_wholesale_mode === 'stack' ? 'stack' : 'single',
             custom_labels: Array.isArray(prod.custom_labels) ? prod.custom_labels : (typeof prod.custom_labels === 'string' && prod.custom_labels.trim() ? prod.custom_labels.split(',').map(s => s.trim()).filter(Boolean) : []),
             card_footer_text: typeof prod.card_footer_text === 'string' ? prod.card_footer_text : '',
             terms_and_conditions: typeof prod.terms_and_conditions === 'string' ? prod.terms_and_conditions : '',
@@ -2516,21 +2722,17 @@ const DB = (() => {
       if (!Array.isArray(materialsList)) materialsList = [];
       if (!Array.isArray(finishingsList)) finishingsList = [];
 
-      const idFormat = this.getProductIdFormat();
-      let newId = generateUUID();
-      let nextNumberToSave = null;
-      if (idFormat.locked) {
-        const existingIds = new Set(products.map(p => p && String(p.id)));
-        let candidateNum = idFormat.next_number;
-        let candidateId = this.formatProductId(idFormat.prefix, idFormat.digits, candidateNum);
-        while (existingIds.has(candidateId)) {
-          candidateNum += 1;
-          candidateId = this.formatProductId(idFormat.prefix, idFormat.digits, candidateNum);
-        }
-        newId = candidateId;
-        nextNumberToSave = candidateNum + 1;
-      }
       const now = new Date().toISOString();
+      const idFormat = this.getProductIdFormat();
+      const existingIds = new Set(products.map(p => p && String(p.id)));
+      let candidateNum = idFormat.next_number;
+      let candidateId = this.formatProductId(idFormat.prefix, idFormat.digits, candidateNum, idFormat.date_format, now);
+      while (existingIds.has(candidateId)) {
+        candidateNum += 1;
+        candidateId = this.formatProductId(idFormat.prefix, idFormat.digits, candidateNum, idFormat.date_format, now);
+      }
+      const newId = candidateId;
+      const nextNumberToSave = candidateNum + 1;
 
       const images = Array.isArray(productData.images) && productData.images.length > 0
         ? productData.images
@@ -2566,6 +2768,11 @@ const DB = (() => {
         card_variant_override: productData.card_variant_override !== undefined ? Boolean(productData.card_variant_override) : true,
         use_default_card_design: productData.use_default_card_design !== undefined ? Boolean(productData.use_default_card_design) : (productData.card_config ? false : true),
         card_config: (productData.card_config && typeof productData.card_config === 'object') ? JSON.parse(JSON.stringify(productData.card_config)) : null,
+        pending_default_card_preset: (rawStatus === 'draft' && productData.pending_default_card_preset && typeof productData.pending_default_card_preset === 'object')
+          ? JSON.parse(JSON.stringify(productData.pending_default_card_preset))
+          : null,
+        show_rating: productData.show_rating !== undefined ? Boolean(productData.show_rating) : true,
+        show_sales: productData.show_sales !== undefined ? Boolean(productData.show_sales) : true,
         price_type: parseInt(productData.price_type) || 1,
         stock: productData.is_unlimited_stock ? null : (parseInt(productData.stock) || 0),
         is_unlimited_stock: Boolean(productData.is_unlimited_stock),
@@ -2578,6 +2785,7 @@ const DB = (() => {
         discount_type: (productData.has_daily_promo ?? productData.has_monthly_discount) ? (productData.discount_type || 'percent') : null,
         discount_value: (productData.has_daily_promo ?? productData.has_monthly_discount) ? (parseFloat(productData.discount_value) || 0) : 0,
         monthly_promo_label: productData.monthly_promo_label ? String(productData.monthly_promo_label).trim() : '',
+        daily_promo_wholesale_mode: productData.daily_promo_wholesale_mode === 'stack' ? 'stack' : 'single',
         promo_start_date: productData.promo_start_date || null,
         promo_end_date: productData.promo_end_date || null,
         min_order: Math.max(1, parseInt(productData.min_order) || 1),
@@ -2805,7 +3013,7 @@ const DB = (() => {
             : idFormat;
           setTable(STORAGE_KEYS.SETTINGS, {
             ...curSets,
-            product_id_format: { ...curFmt, locked: true, next_number: nextNumberToSave }
+            product_id_format: { ...curFmt, locked: Boolean(curFmt.locked), next_number: nextNumberToSave }
           }, { throwOnError: true });
         }
       } catch (err) {
@@ -2884,6 +3092,13 @@ const DB = (() => {
         card_variant_override: productData.card_variant_override !== undefined ? Boolean(productData.card_variant_override) : (products[index].card_variant_override !== undefined ? products[index].card_variant_override : true),
         use_default_card_design: productData.use_default_card_design !== undefined ? Boolean(productData.use_default_card_design) : (productData.card_config ? false : (products[index].use_default_card_design !== undefined ? Boolean(products[index].use_default_card_design) : (products[index].card_config ? false : true))),
         card_config: productData.card_config !== undefined ? ((productData.card_config && typeof productData.card_config === 'object') ? JSON.parse(JSON.stringify(productData.card_config)) : null) : (products[index].card_config ? JSON.parse(JSON.stringify(products[index].card_config)) : null),
+        pending_default_card_preset: updatedStatusFlags.status === 'draft'
+          ? (productData.pending_default_card_preset !== undefined
+              ? (productData.pending_default_card_preset ? JSON.parse(JSON.stringify(productData.pending_default_card_preset)) : null)
+              : (products[index].pending_default_card_preset || null))
+          : null,
+        show_rating: productData.show_rating !== undefined ? Boolean(productData.show_rating) : (products[index].show_rating !== undefined ? Boolean(products[index].show_rating) : true),
+        show_sales: productData.show_sales !== undefined ? Boolean(productData.show_sales) : (products[index].show_sales !== undefined ? Boolean(products[index].show_sales) : true),
         price_type: parseInt(productData.price_type) || products[index].price_type || 1,
         stock: productData.is_unlimited_stock ? null : (parseInt(productData.stock) || 0),
         is_unlimited_stock: Boolean(productData.is_unlimited_stock),
@@ -2922,6 +3137,9 @@ const DB = (() => {
         monthly_promo_label: productData.monthly_promo_label !== undefined
           ? String(productData.monthly_promo_label || '').trim()
           : String(products[index].monthly_promo_label || '').trim(),
+        daily_promo_wholesale_mode: productData.daily_promo_wholesale_mode !== undefined
+          ? (productData.daily_promo_wholesale_mode === 'stack' ? 'stack' : 'single')
+          : (products[index].daily_promo_wholesale_mode === 'stack' ? 'stack' : 'single'),
         promo_start_date: productData.promo_start_date !== undefined ? productData.promo_start_date : (products[index].promo_start_date || null),
         promo_end_date: productData.promo_end_date !== undefined ? productData.promo_end_date : (products[index].promo_end_date || null),
         min_order: Math.max(1, parseInt(productData.min_order) || 1),
@@ -4736,7 +4954,7 @@ const DB = (() => {
             cash: 650000,
             change: 0
           }
-        ];
+        ].map(o => ({ ...o, is_demo: true }));
         setTable(STORAGE_KEYS.ORDERS, orders);
       }
       return orders;
